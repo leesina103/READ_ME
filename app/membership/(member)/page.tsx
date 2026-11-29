@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BookOpenText, CalendarHeart, MessagesSquare, UsersRound } from "lucide-react";
+import { ArrowRight, BookOpenText, CalendarHeart, Gift, MessagesSquare, UsersRound } from "lucide-react";
 import { getMemberCohortHistory } from "@/lib/membership/access";
 import { getTalkSchedule } from "@/lib/membership/talkData";
 import { TalkReminders } from "@/components/TalkReminders";
@@ -21,6 +21,9 @@ export default async function MembershipPage() {
     { href: "/membership/members", icon: UsersRound, eyebrow: "MEMBERS", title: "멤버 소개", description: "같은 기수 동료들이 남긴 소개와 인사를 읽어보세요." },
     { href: "/membership/activities", icon: CalendarHeart, eyebrow: "ACTIVITIES", title: "멤버 활동", description: "북토의와 산책, 영화, 전시 같은 소모임을 함께해요." }
   ];
+  if (member.cohortNumber === 1) {
+    sections.push({ href: "/membership/events/zelok", icon: Gift, eyebrow: "EVENT", title: "젤록 협업 이벤트", description: "1기 토의 도서 네 권에 한해 한 권당 5,000원을 드려요." });
+  }
 
   return (
     <main className="mx-auto max-w-5xl px-6 py-16 md:py-24">
