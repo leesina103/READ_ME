@@ -150,11 +150,12 @@ export function createWorker(env, fetcher = fetch) {
         notes.push(`${readText(member.properties['이름'])} · 회원 명단에서 ${value.issues.join(', ')}`);
         continue;
       }
-      const row = await ensurePage(LEDGER, '입금 기록 키', value.key, { '내역': title(`1기 회비 · ${value.name}`), '거래일': { date: { start: value.date } }, '구분': { select: { name: '수입' } }, '금액': { number: value.amount }, '입금자명': text(value.payer), '기수': { number: 1 }, '회원': { relation: [{ id: member.id }] }, '확인 상태': { select: { name: '확인 완료' } }, '근거 링크': { url: member.url } });
+      const row = await ensurePage(LEDGER, '입금 기록 키', value.key, { '내역': title(`1기 회비 · ${value.name}`), '거래일': { date: { start: value.date } }, '구분': { select: { name: '수입' } }, '금액': { number: value.amount }, '입금자명': text(value.payer), '기수': { number: 1 }, '회원': { relation: [{ id: member.id }] }, '잔액 요약': { relation: [{ id: '428af476-cad5-817c-8180-efcddbfed368' }] }, '확인 상태': { select: { name: '확인 완료' } }, '근거 링크': { url: member.url } });
       const differences = [];
       if (row.properties['금액']?.number !== value.amount) differences.push('금액');
       if (readText(row.properties['입금자명']).trim() !== value.payer) differences.push('입금자명');
-      if (row.properties['거래일']?.date?.start !== value.date) differences.push('입금일');
+      const transactionDate = row.properties['거래일']?.date?.start;
+      if (!transactionDate || koreanDay(transactionDate) !== koreanDay(value.date)) differences.push('입금일');
       if (differences.length) notes.push(`${value.name} · 회원 명단과 기존 가계부의 ${differences.join('·')} 대조 필요`);
     }
     return notes;

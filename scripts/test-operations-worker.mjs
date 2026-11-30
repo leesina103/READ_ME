@@ -35,7 +35,10 @@ async function mock(url, options = {}) {
   if (failNotion) return new Response('{}', { status: 503 });
   if (u.pathname.includes('/query')) {
     if (u.pathname.includes(MEMBERS) && body.filter?.property === '회비 납부') return ok({ results: paidMembers, has_more: false });
-    if (u.pathname.includes(LEDGER)) return ok({ results: ledgerRows, has_more: false });
+    if (u.pathname.includes(LEDGER)) {
+      assert.equal(body.filter?.property, '입금 기록 키');
+      return ok({ results: ledgerRows, has_more: false });
+    }
     if (!u.pathname.includes(TASKS)) return ok({ results: [], has_more: false });
     const f = body.filter;
     const rows = [...pages.values()].filter(p => {
@@ -118,12 +121,14 @@ try {
   pages.get('1').properties['예약 안내'] = { checkbox: true };
   const paid = { '이름': title('가계부테스트'), '회비 납부': { select: { name: '납부' } }, '입금자명': text('입금자'), '실제 입금액': { number: 60000 }, '입금일': { date: { start: '2026-11-12' } } };
   paidMembers.push({ id: 'paid', properties: paid }, { id: 'missing', properties: { ...paid, '이름': title('누락테스트'), '입금자명': text('') } });
-  ledgerRows.push({ properties: { '금액': { number: 50000 }, '입금자명': paid['입금자명'], '거래일': paid['입금일'] } });
+  paidMembers.push({ id: 'other-day', properties: { ...paid, '이름': title('다른날테스트'), '입금일': { date: { start: '2026-11-11' } } } });
+  ledgerRows.push({ properties: { '금액': { number: 50000 }, '입금자명': paid['입금자명'], '거래일': { date: { start: '2026-11-11T15:00:00Z' } } } });
   states.delete('daily:2026-11-13'); states.delete('mail:daily:2026-11-13');
   emails.length = 0;
   assert.equal((await run(dailyNow)).status, 'passed');
   const reminderDaily = emails.find(email => email.body.subject.includes('운영 할 일'));
   assert.match(reminderDaily.body.text, /가계부테스트 · 회원 명단과 기존 가계부의 금액 대조 필요/);
+  assert.match(reminderDaily.body.text, /다른날테스트 · 회원 명단과 기존 가계부의 금액·입금일 대조 필요/);
   assert.match(reminderDaily.body.text, /누락테스트 · 회원 명단에서 입금자명 입력 필요/);
   assert.doesNotMatch(reminderDaily.body.text, /가계부와 회원 명단이 일치합니다/);
   assert.match(draft(reminderDaily, '30분 전 안내'), /오늘 오전 9:10/);
