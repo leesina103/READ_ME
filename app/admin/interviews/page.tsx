@@ -41,14 +41,14 @@ function InterviewTable({ rows, showDate = false }: { rows: InterviewRow[]; show
           {rows.map((row) => {
             const cancelled = row.status === "cancelled";
             return (
-              <tr key={row.id} className={`border-t border-[var(--line)] ${cancelled ? "text-[var(--muted)]" : ""}`}>
+              <tr key={row.id} className={`border-t border-[var(--line)] ${cancelled ? "bg-[color-mix(in_srgb,var(--error)_22%,var(--paper))] text-[var(--ink)] [&>td:nth-child(-n+4)]:line-through" : ""}`}>
                 <td className="px-6 py-4 font-semibold">{showDate ? `${formatSeoulDate(row.starts_at)} ${formatSeoulTime(row.starts_at)}` : formatSeoulTime(row.starts_at)}</td>
-                <td className={`px-4 py-4 ${cancelled ? "line-through" : ""}`}>{row.name}</td>
-                <td className="px-4 py-4"><a href={`tel:${row.phone}`} className="text-[var(--forest)] underline-offset-4 hover:underline">{formatPhone(row.phone)}</a></td>
-                <td className="px-4 py-4 text-[var(--muted)]">{formatSeoulDate(row.created_at)}</td>
+                <td className="px-4 py-4">{row.name}</td>
+                <td className="px-4 py-4"><a href={`tel:${row.phone}`} className={cancelled ? "text-inherit" : "text-[var(--forest)] underline-offset-4 hover:underline"}>{formatPhone(row.phone)}</a></td>
+                <td className={`px-4 py-4 ${cancelled ? "" : "text-[var(--muted)]"}`}>{formatSeoulDate(row.created_at)}</td>
                 <td className="px-6 py-4">
-                  <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold tracking-wide ${cancelled ? "border border-[var(--line)] text-[var(--muted)]" : "bg-[var(--sage)]/50 text-[var(--forest)]"}`}>
-                    {cancelled ? "취소" : "예약"}
+                  <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold tracking-wide ${cancelled ? "bg-[var(--error)] text-[var(--paper)]" : "bg-[var(--sage)]/50 text-[var(--forest)]"}`}>
+                    {cancelled ? "예약 취소" : "예약"}
                   </span>
                 </td>
                 <td className="px-4 py-4"><InterviewManagementLinkButton applicationId={row.id} name={row.name} /></td>
@@ -96,7 +96,7 @@ export default async function AdminInterviewsPage() {
         <div>
           <p className="eyebrow">INTERVIEW BOOKINGS</p>
           <h1 className="mt-5 font-serif text-4xl font-medium tracking-[-0.04em] sm:text-5xl">인터뷰 예약</h1>
-          <p className="mt-4 max-w-2xl text-[var(--muted)]">예약된 인터뷰를 날짜별로 보여줍니다. 취소된 예약은 흐리게 표시되고, 끝난 인터뷰는 다음 날부터 아래 지난 목록으로 이동합니다. 시간은 모두 한국 시간입니다.</p>
+          <p className="mt-4 max-w-2xl text-[var(--muted)]">예약된 인터뷰를 날짜별로 보여줍니다. 취소된 예약에는 취소선이 표시됩니다. 끝난 인터뷰는 다음 날부터 아래 지난 목록으로 이동합니다. 시간은 모두 한국 시간입니다.</p>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--muted)]">‘관리 링크 복사’를 눌러 예약자에게 문자로 보내 주세요. 예약자는 해당 링크에서 인터뷰 시작 전까지 일정을 변경·취소할 수 있습니다.</p>
           {currentMeeting.recruiting && <div className="mt-4"><AdminLinkCopyButton path={`/membership/apply/${cohortNumberFromName(currentMeeting.cohort)}`} label={`${currentMeeting.cohort} 가입 신청서 링크 복사`} /></div>}
         </div>
