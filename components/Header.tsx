@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ArrowRight, BookOpen, ChevronDown, LockKeyhole, Menu, UserRound, X } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { currentMeeting } from "@/data/currentMeeting";
 import { communityCategories, communityCategoryKeys } from "@/data/communityCategories";
 import { currentTheme } from "@/data/themes";
@@ -76,6 +76,17 @@ export function Header({ isAuthenticated = false, isMember = false, isAdmin = fa
   const accountHref = !isAuthenticated ? "/login" : isAdmin ? "/admin" : "/my";
   const accountAriaLabel = !isAuthenticated ? "로그인" : `${accountLabel} 계정, ${isAdmin ? "운영자 공간" : "나의 서재"}으로 이동`;
   const mainMenuRef = useRef<HTMLDetailsElement>(null);
+  const membershipMenuRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    function closeOnOutsidePress(event: PointerEvent) {
+      const menu = membershipMenuRef.current;
+      if (menu?.open && !event.composedPath().includes(menu)) menu.open = false;
+    }
+
+    document.addEventListener("pointerdown", closeOnOutsidePress, true);
+    return () => document.removeEventListener("pointerdown", closeOnOutsidePress, true);
+  }, []);
 
   const closeMobileMenu = () => {
     if (mainMenuRef.current) mainMenuRef.current.open = false;
@@ -97,7 +108,7 @@ export function Header({ isAuthenticated = false, isMember = false, isAdmin = fa
               {link.live && <span className="season-current__badge nav-badge">{currentMeeting.recruitingLabel}</span>}
             </Link>
           ))}
-          <details className="desktop-membership-menu">
+          <details ref={membershipMenuRef} className="desktop-membership-menu">
             <summary aria-label="멤버십 하위 메뉴 열기"><span>READ ME 멤버십</span><ChevronDown size={15} aria-hidden="true" /></summary>
             <div className="desktop-membership-menu__panel"><MembershipMenuContent enabled={isMember} /></div>
           </details>
