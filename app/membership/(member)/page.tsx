@@ -22,7 +22,7 @@ export default async function MembershipPage() {
     { href: "/membership/activities", icon: CalendarHeart, eyebrow: "ACTIVITIES", title: "멤버 활동", description: "북토의와 산책, 영화, 전시 같은 소모임을 함께해요." }
   ];
   if (member.cohortNumber === 1) {
-    sections.push({ href: "/membership/events/zelok", icon: Gift, eyebrow: "EVENT", title: "젤록 협업 이벤트", description: "1기 토의 도서 네 권에 한해 한 권당 5,000원을 드려요." });
+    sections.push({ href: "/membership/events/zelok", icon: Gift, eyebrow: "EVENT", title: "젤록 독서 기록 이벤트", description: "1기에서 함께 읽는 네 권이 대상이에요. 책 한 권당 5,000원을 드려요." });
   }
 
   return (
@@ -38,7 +38,7 @@ export default async function MembershipPage() {
             <p className="mt-8 text-xs font-bold tracking-[.14em] text-[var(--forest)]">{eyebrow}</p>
             <h2 className="mt-3 text-xl font-semibold">{title}</h2>
             <p className="mt-3 text-sm leading-7 text-[var(--muted)]">{description}</p>
-            <span className="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-[var(--forest)]">들어가기 <ArrowRight size={15} /></span>
+            <span className="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-[var(--forest)]">{href === "/membership/events/zelok" ? "참여 방법과 예시 글 보기" : "들어가기"} <ArrowRight size={15} /></span>
           </Link>
         ))}
       </div>
