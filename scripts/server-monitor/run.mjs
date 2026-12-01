@@ -6,7 +6,7 @@ let browser, status = 'waiting';
 try {
   if (!env.MONITOR_TEST_EMAIL || !env.MONITOR_TEST_PASSWORD) throw new Error('설정 누락');
   const { chromium } = await import('playwright');
-  browser = await chromium.launch();
+  browser = await chromium.launch({ channel: 'chrome' });
   await checkBrowser(await browser.newPage(), env, checks);
   status = Object.values(checks).includes('failed') ? 'failed' : 'passed';
 } catch {
