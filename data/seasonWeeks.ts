@@ -12,7 +12,7 @@ export type SeasonWeek = {
   prompt: string;
 };
 
-// 주제의 네 세션을 토의(홀수 주) / 실천 & OUTPUT(짝수 주) 여덟 주로 펼친다.
+// 주제의 네 세션을 사전 질문(홀수 주) / 실천 & OUTPUT(짝수 주) 여덟 주로 펼친다.
 export function buildSeasonWeeks(theme: Theme): readonly SeasonWeek[] {
   return theme.sessions.flatMap((session, index) => {
     const sessionOrder = index + 1;
@@ -27,7 +27,7 @@ export function buildSeasonWeeks(theme: Theme): readonly SeasonWeek[] {
         ...shared,
         week: index * 2 + 1,
         type: "input" as const,
-        roomTitle: `${session.title} 토의`,
+        roomTitle: `${session.title} · 사전 질문`,
         prompt: session.question
       },
       {
@@ -43,10 +43,13 @@ export function buildSeasonWeeks(theme: Theme): readonly SeasonWeek[] {
 
 export function seasonWeeksForCohort(cohortNumber: number) {
   return buildSeasonWeeks(themeForCohort(cohortNumber)).map((week) => {
+    if (cohortNumber === 1 && week.type === "output") {
+      return { ...week, prompt: "지난 모임에서 나눈 이야기 중, 집에 돌아와서도 생각난 말은 무엇이었나요?" };
+    }
     if (cohortNumber === 1 && week.week === 1) {
       return {
         ...week,
-        prompt: "누군가에게 존중받는다고 느꼈던 순간은 언제였나요? 그 사람의 어떤 말이나 행동이 기억에 남나요?"
+        prompt: "이번 책에서 가장 기억에 남은 대목은 어디였나요?"
       };
     }
     return week;

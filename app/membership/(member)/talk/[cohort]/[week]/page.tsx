@@ -59,7 +59,7 @@ export default async function TalkPage({ params, searchParams }: TalkPageProps) 
   const user = member.user;
 
   const [followups, answers] = await Promise.all([
-    supabase.from("talk_followup_questions").select("question_number,prompt")
+    supabase.from("talk_followup_questions").select("question_number,prompt,is_optional")
       .eq("cohort", cohortName).eq("week_number", week).order("question_number"),
     isExample ? { data: [], error: null } : supabase.from("talk_question_answers")
       .select("question_number,user_id,display_name,content").eq("cohort", cohortName)
@@ -84,10 +84,10 @@ export default async function TalkPage({ params, searchParams }: TalkPageProps) 
 
   return (
     <main className="mx-auto max-w-3xl px-6 py-14 md:py-20">
-      <Link href={selected ? listPath : "/membership/talk"} className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-[var(--muted)]"><ArrowLeft size={15} /> {selected ? `${week}주차 질문 목록` : "온라인 대화 목록으로"}</Link>
+      <Link href={selected ? listPath : "/membership/talk"} className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-[var(--muted)]"><ArrowLeft size={15} /> {selected ? `${week}주차 ${weekInfo.type === "input" ? "사전 질문" : "질문"} 목록` : "온라인 대화 목록으로"}</Link>
       <TalkExampleFrame enabled={isExample}>
         <header className="border-b border-[var(--line)] bg-[var(--paper)] px-6 py-5">
-          <p className="text-xs font-bold tracking-[.14em] text-[var(--forest)]">READ ME <CohortLabel>{cohortName}</CohortLabel> · {week}주차 · {weekInfo.type === "input" ? "토의" : "실천 & OUTPUT"}{isExample ? <span className="group-data-[capture=true]/talk:hidden"> · 예시 작성</span> : readOnly && " · 읽기 전용"}</p>
+          <p className="text-xs font-bold tracking-[.14em] text-[var(--forest)]">READ ME <CohortLabel>{cohortName}</CohortLabel> · {week}주차 · {weekInfo.type === "input" ? "사전 질문" : "실천 & OUTPUT"}{isExample ? <span className="group-data-[capture=true]/talk:hidden"> · 예시 작성</span> : readOnly && " · 읽기 전용"}</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em]">{weekInfo.roomTitle}</h1>
           <div className="mt-2 flex items-center justify-between gap-4 max-[820px]:gap-2 max-[430px]:flex-col max-[430px]:items-stretch">
             <p className="flex min-w-0 items-center gap-2 text-sm text-[var(--muted)]"><BookOpen size={15} className="shrink-0" /><span>『{weekInfo.book}』 {weekInfo.author}</span></p>

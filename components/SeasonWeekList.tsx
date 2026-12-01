@@ -25,7 +25,7 @@ function WeekSummary({ weekItem, locked }: { weekItem: SeasonWeek; locked: boole
               : "bg-[var(--sand)]/40 text-[var(--muted)]"
         }`}
       >
-        {weekItem.type === "input" ? "토의" : "실천 & OUTPUT"}
+        {weekItem.type === "input" ? "사전 질문" : "실천 & OUTPUT"}
       </span>
       <span className="truncate text-[15px]">
         {weekItem.type === "input" ? (
