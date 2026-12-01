@@ -1,4 +1,4 @@
-name: READ ME 서버 로그인 점검
+name: READ ME 웹페이지 기능 점검
 on:
   schedule:
     - cron: '10 0 * * *'
@@ -25,7 +25,7 @@ jobs:
       - name: 서버용 브라우저 설치
         working-directory: scripts/server-monitor
         run: npx --no-install playwright install --with-deps chromium
-      - name: 로그인 전체 흐름 확인 및 결과 전달
+      - name: 로그인·예약 시간 선택·토크방 점검 및 결과 전달
         if: always()
         run: node scripts/server-monitor/run.mjs
         env:

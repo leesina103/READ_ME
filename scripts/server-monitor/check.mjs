@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+
+export async function checkBrowser(page, env, checks) {
+  const site = 'https://read-me-two-black.vercel.app';
+  page.setDefaultTimeout(15000);
+  async function check(name, action) {
+    try {
+      checks[name] = await action() || 'passed';
+    } catch {
+      checks[name] = 'failed';
+    }
+  }
+
+  await check('로그인', async () => {
+    await page.goto(site + '/login?next=%2Fmy');
+    await page.locator('[name=email]').fill(env.MONITOR_TEST_EMAIL);
+    await page.locator('[name=password]').fill(env.MONITOR_TEST_PASSWORD);
+    await page.getByRole('button', { name: '로그인', exact: true }).click();
+    await page.waitForURL(url => url.pathname === '/my');
+    await page.getByRole('heading', { name: /님의 서재/ }).waitFor();
+  });
+
+  await check('예약 시간 선택', async () => {
+    await page.goto(site + '/interview/apply');
+    await page.getByRole('heading', { name: '인터뷰 예약', exact: true }).waitFor();
+    if (await page.getByText('예약 가능한 일정을 준비하고 있어요.', { exact: true }).isVisible() ||
+        await page.getByText('예약이 아직 열리지 않았어요.', { exact: true }).isVisible()) return 'no_slots';
+    const dates = page.getByRole('gridcell');
+    const date = dates.nth((await dates.count()) > 1 ? 1 : 0);
+    await date.click();
+    assert.equal(await date.getAttribute('aria-selected'), 'true');
+    assert.equal(await page.locator('.interview-time-fieldset > p').innerText(), await date.getAttribute('aria-label'));
+    const times = page.getByRole('radio', { name: /\d/ });
+    const time = times.nth((await times.count()) > 1 ? 1 : 0);
+    await time.locator('..').click();
+    assert.ok(await time.isChecked());
+    assert.equal(await page.locator('input[name=slotId]').inputValue(), await time.inputValue());
+  });
+
+  if (checks['로그인'] !== 'passed') return;
+  await check('토크방', async () => {
+    await page.goto(site + '/membership/talk');
+    const cohort = page.locator('section[id^=cohort-]').first();
+    await cohort.waitFor();
+    assert.equal(await page.getByText(/작성 일정을 불러오지 못했어요/).count(), 0);
+    const week = cohort.locator('a[href*="/membership/talk/"]:not([href$="/0"])').first();
+    if (!await week.count()) {
+      assert.equal(await cohort.getByText(/일정 준비 중|열림$/).count(), 8);
+      await cohort.locator('a[href$="/0"]').click();
+      await page.locator('#peer-introduction-title').waitFor();
+      assert.equal(await page.locator('main [role=alert]').count(), 0);
+      return 'weeks_locked';
+    }
+    await week.click();
+    await page.locator('section[aria-label="주차별 질문"] a[href*="question="]').first().click();
+    await page.locator('section[aria-label="질문 대화방"] h2').first().waitFor();
+  });
+
+  await check('로그아웃·재접근 제한', async () => {
+    await page.goto(site + '/my');
+    await page.getByRole('button', { name: '로그아웃', exact: true }).click();
+    await page.waitForURL(url => url.pathname !== '/my');
+    await page.goto(site + '/my');
+    await page.waitForURL(url => url.pathname === '/login' && url.searchParams.get('next') === '/my');
+    await page.getByRole('button', { name: '로그인', exact: true }).waitFor();
+  });
+}
