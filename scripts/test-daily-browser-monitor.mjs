@@ -19,6 +19,7 @@ for (const [status, booking, talk, subject] of [
     return Response.json(state.has(key) ? [{ value: state.get(key) }] : []);
   };
   const checks = { '로그인': 'passed', '예약 시간 선택': booking, '토크방': talk, '로그아웃·재접근 제한': 'passed' };
+  if (booking !== 'no_slots') checks['가입 인증 안내'] = status === 'failed' ? 'failed' : 'passed';
   const run = () => monitor({ SUPABASE_URL: 'https://test.invalid' }, { action: 'monitor_write', status, checks }, fetcher);
   assert.equal((await run()).status, 'accepted');
   assert.equal((await run()).status, 'already_sent');

@@ -11,6 +11,20 @@ export async function checkBrowser(page, env, checks) {
     }
   }
 
+  await check('가입 인증 안내', async () => {
+    // 화면 분기만 확인하므로 실제 회원의 인증 토큰은 사용하지 않습니다.
+    await page.goto(site + '/auth/confirm?token_hash=monitor-placeholder');
+    const confirm = page.getByRole('button', { name: '이메일 인증 완료하기' });
+    await confirm.waitFor();
+    await page.goto(site + '/auth/callback');
+    await page.waitForURL(site + '/auth/confirm');
+    await page.getByText(/이미 사용했거나 유효기간이 지난 링크/).waitFor();
+    assert.equal(await confirm.count(), 0);
+    await page.getByRole('link', { name: '로그인하고 이어가기' }).click();
+    await page.waitForURL(site + '/login');
+    await page.getByRole('button', { name: '로그인', exact: true }).waitFor();
+  });
+
   await check('로그인', async () => {
     await page.goto(site + '/login?next=%2Fmy');
     await page.locator('[name=email]').fill(env.MONITOR_TEST_EMAIL);

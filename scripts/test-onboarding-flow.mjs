@@ -40,9 +40,9 @@ equal(await redirect("code=legacy&next=/%5Cother.example"), "https://readme.exam
 calls.pop();
 authError = { message: "이미 사용한 토큰" };
 equal(new URL(await redirect("token_hash=used&type=recovery")).pathname, "/reset-password");
-equal(new URL(await redirect("token_hash=used&type=email")).pathname, "/login");
+equal(await redirect("token_hash=used&type=email"), "https://readme.example/auth/confirm");
 calls.length = 0;
-equal(new URL(await redirect("token_hash=token&type=invite&code=legacy")).pathname, "/login");
+equal(await redirect("token_hash=token&type=invite&code=legacy"), "https://readme.example/auth/confirm");
 equal(calls.length, 0);
 
 const requests = [];
