@@ -10,8 +10,9 @@ function equal(actual, expected) { assert.equal(actual, expected); checks++; }
 async function fails(sql, pattern) { await assert.rejects(() => db.query(sql), pattern); checks++; }
 try {
   await db.exec(`create role anon; create role authenticated; create schema auth;
+    grant usage on schema auth to authenticated;
     create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$;`);
-  for (const file of ["20260829010000_create_interview_bookings.sql", "20260928013213_interview_booking_management.sql", "20260928015251_admin_interview_management_link.sql"]) {
+  for (const file of ["20260829010000_create_interview_bookings.sql", "20260928013213_interview_booking_management.sql", "20260928015251_admin_interview_management_link.sql", "20261129123442_admin_manage_interview_slots.sql"]) {
     await db.exec(await readFile(new URL(`../supabase/migrations/${file}`, import.meta.url), "utf8"));
   }
   await db.exec("insert into public.interview_slots(id,starts_at,is_open) values (1,now()+interval '1 day',true),(2,now()+interval '2 days',true),(3,now()+interval '3 days',true),(4,now()+interval '4 days',false),(5,now()-interval '1 day',true);");
@@ -24,8 +25,12 @@ try {
   await db.exec("reset role; set role authenticated; select set_config('request.jwt.claims','{}',false)");
   await fails(`select public.admin_interview_management_token('${a.application_id}')`, /admin_required/);
   await db.exec(`select set_config('request.jwt.claims','{"user_metadata":{"role":"admin"}}',false)`);
+  equal((await db.query("update public.interview_slots set is_open=true where id=4 returning id")).rows.length, 0);
   await fails(`select public.admin_interview_management_token('${a.application_id}')`, /admin_required/);
   await db.exec(`select set_config('request.jwt.claims','{"app_metadata":{"role":"admin"}}',false)`);
+  equal((await one("update public.interview_slots set is_open=true where id=4 returning is_open")).is_open, true);
+  equal((await one("update public.interview_slots set is_open=false where id=4 returning is_open")).is_open, false);
+  equal((await db.query("update public.interview_slots set is_open=false where id=5 returning id")).rows.length, 0);
   equal((await one(`select public.admin_interview_management_token('${a.application_id}') as token`)).token, a.management_token);
   await fails("select public.admin_interview_management_token('00000000-0000-4000-8000-000000000000')", /booking_not_found/);
   await db.exec("reset role; set role anon; select set_config('request.jwt.claims','{}',false)");

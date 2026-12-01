@@ -3,8 +3,9 @@ import { AdminLinkCopyButton } from "@/components/AdminLinkCopyButton";
 import { currentMeeting } from "@/data/currentMeeting";
 import { cohortNumberFromName } from "@/data/seasonWeeks";
 import Link from "next/link";
-import { ArrowLeft, CalendarClock } from "lucide-react";
+import { ArrowLeft, CalendarClock, ChevronDown } from "lucide-react";
 import { InterviewManagementLinkButton } from "@/components/InterviewManagementLinkButton";
+import { InterviewSlotControls } from "@/components/InterviewSlotControls";
 import { requireAdmin, supabaseNotConfiguredMessage } from "@/lib/admin/access";
 import { formatPhone, formatSeoulDate, formatSeoulDayHeading, formatSeoulTime, seoulDateKey } from "@/lib/admin/format";
 
@@ -61,7 +62,7 @@ function InterviewTable({ rows, showDate = false }: { rows: InterviewRow[]; show
   );
 }
 
-export default async function AdminInterviewsPage() {
+export default async function AdminInterviewsPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const supabase = await requireAdmin("/admin/interviews");
   let interviews: InterviewRow[] = [];
   let loadError = "";
@@ -75,6 +76,13 @@ export default async function AdminInterviewsPage() {
   }
 
   const todayKey = seoulDateKey(new Date().toISOString());
+  const { date } = await searchParams;
+  const selectedDate = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= todayKey
+    && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().startsWith(date) ? date : todayKey;
+  const dayStart = Date.parse(`${selectedDate}T00:00:00+09:00`);
+  const daySlots = supabase && await supabase.from("interview_slots").select("id, starts_at, is_open")
+    .gte("starts_at", new Date(Math.max(Date.now(), dayStart)).toISOString())
+    .lt("starts_at", new Date(dayStart + 86400000).toISOString()).order("starts_at");
   const upcoming = interviews.filter((row) => seoulDateKey(row.starts_at) >= todayKey);
   const past = interviews.filter((row) => seoulDateKey(row.starts_at) < todayKey).reverse();
   const upcomingBooked = upcoming.filter((row) => row.status === "booked").length;
@@ -105,6 +113,27 @@ export default async function AdminInterviewsPage() {
           <span className="text-sm font-semibold">다가오는 인터뷰 {upcomingBooked}건</span>
         </div>
       </div>
+      <details open={date === selectedDate} className="group mt-10 rounded-[28px] border border-[var(--line)] bg-[var(--paper)]">
+        <summary className="cursor-pointer list-none rounded-[28px] px-6 py-5 focus-visible:outline-[var(--forest)] [&::-webkit-details-marker]:hidden">
+          <h2 className="flex items-center justify-between gap-3 text-xl font-semibold">
+            인터뷰 가능 시간 관리
+            <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-[var(--forest)] group-open:rotate-180" />
+          </h2>
+        </summary>
+        <div className="px-6 pb-6">
+          <p className="text-sm text-[var(--muted)]">시간대를 닫으면 신규 예약만 중단되고 이미 잡힌 인터뷰는 유지돼요.</p>
+          <form action="/admin/interviews" className="mt-4 flex flex-wrap items-end gap-3">
+            <label className="grid gap-1 text-sm font-semibold">날짜 선택
+              <input className="rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2" type="date" name="date" key={selectedDate} defaultValue={selectedDate} min={todayKey} required />
+            </label>
+            <button className="button button--ghost" type="submit">시간 조회</button>
+          </form>
+          <h3 className="mt-5 font-semibold">{formatSeoulDayHeading(new Date(dayStart).toISOString())} 시간대</h3>
+          {!daySlots || daySlots.error ? <p>시간대를 불러오지 못했어요.</p>
+            : daySlots.data.length ? <InterviewSlotControls key={selectedDate} slots={daySlots.data} />
+            : <p className="mt-2 text-sm text-[var(--muted)]">이 날짜에 관리할 수 있는 남은 시간대가 없어요.</p>}
+        </div>
+      </details>
       <section className="mt-10 grid gap-6">
         {loadError ? (
           <div className="rounded-[28px] border border-[var(--line)] bg-[var(--paper)] p-7 text-sm leading-6 text-[var(--ink)]">{loadError}</div>
