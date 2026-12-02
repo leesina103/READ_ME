@@ -38,10 +38,10 @@ export function ActivityProposalForm() {
     <FormField label="제안 내용" hint="제안 내용과 닉네임은 운영자에게만 보여요."><textarea className={inputClassName()} name="content" minLength={2} maxLength={3000} required rows={4} placeholder="활동 내용, 원하는 시기와 장소 등을 알려 주세요." /></FormField>
   </ActivityActionForm>;
 }
-export function ActivityEditor({ activity, secrets }: { activity?: Activity; secrets?: ActivitySecrets }) {
+export function ActivityEditor({ activity, secrets, guides }: { guides: { id: string; nickname: string }[]; activity?: Activity; secrets?: ActivitySecrets }) {
   const [kind, setKind] = useState(activity?.kind ?? "book-club");
   const fields: { name: keyof Activity | keyof ActivitySecrets; label: string; max: number; multiline?: boolean; required?: boolean; hint?: string }[] = [
-    { name: "title", label: "모임 제목", max: 120 }, { name: "host_name", label: "진행 가이드 이름", max: 80 },
+    { name: "title", label: "모임 제목", max: 120 },
     { name: "description", label: "모임 소개", max: 5000, multiline: true }, { name: "location", label: "장소", max: 300 },
     ...(kind === "book-club" ? [{ name: "book_title" as const, label: "책 제목", max: 160 }, { name: "reading_scope" as const, label: "읽어올 범위", max: 1000 }] : []),
     { name: "bank_info", label: "운영 계좌 · 은행 / 계좌번호 / 예금주", max: 300 },
@@ -54,6 +54,11 @@ export function ActivityEditor({ activity, secrets }: { activity?: Activity; sec
     <div className="activity-fields">
       <FormField label="모임 유형"><select className={inputClassName()} name="kind" value={kind} onChange={(event) => setKind(event.target.value as Activity["kind"])}><option value="book-club">북토의</option><option value="gatherings">소모임</option></select></FormField>
       <FormField label="모집 상태"><select className={inputClassName()} name="status" defaultValue={activity?.status ?? "draft"}>{(!activity || activity.status === "draft") && <option value="draft">작성 중 · 회원에게 비공개</option>}<option value="open">모집 중</option><option value="closed">모집 마감</option></select></FormField>
+      <FormField label="진행 가이드"><select className={inputClassName()} name="host_id" defaultValue={activity?.host_id ?? ""} required>
+        <option value="">가이드를 선택해 주세요</option>
+        {activity && !guides.some(guide => guide.id === activity.host_id) && <option value={activity.host_id}>{activity.host_name}</option>}
+        {guides.map(guide => <option key={guide.id} value={guide.id}>{guide.nickname}</option>)}
+      </select></FormField>
       {fields.map((field) => <FormField key={field.name} label={field.label} hint={field.hint}>
         {field.multiline ? <textarea className={inputClassName()} name={field.name} defaultValue={String(values[field.name] ?? "")} maxLength={field.max} required rows={4} /> : <input className={inputClassName()} name={field.name} defaultValue={String(values[field.name] ?? "")} maxLength={field.max} required={field.required !== false} type="text" />}
       </FormField>)}

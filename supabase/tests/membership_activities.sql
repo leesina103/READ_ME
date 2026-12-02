@@ -2,25 +2,28 @@
 begin;
 do $$
 declare
-  admin_id uuid; member_id uuid; peer_id uuid; outsider_id uuid;
+  admin_id uuid; guide_id uuid; member_id uuid; peer_id uuid; outsider_id uuid;
   a uuid; b uuid; r uuid; r2 uuid; draft_id uuid; payload jsonb; n integer;
 begin
   select id into admin_id from auth.users where raw_app_meta_data->>'role'='admin' limit 1;
+  select g.user_id into strict guide_id from public.guide_accounts g join public.memberships m on m.user_id=g.user_id
+    where g.status='active' and m.status='active' limit 1;
   select u.id into member_id from auth.users u join public.memberships m on m.user_id=u.id join public.profiles p on p.id=u.id
-    where coalesce(u.raw_app_meta_data->>'role','') <> 'admin' and m.status='active' and p.onboarding_completed_at is not null limit 1;
+    where coalesce(u.raw_app_meta_data->>'role','') <> 'admin' and u.id<>guide_id and m.status='active' and p.onboarding_completed_at is not null limit 1;
   select u.id into peer_id from auth.users u join public.memberships m on m.user_id=u.id join public.profiles p on p.id=u.id
-    where coalesce(u.raw_app_meta_data->>'role','') <> 'admin' and u.id<>member_id and m.status='active' and p.onboarding_completed_at is not null limit 1;
+    where coalesce(u.raw_app_meta_data->>'role','') <> 'admin' and u.id not in (member_id,guide_id) and m.status='active' and p.onboarding_completed_at is not null limit 1;
   select u.id into outsider_id from auth.users u where not exists(select 1 from public.memberships m where m.user_id=u.id and m.status='active') limit 1;
   assert admin_id is not null and member_id is not null and peer_id is not null and outsider_id is not null, '검증 계정 조건 부족';
   execute 'set local role authenticated';
   perform set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated')::text,true);
-  payload := jsonb_build_object('host_name','검증 가이드','kind','gatherings','title','롤백 검증 모임','description','검증 후 되돌릴 모임입니다.',
+  payload := jsonb_build_object('host_id',guide_id,'kind','gatherings','title','롤백 검증 모임','description','검증 후 되돌릴 모임입니다.',
     'starts_at',now()+interval '7 days','closes_at',now()+interval '6 days','location','검증 장소','capacity',1,'fee',3000,
     'book_title','','reading_scope','','included','모집과 신청 관리','extra_cost','없음','contact','운영자 문의','status','open',
     'bank_info','검증 계좌','chat_url','https://open.kakao.com/o/TESTONLY','chat_password','검증 비밀번호');
   a := public.save_activity(null,payload || '{"chat_url":""}'::jsonb);
   assert (select chat_url='' from public.activity_chat_details where activity_id=a), '채팅 링크 없이 개설 실패';
   draft_id := public.save_activity(null,payload || '{"status":"draft"}'::jsonb);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',guide_id,'role','authenticated')::text,true);
   begin
     perform public.register_activity(a,'가이드',true);
     raise exception '가이드 신청 차단 실패';
@@ -135,6 +138,8 @@ begin
     raise exception '비로그인 신청 차단 실패';
   exception when insufficient_privilege then null; end;
   execute 'reset role';
+  update public.profiles set display_name='수정된 검증 닉네임' where id=guide_id;
+  assert (select host_name='수정된 검증 닉네임' and host_id=guide_id from public.activities where id=a), '닉네임 동기화 실패';
 end;
 $$;
 select '모임 권한·정원·신청·입금·취소·환불 경계·제안 검증 통과' as result;

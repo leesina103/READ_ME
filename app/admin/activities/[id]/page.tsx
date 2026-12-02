@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin, supabaseNotConfiguredMessage } from "@/lib/admin/access";
-import { ActivityActionForm, ActivityEditor } from "@/components/activities/ActivityForms";
+import { ActivityActionForm } from "@/components/activities/ActivityForms";
+import { AdminActivityEditor } from "@/components/activities/AdminActivityEditor";
 import { ActivityDataError } from "@/components/activities/ActivityContent";
 import { cancelActivityAction, reviewRegistrationAction } from "@/app/membership/activity-actions";
 import { activityDate, registrationLabel, refundLabel, won, type Activity, type ActivityRegistration } from "@/lib/membership/activities";
@@ -38,7 +39,7 @@ export default async function AdminActivityDetail({ params, searchParams }: { pa
       </article>)}</div> : <p className="activity-notice">아직 신청자가 없습니다.</p>}
     </section>
     {activity.status !== "cancelled" ? <>
-      <details className="activity-section" open={!r.data?.length}><summary>모임 내용 수정</summary><ActivityEditor activity={activity} secrets={{ bank_info: b.data?.bank_info ?? "", chat_url: c.data?.chat_url ?? "", chat_password: c.data?.chat_password ?? "" }} /></details>
+      <details className="activity-section" open={!r.data?.length}><summary>모임 내용 수정</summary><AdminActivityEditor db={db} activity={activity} secrets={{ bank_info: b.data?.bank_info ?? "", chat_url: c.data?.chat_url ?? "", chat_password: c.data?.chat_password ?? "" }} /></details>
       <details className="activity-section"><summary>가이드 사정으로 모임 취소</summary><p>입금한 신청자는 전액 환불 대상으로 바뀌며 채팅방 정보 공개가 중단됩니다. 이미 입장한 회원에게는 별도로 취소를 안내해 주세요.</p><ActivityActionForm action={cancelActivityAction} label="모임 취소 · 전액 환불 대상으로 변경" confirmation="이 모임을 취소하고 입금한 신청자 전원에게 전액 환불합니다."><input type="hidden" name="activityId" value={id} /></ActivityActionForm></details>
     </> : <p className="activity-notice">취소된 모임입니다. 위 신청자 목록에서 입금 확인과 환불 처리를 완료해 주세요.</p>}
   </main>;

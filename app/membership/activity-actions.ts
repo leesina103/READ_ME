@@ -11,6 +11,7 @@ function fail(message: string): ActivityActionState { return { status: "error", 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function errorMessage(message: string) {
   const messages: Record<string, string> = {
+    invalid_activity_guide: "진행할 가이드를 다시 선택해 주세요.",
     activity_full: "방금 정원이 마감됐어요. 다른 모임을 확인해 주세요.",
     activity_closed: "신청이 마감되었거나 취소된 모임입니다.",
     already_registered: "이미 신청했거나 이전 신청의 입금·환불 확인이 진행 중입니다.",
@@ -94,7 +95,9 @@ export async function saveActivityAction(_: ActivityActionState, form: FormData)
   if ((startsAt.getTime() <= now && startsAt.getTime() !== Date.parse(previousSchedule?.starts_at ?? ""))
     || (closesAt.getTime() <= now && closesAt.getTime() !== Date.parse(previousSchedule?.closes_at ?? ""))) return fail("새로 입력하거나 변경하는 모임 시작 시각과 신청 마감은 현재 시각 이후로 정해 주세요.");
   const data: Record<string, string | number> = { kind, fee, capacity, starts_at: startsAt.toISOString(), closes_at: closesAt.toISOString(), ...details };
-  const limits: Record<string, [number, number]> = { host_name: [1, 80], title: [2, 120], description: [2, 5000], location: [1, 300], bank_info: [2, 300], chat_url: [0, 1000], chat_password: [0, 100], book_title: [kind === "book-club" ? 1 : 0, 160], reading_scope: [kind === "book-club" ? 1 : 0, 1000] };
+  data.host_id = text(form, "host_id");
+  if (!uuid.test(data.host_id)) return fail("진행할 가이드를 선택해 주세요.");
+  const limits: Record<string, [number, number]> = { title: [2, 120], description: [2, 5000], location: [1, 300], bank_info: [2, 300], chat_url: [0, 1000], chat_password: [0, 100], book_title: [kind === "book-club" ? 1 : 0, 160], reading_scope: [kind === "book-club" ? 1 : 0, 1000] };
   for (const [key, [min, max]] of Object.entries(limits)) {
     const value = text(form, key);
     if (value.length < min || value.length > max) return fail("필수 항목과 글자 수를 확인해 주세요.");

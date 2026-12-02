@@ -31,6 +31,9 @@ try {
   `);
   await db.exec(await readFile(new URL("../supabase/migrations/20260920054923_membership_activities.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20260920060428_optional_activity_chat_link.sql", import.meta.url), "utf8"));
+  await db.exec(`create table public.guide_accounts(user_id uuid primary key, status text);
+    insert into public.guide_accounts select id,'active' from auth.users where raw_app_meta_data->>'role'='admin';`);
+  await db.exec(await readFile(new URL("../supabase/migrations/20261202014507_activity_guide_profile_names.sql", import.meta.url), "utf8"));
   const results = await db.exec(await readFile(new URL("../supabase/tests/membership_activities.sql", import.meta.url), "utf8"));
   for (const result of results) if (result.rows.length) console.log(result.rows);
   const cleanup = await db.query("select (select count(*) from public.activities)::int as activities, (select count(*) from public.activity_registrations)::int as registrations");
