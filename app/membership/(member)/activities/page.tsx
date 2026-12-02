@@ -18,14 +18,26 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
   const activities = (activitiesResult.data ?? []) as Activity[];
   const mine = (mineResult.data ?? []) as ActivityRegistration[];
   const now = Date.now();
-  const upcoming = activities.filter(a => a.kind === activeTab && new Date(a.starts_at).getTime() > now && a.status !== "cancelled").sort((a,b) => a.starts_at.localeCompare(b.starts_at));
+  const byId = new Map(activities.map(activity => [activity.id, activity]));
+  function registrationOrder(r: ActivityRegistration) {
+    const activity = byId.get(r.activity_id);
+    if (!activity) return { group: 2, time: 0 };
+    const time = Date.parse(activity.starts_at);
+    if (time > now && activity.status !== "cancelled" && r.status !== "cancelled") return { group: 0, time };
+    return { group: 1, time: -time };
+  }
+  mine.sort((a, b) => {
+    const left = registrationOrder(a), right = registrationOrder(b);
+    return left.group - right.group || left.time - right.time;
+  });
+  const upcoming = activities.filter(a => a.kind === activeTab && new Date(a.starts_at).getTime() > now && a.status !== "cancelled").sort((a,b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
   const past = activities.filter(a => a.kind === activeTab && (new Date(a.starts_at).getTime() <= now || a.status === "cancelled"));
   return <main className="activity-page">
     <p className="eyebrow">MEMBERSHIP ACTIVITIES</p><h1>책 밖에서도 이어지는 만남</h1>
     <p className="activity-lead">발제문과 함께 깊이 읽는 북토의, 산책·영화·전시로 만나는 소모임. 가이드가 준비한 모임에 참여해 보세요.</p>
     {member.user.app_metadata?.role === "admin" && <div className="activity-row"><Link href="/admin/activities" className="button button--ghost">모임 운영 관리</Link></div>}
     <section className="activity-section" aria-labelledby="my-activities"><h2 id="my-activities">내 신청</h2>
-      {mineResult.error ? <ActivityDataError /> : mine.length ? <div className="activity-stack">{mine.map(r => <Link key={r.id} className="activity-card activity-row" href={`/membership/activities/${r.activity_id}`}><span>{activities.find(a => a.id === r.activity_id)?.title ?? "모임 상세 확인"}</span><span className="activity-badge">{registrationLabel[r.status]}</span></Link>)}</div> : <p>아직 신청한 모임이 없어요.</p>}
+      {mineResult.error ? <ActivityDataError /> : mine.length ? <div className="activity-stack">{mine.map(r => <Link key={r.id} className="activity-card activity-row" href={`/membership/activities/${r.activity_id}`}><span>{byId.get(r.activity_id)?.title ?? "모임 상세 확인"}</span><span className="activity-badge">{registrationLabel[r.status]}</span></Link>)}</div> : <p>아직 신청한 모임이 없어요.</p>}
     </section>
     <section className="activity-section" aria-label="모임 목록">
       <CategoryTabs ariaLabel="멤버 활동 분류" activeKey={activeTab} tabs={[{ key: "book-club", label: "북토의", icon: BookOpenCheck, href: "/membership/activities?tab=book-club" }, { key: "gatherings", label: "소모임", icon: Footprints, href: "/membership/activities?tab=gatherings" }]} />

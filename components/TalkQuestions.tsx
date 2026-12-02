@@ -47,7 +47,7 @@ export function TalkQuestions({ cohortNumber, week, questions, answers, selected
   const note = question && notes?.[question.question_number - 1];
   const next = questions[index + 1];
   const own = selected && (example ? examples[selected] : answers.find(a => a.mine && a.question === selected)?.content);
-  const peers = answers.filter(a => !a.mine && a.question === selected);
+  const responses = answers.filter(a => a.question === selected);
   const canRead = Boolean(own) || (staffView && !example);
   const composer = question && (example || !readOnly) && (
     <TalkComposer key={`${question.question_number}-${reset}-${Boolean(own)}`} cohortNumber={cohortNumber} week={week}
@@ -86,13 +86,13 @@ export function TalkQuestions({ cohortNumber, week, questions, answers, selected
         </div>}
         {cohortNumber === 1 && week === 2 && selected === 4 && <p className="text-sm leading-6">1월 8·9일 모임을 시작할 때, 나누고 싶은 장면을 짧게 소개해요.</p>}
         {notes && composer}
-        {canRead && peers.map((a, i) => <div key={i}><span className="text-xs text-[var(--muted)]">{a.name}</span>
+        {canRead && responses.map((a, i) => a.mine ? <TalkOwnAnswer key={i} content={a.content} /> : <div key={i}><span className="text-xs text-[var(--muted)]">{a.name}</span>
           <p className="mt-1 w-fit max-w-[520px] whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-[var(--paper)] px-4 py-3">{a.content}</p></div>)}
-        {own && <TalkOwnAnswer content={own} />}
+        {example && own && <TalkOwnAnswer content={own} />}
         {!canRead && lockedPeerCount > 0 && <p className="flex w-fit items-center gap-2 rounded-2xl rounded-tl-sm bg-[var(--paper)] px-4 py-3 text-sm">
           <span role="img" aria-label="잠김">🔒</span> 동료 {lockedPeerCount}명이 답했어요.
         </p>}
-        {(!canRead && lockedPeerCount === 0 || canRead && peers.length === 0) && <p className="text-sm text-[var(--muted)]">{own ? "아직 동료 답변이 없어요." : "아직 첫 답변을 기다리고 있어요"}</p>}
+        {(!canRead && lockedPeerCount === 0 || canRead && !responses.some(a => !a.mine)) && <p className="text-sm text-[var(--muted)]">{own ? "아직 동료 답변이 없어요." : "아직 첫 답변을 기다리고 있어요"}</p>}
       </div>
       {!notes && composer}
       <div className="flex justify-end border-t border-[var(--line)] px-5">

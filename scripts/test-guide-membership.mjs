@@ -61,12 +61,33 @@ try {
   await fails(`select public.admin_manage_guide('approve','${uid(2)}',array['${gid(1)}','${gid(2)}']::uuid[])`,/group_required/);
   const assign = group => db.exec(`select public.admin_manage_guide('approve','${uid(2)}',array['${group}']::uuid[])`);
   await assign(gid(1)); await db.exec("reset role");
+  await db.exec("begin");
+  await db.exec((await source("20261125005010_guide_owned_introduction.sql")).split("create or replace function public.guide_save_group")[0]);
+  await db.exec(await source("20261202050050_member_guide_directory_weekdays.sql"));
+  await db.exec(`insert into public.talk_meetings(group_id,week_number,starts_at) values
+    ('${gid(1)}',1,'2030-01-06T15:30:00Z'), ('${gid(1)}',3,'2030-01-13T03:00:00Z')
+    on conflict(group_id,week_number) do update set starts_at=excluded.starts_at`);
+  await login(2);
+  equal(await one("select weekdays::text from public.member_guide_directory()"), "{1,7}");
+  await db.exec("reset role");
+  await db.exec(await source("20261127012543_visible_member_introductions.sql"));
+  await db.exec(await source("20261127013206_introduction_publication_order.sql"));
+  await db.exec(`update public.profiles set bio='첫 소개' where id='${uid(2)}'`);
+  const published = `select introduction_published_at::text from public.profiles where id='${uid(2)}'`;
+  const firstPublication = await one(published);
+  equal(Boolean(firstPublication), true);
+  await db.exec(`update public.profiles set bio='수정한 소개' where id='${uid(2)}'`);
+  equal(await one(published), firstPublication);
+  await db.exec("rollback");
   equal(await one(`select cohort from public.profiles where id='${uid(2)}'`),'1기');
   equal(await one(`select status from public.memberships where user_id='${uid(2)}'`),'active');
   equal(await one(`select group_id from public.talk_group_members where user_id='${uid(2)}' and cohort='1기'`),gid(1));
   equal(await one(`select count(*)::int from public.member_invitations where claimed_by='${uid(2)}' and claimed_at is not null`),1);
   await login(2);
-  await db.exec("select public.create_community_post('writing','가이드 글','함께 읽는 이야기',null,null,null)"); checks++;
+  const olderPost = await one("select public.create_community_post('writing','가이드 글','함께 읽는 이야기',null,null,null)");
+  const newerPost = await one("select public.create_community_post('writing','다음 글','함께 읽는 이야기',null,null,null)");
+  await db.exec(`select public.update_community_post(${olderPost},'writing','처음 글 수정','고쳐 쓴 이야기',null,null,null)`);
+  equal(await one("select id from public.community_posts order by created_at desc, id desc limit 1"), newerPost);
   await fails("select public.admin_guide_member_roster()",/admin_required/);
   await login(null); await fails("select public.admin_guide_member_roster()",/permission denied/);
   await login(1);

@@ -196,7 +196,9 @@ export default async function AdminMembersPage() {
             {cohorts.map((cohort) => {
               const rows = regularMembers.filter((member) => member.cohort === cohort);
               const cohortGuides = guides.filter(guide => guide.cohort === cohort);
-              const joined = rows.filter((member) => member.claimed_at);
+              const joined = rows
+                .filter((member): member is MemberRow & { claimed_at: string } => member.claimed_at !== null)
+                .sort((a, b) => Date.parse(b.claimed_at) - Date.parse(a.claimed_at));
               const pending = rows.filter((member) => !member.claimed_at);
               const states = rows.map(memberState);
               const active = states.filter((state) => state.kind === "active").length;

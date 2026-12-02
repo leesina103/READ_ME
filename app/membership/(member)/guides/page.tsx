@@ -12,8 +12,8 @@ export const metadata: Metadata = {
 export default async function GuidesPage() {
   await requireActiveMembership();
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("member_guide_profiles");
-  const guides = (data ?? []) as { guide_id: string; nickname: string; introduction: string }[];
+  const { data, error } = await supabase.rpc("member_guide_directory");
+  const guides = (data ?? []) as { guide_id: string; nickname: string; introduction: string; weekdays: number[] }[];
 
   return (
     <main className="section">
@@ -24,9 +24,10 @@ export default async function GuidesPage() {
         <div className="mt-10 grid grid-cols-2 gap-5 max-[820px]:grid-cols-1">
           {error ? <p role="alert">가이드 소개를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.</p>
             : guides.length === 0 ? <p className="text-[var(--muted)]">가이드 소개를 준비하고 있어요.</p>
-            : guides.map(({ guide_id, nickname, introduction }, index) => (
+            : guides.map(({ guide_id, nickname, introduction, weekdays }, index) => (
               <section key={guide_id} id={guideAnchor(guide_id)} className="min-w-0 scroll-mt-28 break-words rounded-[28px] border border-[var(--line)] bg-[var(--paper)] p-7 max-[430px]:p-5">
-                <h2 id={guides[index - 1]?.nickname !== nickname ? guideAnchor(nickname) : undefined} className="text-xl font-semibold">가이드 {nickname}</h2>
+                <h2 id={guides.findIndex(guide => guide.nickname === nickname) === index ? guideAnchor(nickname) : undefined} className="text-xl font-semibold">가이드 {nickname}</h2>
+                <p className="mt-1 text-sm text-[var(--muted)]">{weekdays.length ? weekdays.map(day => "월화수목금토일"[day - 1]).join("·") + "요일 담당" : "담당 일정 미정"}</p>
                 <p className="mt-4 whitespace-pre-line break-words text-sm leading-8 text-[var(--muted)]">{introduction || "소개를 준비하고 있어요."}</p>
               </section>
             ))}

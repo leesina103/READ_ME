@@ -202,6 +202,12 @@ try {
   equal(await scalar("select answered from public.my_talk_schedule('1기') where week_number=1"),false);
   await db.exec(saveQuestion(2));
   equal(await scalar("select count(*)::int from public.talk_question_answers where week_number=1 and question_number=2"),2);
+  const answerOrder = "select string_agg(user_id::text, ',' order by created_at desc, id desc) from public.talk_question_answers where cohort='1기' and week_number=1 and question_number=2";
+  equal(await scalar(answerOrder), [id(3), id(2)].join(","));
+  await login(2);
+  await db.exec(saveQuestion(2).replace("질문별 답변", "먼저 쓴 답변 수정"));
+  equal(await scalar(answerOrder), [id(3), id(2)].join(","));
+  await login(3);
   await db.exec(saveQuestion(2));
   await db.exec(saveQuestion(3));
   equal(await scalar("select answered from public.my_talk_schedule('1기') where week_number=1"),true);

@@ -63,7 +63,7 @@ export default async function TalkPage({ params, searchParams }: TalkPageProps) 
       .eq("cohort", cohortName).eq("week_number", week).order("question_number"),
     isExample ? { data: [], error: null } : supabase.from("talk_question_answers")
       .select("question_number,user_id,display_name,content").eq("cohort", cohortName)
-      .eq("week_number", week).order("created_at").order("id")
+      .eq("week_number", week).order("created_at", { ascending: false }).order("id", { ascending: false })
   ]);
   if (followups.error || !followups.data || followups.data.length < 2 || answers.error) return <TalkDataError />;
   const questions = [{ question_number: 1, prompt: weekInfo.prompt }, ...followups.data];
