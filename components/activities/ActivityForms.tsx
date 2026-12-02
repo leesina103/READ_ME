@@ -33,7 +33,7 @@ export function CancelRegistrationForm({ registrationId, refundable }: { registr
   </ActivityActionForm>;
 }
 export function ActivityProposalForm() {
-  return <ActivityActionForm action={submitProposalAction} label="가이드에게 제안 보내기">
+  return <ActivityActionForm action={submitProposalAction} label="운영자에게 제안 보내기">
     <FormField label="어떤 모임을 하고 싶나요?"><input className={inputClassName()} name="title" minLength={2} maxLength={120} required placeholder="함께 읽고 싶은 책이나 하고 싶은 활동" /></FormField>
     <FormField label="제안 내용" hint="제안 내용과 닉네임은 운영자에게만 보여요."><textarea className={inputClassName()} name="content" minLength={2} maxLength={3000} required rows={4} placeholder="활동 내용, 원하는 시기와 장소 등을 알려 주세요." /></FormField>
   </ActivityActionForm>;

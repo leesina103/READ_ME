@@ -29,7 +29,7 @@ export default async function ActivitiesPage({ searchParams }: { searchParams: P
     </section>
     <section className="activity-section" aria-label="모임 목록">
       <CategoryTabs ariaLabel="멤버 활동 분류" activeKey={activeTab} tabs={[{ key: "book-club", label: "북토의", icon: BookOpenCheck, href: "/membership/activities?tab=book-club" }, { key: "gatherings", label: "소모임", icon: Footprints, href: "/membership/activities?tab=gatherings" }]} />
-      {activitiesResult.error ? <ActivityDataError /> : <><div className="activity-grid">{upcoming.map(a => <ActivityCard key={a.id} activity={a} now={now} />)}</div>{!upcoming.length && <p className="activity-card">예정된 {activeTab === "book-club" ? "북토의" : "소모임"}가 없어요. 원하는 모임을 제안해 주세요.</p>}{past.length > 0 && <details className="activity-section"><summary>지난 모임·취소된 모임 ({past.length})</summary><div className="activity-grid">{past.map(a => <ActivityCard key={a.id} activity={a} now={now} />)}</div></details>}</>}
+      {activitiesResult.error ? <ActivityDataError /> : <><div className="activity-grid">{upcoming.map(a => <ActivityCard key={a.id} activity={a} now={now} />)}</div>{!upcoming.length && <p className="activity-card">예정된 {activeTab === "book-club" ? "북토의가" : "소모임이"} 없어요. 원하는 모임을 제안해 주세요.</p>}{past.length > 0 && <details className="activity-section"><summary>지난 모임·취소된 모임 ({past.length})</summary><div className="activity-grid">{past.map(a => <ActivityCard key={a.id} activity={a} now={now} />)}</div></details>}</>}
     </section>
     <section id="propose" className="activity-card activity-section"><h2>이런 모임 하고 싶어요</h2><p>함께하고 싶은 모임을 자유롭게 알려 주세요. 제안만으로 모임이 개설되거나 참가비가 발생하지는 않아요.</p><ActivityProposalForm />
     </section>

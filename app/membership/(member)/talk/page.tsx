@@ -27,7 +27,7 @@ export default async function TalkIndexPage() {
           ? `${member.cohort}가 마무리되어 대화방은 읽기만 가능해요. 답변을 남겼던 주차의 이야기를 다시 볼 수 있어요.`
           : "첫 만남에서는 서로의 소개를 자유롭게 읽어보세요. 1~8주차에는 질문마다 따로 답해요. 한 질문에 답하면 그 질문에 남긴 동료들의 이야기를 읽을 수 있어요."}
       </p>
-      {!currentCohortEnded && !scheduleError && <section className="mt-8 rounded-[28px] border border-[var(--line)] bg-[var(--paper)] p-5"><h2 className="font-semibold">{member.ownCohort === member.cohort ? "내 모임 일정" : "조회 기준 모임 일정"}</h2><p className="mt-2 text-sm leading-6 text-[var(--muted)]">{meeting?.meeting_at ? `${meeting.group_name} · 격주 ${talkMeetingTime(meeting.meeting_at)}` : "모임 일정 준비 중입니다."}</p>{member.ownCohort !== member.cohort && <p className="mt-2 text-xs text-[var(--muted)]">담당 모임이 여러 개이면 이름순 첫 모임을 기준으로 표시합니다. 각 모임의 일정과 답변은 가이드 모임 관리에서 확인할 수 있습니다.</p>}</section>}
+      {!currentCohortEnded && !scheduleError && <section className="mt-8 rounded-[28px] border border-[var(--line)] bg-[var(--paper)] p-5"><h2 className="font-semibold">{member.ownCohort === member.cohort ? "내 모임 일정" : "조회 기준 모임 일정"}</h2><p className="mt-2 text-sm leading-6 text-[var(--muted)]">{meeting?.meeting_at ? `격주 ${talkMeetingTime(meeting.meeting_at)}` : "모임 일정 준비 중입니다."}</p>{member.ownCohort !== member.cohort && <p className="mt-2 text-xs text-[var(--muted)]">담당 모임이 여러 개이면 이름순 첫 모임을 기준으로 표시합니다. 각 모임의 일정과 답변은 가이드 모임 관리에서 확인할 수 있습니다.</p>}</section>}
       {member.cohortNumber && <TalkReminders schedule={schedule} cohortNumber={member.cohortNumber} ended={currentCohortEnded} />}
       {scheduleError && <p role="status" className="mt-5 text-sm text-[var(--muted)]">작성 일정을 불러오지 못했어요. 기존 대화방은 아래에서 이용할 수 있어요.</p>}
       {member.cohortNumber ? (
