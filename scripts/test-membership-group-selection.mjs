@@ -65,6 +65,17 @@ try {
     ('${gid(3)}','2기','운영 이름 C','가이드 C','경험 나누기','서울',true),
     ('${gid(4)}','1기','비공개','가이드 D','경험 나누기','서울',false);
     insert into public.talk_meetings select g.id,w,now()+interval '2 days'+(w-1)*interval '7 days' from public.talk_groups g cross join unnest(array[1,3,5,7]) w;`);
+  await db.exec(`reset role;
+    create table public.guide_accounts(user_id uuid primary key, status text);
+    create table public.guide_assignments(group_id uuid primary key, user_id uuid);
+    insert into public.profiles(id,display_name) values('${uid(1)}','첫 닉네임') on conflict(id) do update set display_name=excluded.display_name;
+    insert into public.guide_accounts values('${uid(1)}','active');
+    insert into public.guide_assignments values('${gid(1)}','${uid(1)}');`);
+  await db.exec(await source("20261202014505_group_guide_profile_names.sql"));
+  await login(null);
+  equal(await one(`select host_name from public.membership_group_options('1기') where id='${gid(1)}'`), "첫 닉네임");
+  await db.exec(`reset role; update public.profiles set display_name='바꾼 닉네임' where id='${uid(1)}'`);
+  await login(1);
   await db.exec("begin");
   await login(null);
   const referralSubmit = (sources, other = "''", email = "referral@example.test") =>
@@ -86,6 +97,7 @@ try {
   const referral = (await db.query("select referral_sources,referral_other from public.admin_list_membership_applications() where email='referral@example.test'")).rows[0];
   equal(referral.referral_sources.sort(), sources.sort());
   equal(referral.referral_other, "독서 행사");
+  equal(await one("select host_name from public.admin_list_membership_applications() where email='referral@example.test'"), "바꾼 닉네임");
   equal(await one("select referral_sources from public.admin_list_membership_applications() where email='legacy@example.test'"), null);
   await login(null);
   await db.exec(referralSubmit("array['블로그']", "'선택하지 않은 기타 내용'", "blog@example.test"));

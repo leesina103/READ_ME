@@ -33,7 +33,7 @@ export function MembershipApplicationForm({ cohort, configured, groups, groupsEr
           : groups.length === 0 && <p className="text-sm leading-7">현재 신청할 수 있는 모임이 없습니다. 운영자의 다음 안내를 기다려 주세요.</p>}
         {groups.map((group) => <label key={group.id} className={`flex min-w-0 cursor-pointer items-start gap-3 rounded-2xl border p-5 max-[430px]:p-4 ${groupId === group.id ? "border-[var(--forest)] bg-[var(--cream)]" : "border-[var(--line)] bg-[var(--paper)]"}`}>
           <input type="radio" name="groupId" value={group.id} required checked={groupId === group.id} onChange={() => setGroupId(group.id)} className="mt-1 size-4 shrink-0 accent-[var(--forest)]"  />
-          <MembershipGroupDetails hostName={group.host_name} hostStyle={group.host_style} venue={group.venue} durationMinutes={group.duration_minutes} meetings={group.meetings} scheduleOnly />
+          <MembershipGroupDetails hostName={group.host_name} hostStyle={group.host_style} venue={group.venue} durationMinutes={group.duration_minutes} meetings={group.meetings} application />
         </label>)}
       </fieldset>
       <label className="block text-sm font-medium">
