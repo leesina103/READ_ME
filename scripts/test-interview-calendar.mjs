@@ -4,10 +4,13 @@ import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 const source = await readFile('lib/interview/calendar.ts', 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { readInterviewCalendar, interviewCalendarStart } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
+const { readInterviewCalendar, interviewCalendarStart, isUpcomingInterview } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
 const now = new Date('2026-11-02T15:30:00Z');
 assert.equal(interviewCalendarStart(now), '2026-11-03T00:00:00+09:00');
 const rows = Array.from({ length: 1250 }, (_, i) => ({ slot_id: i + 1, starts_at: new Date(now.getTime() + (i + 1) * 1800000).toISOString(), is_available: true }));
+assert.equal(isUpcomingInterview('2026-11-03T00:29:59+09:00', now), false);
+assert.equal(isUpcomingInterview('2026-11-03T00:30:00+09:00', now), false);
+assert.equal(isUpcomingInterview('2026-11-03T00:30:01+09:00', now), true);
 const offsets = [];
 const slots = await readInterviewCalendar(async (start, offset, size) => {
   assert.equal(start, '2026-11-03T00:00:00+09:00'); offsets.push(offset);

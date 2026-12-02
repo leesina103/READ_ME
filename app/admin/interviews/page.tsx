@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AdminLinkCopyButton } from "@/components/AdminLinkCopyButton";
+import { isUpcomingInterview } from "@/lib/interview/calendar";
 import { currentMeeting } from "@/data/currentMeeting";
 import { cohortNumberFromName } from "@/data/seasonWeeks";
 import Link from "next/link";
@@ -75,16 +76,17 @@ export default async function AdminInterviewsPage({ searchParams }: { searchPara
     else interviews = (data ?? []) as InterviewRow[];
   }
 
-  const todayKey = seoulDateKey(new Date().toISOString());
+  const now = new Date();
+  const todayKey = seoulDateKey(now.toISOString());
   const { date } = await searchParams;
   const selectedDate = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= todayKey
     && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().startsWith(date) ? date : todayKey;
   const dayStart = Date.parse(`${selectedDate}T00:00:00+09:00`);
   const daySlots = supabase && await supabase.from("interview_slots").select("id, starts_at, is_open")
-    .gte("starts_at", new Date(Math.max(Date.now(), dayStart)).toISOString())
+    .gte("starts_at", new Date(Math.max(now.getTime(), dayStart)).toISOString())
     .lt("starts_at", new Date(dayStart + 86400000).toISOString()).order("starts_at");
-  const upcoming = interviews.filter((row) => seoulDateKey(row.starts_at) >= todayKey);
-  const past = interviews.filter((row) => seoulDateKey(row.starts_at) < todayKey).reverse();
+  const upcoming = interviews.filter((row) => isUpcomingInterview(row.starts_at, now));
+  const past = interviews.filter((row) => !isUpcomingInterview(row.starts_at, now)).reverse();
   const upcomingBooked = upcoming.filter((row) => row.status === "booked").length;
 
   const groups = upcoming.reduce<{ key: string; heading: string; rows: InterviewRow[] }[]>((list, row) => {

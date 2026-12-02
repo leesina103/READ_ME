@@ -11,7 +11,7 @@ const schedule = {
   onlineSessions: "4회",
   sessionDuration: "3시간",
   groupTimes: "금요일 19:30~22:30 · 토요일 15:00~18:00",
-  location: "사당역 인근 예정 · 상세 장소는 참여 확정 후 안내",
+  location: "강남 또는 사당 · 상세 장소는 확정 후 안내",
   groupSize: "4~6명",
   fee: "인터뷰 후 안내"
 } as const;

@@ -1,5 +1,9 @@
 export type CalendarRow = { slot_id: number | string; starts_at: string; is_available?: boolean };
 
+export function isUpcomingInterview(startsAt: string, now: Date) {
+  return Date.parse(startsAt) > now.getTime();
+}
+
 // 서버의 시간대와 무관하게 한국 시간 오늘 0시부터 달력에 표시합니다.
 export function interviewCalendarStart(now = new Date()) {
   const date = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(now);
@@ -24,6 +28,6 @@ export async function readInterviewCalendar(
   }
   return rows.filter(row => Date.parse(row.starts_at) >= Date.parse(start)).map(row => ({
     id: Number(row.slot_id), startsAt: row.starts_at,
-    available: row.is_available === true && Date.parse(row.starts_at) > now.getTime()
+    available: row.is_available === true && isUpcomingInterview(row.starts_at, now)
   }));
 }

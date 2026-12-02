@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowRight, CalendarClock, CalendarRange, ClipboardList, LockKeyhole, UserRound, UsersRound } from "lucide-react";
 import { logoutAction } from "@/app/auth/actions";
 import { requireAdmin } from "@/lib/admin/access";
-import { seoulDateKey } from "@/lib/admin/format";
+import { isUpcomingInterview } from "@/lib/interview/calendar";
 
 export const metadata: Metadata = {
   title: "관리자",
@@ -24,9 +24,9 @@ export default async function AdminPage() {
       pendingApplications = ((applications.data ?? []) as { status: string }[]).filter((item) => item.status === "pending").length;
     }
     if (!interviews.error) {
-      const todayKey = seoulDateKey(new Date().toISOString());
+      const now = new Date();
       upcomingInterviews = ((interviews.data ?? []) as { status: string; starts_at: string }[])
-        .filter((item) => item.status === "booked" && seoulDateKey(item.starts_at) >= todayKey).length;
+        .filter((item) => item.status === "booked" && isUpcomingInterview(item.starts_at, now)).length;
     }
   }
 
