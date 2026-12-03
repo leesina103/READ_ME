@@ -31,7 +31,7 @@ export function TalkComposer({ cohortNumber, week, question, initialContent, has
   const messageId = `${inputId}-message`;
 
   return (
-    <form action={formAction} className="border-t border-[var(--line)] bg-[var(--paper)] p-4 sm:p-5">
+    <form action={formAction} className={cohortNumber === 1 && week === 1 ? undefined : "border-t border-[var(--line)] bg-[var(--paper)] p-4 sm:p-5"}>
       <input type="hidden" name="cohort" value={cohortNumber} />
       <input type="hidden" name="intent" value={deleting ? "delete" : "save"} />
       <input type="hidden" name="week" value={week} />
@@ -44,7 +44,7 @@ export function TalkComposer({ cohortNumber, week, question, initialContent, has
           name="content"
           value={draft}
           onChange={event => setDraft(event.target.value)}
-          placeholder={hasAnswer ? "답변을 수정할 수 있어요." : "나의 답변을 남겨보세요."}
+          placeholder={hasAnswer ? "답변을 수정할 수 있어요." : cohortNumber === 1 && week === 1 && question === 2 ? "리미의 질문에 답해 보세요." : "나의 답변을 남겨보세요."}
           minLength={deleting ? undefined : 2}
           maxLength={2000}
           required={!hasAnswer}

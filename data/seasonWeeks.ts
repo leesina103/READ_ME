@@ -1,6 +1,14 @@
 import { themeForCohort } from "@/data/cohortThemes";
 import type { Theme } from "@/data/themes";
 
+export type QuestionNote = { title: string; quote?: string; intro?: string; hint?: string };
+
+export const firstWeekNotes: QuestionNote[] = [
+  { title: "책에서 건진 생각" },
+  { title: "존중받았던 순간", quote: "“인정은 시작일 뿐, 관심과 호기심으로 이어져야 한다.”" },
+  { title: "배려와 간섭 사이", quote: "“누가 당신의 문제나 잘못을 바로 지적하면 당신은 잘 받아들이는가?”", intro: "“이렇게 해보면 어때?”라는 친구의 말에 막막했던 마음이 풀릴 때도 있어요. 같은 말인데도 어떤 날은 내 이야기를 조금만 더 들어줬으면 싶고요." }
+];
+
 export type SeasonWeek = {
   week: number;
   type: "input" | "output";
