@@ -3,6 +3,7 @@ import { checkServiceHealth } from './health.mjs';
 import { emailHtml } from './email-html.mjs';
 import { loadMessageTemplates, stageMessages, bookingMessages, needsConfirmation } from './message-templates.mjs';
 import { runCohortOperations } from './cohort-operations.mjs';
+import { syncMemberProgress } from './member-progress.mjs';
 
 export function createWorker(env, fetcher = fetch) {
   let deadline;
@@ -115,10 +116,15 @@ export function createWorker(env, fetcher = fetch) {
     const steps = plan(booking, now, meetUrl, templates);
     if (!steps.length) return;
     const rowKey = 'booking:'+booking.id;
+    const interviewDate = { date: { start: booking.interview_slots.starts_at } };
     const page = existing[0] || await ensurePage(TASKS, '중복 방지 키', rowKey, {
       '참여자 이름': title(booking.name), '대상자': text(booking.name), '구분': { select: { name: '참여자' } },
+      '인터뷰 날짜': interviewDate,
       '상태': { status: { name: '할 일' } }, '예약 ID': text(booking.id), 'Meet 링크': { url: meetUrl || null }
     });
+    if (Date.parse(page.properties['인터뷰 날짜']?.date?.start) !== Date.parse(interviewDate.date.start)) {
+      await notion('pages/'+page.id, 'PATCH', { properties: { '인터뷰 날짜': interviewDate } });
+    }
     const version = await state('notion-version:'+booking.id);
     if (version && version.updatedAt !== booking.updated_at) {
       const reset = { '예약 안내': { checkbox: false }, '전날 확인': { checkbox: false }, '30분 전 안내': { checkbox: false }, '상태': { status: { name: '할 일' } } };
@@ -190,6 +196,9 @@ export function createWorker(env, fetcher = fetch) {
         checkTime();
       }
       let cohort;
+      try {
+        await syncMemberProgress({ now, state, save, db, query, notion });
+      } catch (error) { errors.push(`회원 진행 체크: ${error.message}`); }
       try {
         cohort = await runCohortOperations({ now, dryRun, query, db, ensurePage, notion, state, save, send, templates, checkTime });
       } catch (error) { errors.push(`기수 운영 체크: ${error.message}`); }

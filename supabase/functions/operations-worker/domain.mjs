@@ -10,7 +10,10 @@ export const text = value => ({ rich_text: [{ text: { content: String(value).sli
 export const title = value => ({ title: [{ text: { content: String(value).slice(0, 1900) } }] });
 export const readText = prop => (prop?.rich_text || prop?.title || []).map(x => x.plain_text ?? x.text?.content ?? '').join('');
 export const done = page => page.in_trash || page.archived || ['완료', '취소'].includes(page.properties?.['상태']?.status?.name);
-export const stepDone = (page, stage) => done(page) || page.properties?.[stage === '인터뷰 기록' ? '인터뷰 기록 완료' : stage]?.checkbox === true;
+const interviewStages = new Set(['예약 안내', '전날 확인', '30분 전 안내', '인터뷰 기록', '결과 안내']);
+export const stepDone = (page, stage) => done(page)
+  || (page.properties?.['유입 경로']?.select?.name === '지인' && interviewStages.has(stage))
+  || page.properties?.[stage === '인터뷰 기록' ? '인터뷰 기록 완료' : stage]?.checkbox === true;
 
 export function plan(booking, now, meet = '', templates) {
   const start = Date.parse(booking.interview_slots.starts_at);

@@ -6,6 +6,8 @@ import { manualMessageDocument } from './fixtures/manual-message-document.mjs';
 // 외부 쓰기 없이 HTTP 경계에서 반복 실행과 예약 변경을 검증합니다.
 const states = new Map(), pages = new Map(), emails = [];
 const paidMembers = [], ledgerRows = [];
+const progressMember = { id: 'member-progress', properties: { '이름': title('이서진'), '웹 가입 완료': { checkbox: false }, '멤버 소개 작성 완료': { checkbox: false } } };
+const progressProfile = { name: '오월(이서진)', joined: true, introduced: false };
 let locked = false, failNotion = false;
 const booking = { id: '00000000-0000-4000-8000-000000000001', name: '테스트', status: 'booked', management_token: 'test', updated_at: '2026-11-12T20:00:00Z', interview_slots: { starts_at: '2026-11-12T23:00:00Z' } };
 const now = Date.parse('2026-11-12T22:00:00Z');
@@ -23,6 +25,7 @@ async function mock(url, options = {}) {
   const u = new URL(url), body = options.body ? JSON.parse(options.body) : null;
   const ok = data => new Response(JSON.stringify(data), { status: 200 });
   if (u.hostname === 'db.invalid') {
+    if (u.pathname.endsWith('first_cohort_member_progress')) return ok([progressProfile]);
     if (u.pathname.endsWith('interview_applications')) return ok([structuredClone(booking)]);
     if (u.pathname.endsWith('claim_operations_worker')) { if (locked) return ok(false); locked = true; return ok(true); }
     if (u.pathname.endsWith('operations_worker_lock')) { locked = false; return ok([]); }
@@ -34,6 +37,7 @@ async function mock(url, options = {}) {
   assert.equal(u.hostname, 'api.notion.com');
   if (failNotion) return new Response('{}', { status: 503 });
   if (u.pathname.includes('/query')) {
+    if (u.pathname.includes(MEMBERS) && !body.filter) return ok({ results: [progressMember], has_more: false });
     if (u.pathname.includes(MEMBERS) && body.filter?.property === '회비 납부') return ok({ results: paidMembers, has_more: false });
     if (u.pathname.includes(LEDGER)) {
       assert.equal(body.filter?.property, '입금 기록 키');
@@ -52,16 +56,21 @@ async function mock(url, options = {}) {
     const id = String(pages.size + 1), page = { id, url: `https://notion.invalid/${id}`, properties: body.properties };
     pages.set(id, page); return ok(page);
   }
-  const page = pages.get(u.pathname.split('/').at(-1));
+  const page = u.pathname.endsWith('/member-progress') ? progressMember : pages.get(u.pathname.split('/').at(-1));
   assert.ok(page);
   if (options.method === 'PATCH') Object.assign(page.properties, body.properties);
   return ok(page);
 }
 const run = (at = now) => createWorker(env, mock)({ now: at, dryRun: false });
 assert.equal((await run()).status, 'passed');
+assert.equal(progressMember.properties['웹 가입 완료'].checkbox, true);
+assert.equal(progressMember.properties['멤버 소개 작성 완료'].checkbox, false);
+progressProfile.introduced = true;
 assert.equal(emails.length, 2);
 assert.equal(pages.size, 1);
+assert.equal(pages.get('1').properties['인터뷰 날짜'].date.start, booking.interview_slots.starts_at);
 await run();
+assert.equal(progressMember.properties['멤버 소개 작성 완료'].checkbox, false, '1시간이 지나기 전에는 재조회하지 않음');
 assert.equal(emails.length, 2, '재실행은 같은 단계의 메일을 보내지 않음');
 assert.equal(pages.size, 1, '한 사람의 체크표를 복제하지 않음');
 documentSuffix = '새 원문';
@@ -75,8 +84,13 @@ await run();
 assert.equal(emails.length, 2, '완료 체크한 단계는 발송 이력이 없어도 알리지 않음');
 booking.updated_at = '2026-11-12T21:00:00Z';
 booking.interview_slots.starts_at = '2026-11-13T00:00:00Z';
+pages.get('1').properties['유입 경로'] = { select: { name: '지인' } };
+await run();
+assert.equal(emails.length, 2, '지인은 변경된 예약 알림에서도 제외함');
+pages.get('1').properties['유입 경로'] = { select: { name: '지인 소개' } };
 await run();
 assert.equal(pages.size, 1, '예약 변경도 같은 사람의 행을 갱신함');
+assert.equal(pages.get('1').properties['인터뷰 날짜'].date.start, booking.interview_slots.starts_at);
 assert.equal(pages.get('1').properties['30분 전 안내'].checkbox, false, '시간 변경 후 안내 체크를 초기화함');
 assert.equal(emails.length, 3, '변경된 예약 안내만 새로 보냄');
 booking.status = 'cancelled';
@@ -104,6 +118,7 @@ try {
   booking.interview_slots.starts_at = '2026-11-13T00:10:00Z';
   const dailyNow = Date.parse('2026-11-13T00:00:00Z');
   assert.equal((await run(dailyNow)).status, 'passed');
+  assert.equal(progressMember.properties['멤버 소개 작성 완료'].checkbox, true, '다음 대조 때 작성 완료를 반영함');
   const daily = emails.find(email => email.body.subject.includes('운영 할 일'));
   assert.ok(daily, '오전 9시 집계 메일을 생성함');
   assert.match(daily.body.text, /대상: 테스트[\s\S]*1기 납부 자료[\s\S]*가계부와 회원 명단이 일치합니다[\s\S]*서비스 점검:/);
