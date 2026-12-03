@@ -38,7 +38,7 @@ export default async function AdminCohortsPage({ searchParams }: { searchParams:
     if (!supabase) return null;
     const [groups, meetings, members, capacity, roster] = await Promise.all([
       supabase.from("talk_groups").select("id, cohort, name, host_name, host_style, venue, duration_minutes, application_open").eq("cohort", cohort.name).order("name"),
-      supabase.from("talk_meetings").select("group_id, week_number, starts_at"),
+      supabase.from("talk_meetings").select("group_id, week_number, starts_at, venue"),
       supabase.rpc("admin_talk_members", { p_cohort: cohort.name }),
       supabase.rpc("admin_talk_group_capacity", { p_cohort: cohort.name }),
       supabase.rpc("admin_cohort_roster", { p_cohort: cohort.name })

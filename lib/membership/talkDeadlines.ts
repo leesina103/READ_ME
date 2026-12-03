@@ -9,7 +9,7 @@ export type TalkSchedule = {
 
 export type TalkGroup = { id: string; cohort: string; name: string; host_name: string; host_style: string; venue: string; duration_minutes: number; application_open: boolean; reserved_count: number };
 export type TalkFormState = { status: "idle" | "success" | "error"; message: string };
-export type TalkMeeting = { group_id: string; week_number: number; starts_at: string };
+export type TalkMeeting = { group_id: string; week_number: number; starts_at: string; venue?: string | null };
 export type TalkMember = { user_id: string; display_name: string; weekday: number | null; group_id: string | null };
 export const weekdays = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
 const day = 86_400_000;

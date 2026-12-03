@@ -1,4 +1,4 @@
-export type GroupMeeting = { week_number: number; starts_at: string };
+export type GroupMeeting = { week_number: number; starts_at: string; venue?: string | null };
 export type MembershipGroupOption = {
   id: string;
   host_name: string;

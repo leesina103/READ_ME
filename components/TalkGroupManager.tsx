@@ -1,5 +1,6 @@
 "use client";
 
+import { formatSeoulDateTime } from "@/lib/admin/format";
 import Link from "next/link";
 import { useActionState, useState, type ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
@@ -43,7 +44,7 @@ function GroupEditor({ group, meetings }: { group: TalkGroup; meetings: TalkMeet
   return <GroupForm cohort={group.cohort} operation="save" groupId={group.id} label="모임 정보 저장">
     <h4 className="font-semibold">모임 장소와 시간</h4>
     <div className="grid grid-cols-2 gap-4 max-[820px]:grid-cols-1">
-      <label className="text-sm">모임 장소<input name="venue" defaultValue={group.venue} required maxLength={200} className={inputClassName()} /></label>
+      <label className="text-sm">기본 지역<input name="venue" defaultValue={group.venue} required maxLength={200} className={inputClassName()} /></label>
       <label className="text-sm">회차별 소요 시간 · 분<input type="number" name="durationMinutes" defaultValue={group.duration_minutes} required min={30} max={480} className={inputClassName()} /></label>
     </div>
     <h4 className="mt-3 font-semibold">모임 일정</h4>
@@ -117,6 +118,21 @@ export function TalkGroupManager({ availableGuides, guideLoadError, cohort, grou
           <GroupForm cohort={cohort} operation="rename" groupId={group.id} label="그룹 이름 저장">
             <label className="text-sm">그룹 이름<input key={group.name} name="name" defaultValue={group.name} required maxLength={40} className={inputClassName()} /></label>
           </GroupForm>
+          <section className="grid gap-4"><h4 className="font-semibold">회차별 확정 장소</h4>
+            {meetings.filter(m => m.group_id === group.id).sort((a,b) => a.week_number-b.week_number).map(m => {
+              const [name, ...address] = (m.venue || "").split("\n");
+              return <GroupForm key={m.week_number + (m.venue || "")} cohort={cohort} operation="venue" groupId={group.id} label="장소 저장" compact>
+                <h5 className="font-semibold">{Math.ceil(m.week_number / 2)}회차 · {formatSeoulDateTime(m.starts_at)}</h5>
+                <input type="hidden" name="week" value={m.week_number} />
+                <input type="hidden" name="previousVenue" value={m.venue || ""} />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="text-sm">장소명<input name="placeName" defaultValue={name} maxLength={100} className={inputClassName()} /></label>
+                  <label className="text-sm">주소<input name="address" defaultValue={address.join(" ")} maxLength={200} className={inputClassName()} /></label>
+                </div>
+              </GroupForm>;
+            })}
+            {!meetings.some(m => m.group_id === group.id) && <p>모임 일정을 저장하면 회차별 장소를 입력할 수 있어요.</p>}
+          </section>
           <GroupEditor key={JSON.stringify([group, meetings.filter((item) => item.group_id === group.id)])} group={group} meetings={meetings} />
           {memberCount > 0 && <p className="text-sm leading-6 text-[var(--muted)]">그룹을 삭제하려면 회원 배정에서 모든 회원을 다른 그룹으로 옮겨주세요.</p>}
         </div>}

@@ -51,6 +51,12 @@ export async function manageTalkGroup(_previous: TalkFormState, form: FormData):
     if (!userId) return failure("회원을 선택해주세요.");
     if (groupId) ({ error } = await supabase.from("talk_group_members").upsert({ user_id: userId, cohort, group_id: groupId }));
     else ({ error } = await supabase.from("talk_group_members").delete().eq("user_id", userId).eq("cohort", cohort));
+  } else if (operation === "venue") {
+    const name = value(form, "placeName"), address = value(form, "address");
+    const week = Number(value(form, "week"));
+    if (![1,3,5,7].includes(week) || Boolean(name) !== Boolean(address) || /[\r\n]/.test(name + address) || name.length + address.length > 199) return failure("장소명과 주소를 모두 입력해 주세요. 두 칸을 비우면 장소가 미정으로 바뀝니다. 합계 199자까지 입력할 수 있어요.");
+    ({ error } = await supabase.rpc("admin_set_meeting_venue", { p_group: groupId, p_cohort: cohort, p_week: week, p_name: name, p_address: address, p_before: value(form, "previousVenue") }));
+    if (error?.message === "stale_venue") return failure("장소가 변경됐어요. 새로고침 후 다시 확인해 주세요.");
   } else if (operation === "save") {
     const venue = value(form, "venue");
     const durationMinutes = Number(value(form, "durationMinutes"));
@@ -76,6 +82,7 @@ export async function manageTalkGroup(_previous: TalkFormState, form: FormData):
   revalidatePath("/admin/cohorts");
   revalidatePath("/membership", "layout");
   revalidatePath("/my");
+  if (groupId) revalidatePath(`/guide/groups/${groupId}`);
   revalidatePath("/admin/applications");
   return { status: "success", message: operation === "delete" ? "그룹과 모임 일정을 삭제했습니다." : "저장했습니다." };
 }
