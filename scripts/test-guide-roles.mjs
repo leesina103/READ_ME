@@ -129,8 +129,8 @@ try {
   await fail(`select public.guide_group_detail('${gid(2)}')`,/guide_required/);
   await fail(`select public.guide_group_answers('${gid(2)}')`,/guide_required/);
   await db.exec("reset role");
-  await db.exec(await readFile(new URL("../supabase/migrations/20261203072000_meeting_venue.sql",import.meta.url),"utf8"));
-  await db.exec(await readFile(new URL("../supabase/migrations/20261203103000_admin_meeting_venue.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261203081508_meeting_venue.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261203115752_admin_meeting_venue.sql",import.meta.url),"utf8"));
   await login(3);
   const group = (await db.query(`select public.guide_group_detail('${gid(1)}') d`)).rows[0].d;
   const before = Object.fromEntries(["host_name","host_style","venue","duration_minutes","meetings"].map(k=>[k,group[k]]));
