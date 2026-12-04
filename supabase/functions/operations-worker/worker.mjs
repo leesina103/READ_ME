@@ -181,7 +181,9 @@ export function createWorker(env, fetcher = fetch) {
     if (dryRun) {
       await query(TASKS, { property: '상태', status: { does_not_equal: '완료' } });
       const source = await loadMessageTemplates(env, fetcher);
-      const cohort = await runCohortOperations({ now, dryRun, query, checkTime });
+      let agendaLines = 0;
+      const cohort = await runCohortOperations({ now, dryRun, query, db, templates: source, checkTime, dailyAgenda: agenda => { agendaLines = agenda.split('\n').length; } });
+      cohort.agendaLines = agendaLines;
       return { status: 'dry_run', bookings: bookings.length, due: bookings.flatMap(b => plan(b, now)).filter(s => s.actionable).length, googleConfigured: Boolean(env.OPS_GOOGLE_REFRESH_TOKEN), messageTemplates: source.error ? { status: '확인 필요', reason: source.error } : { status: 'passed', revisionId: source.revisionId, count: Object.keys(source.templates).length }, cohort, writes: 0 };
     }
     const workerId = crypto.randomUUID();
@@ -196,14 +198,19 @@ export function createWorker(env, fetcher = fetch) {
         checkTime();
       }
       let cohort;
+      const day = koreanDay(now);
+      const afterNine = now >= Date.parse(`${day}T09:00:00+09:00`);
+      const dailyState = afterNine && await state(`daily:${day}`);
+      const dailyDue = afterNine && !dailyState;
+      let agenda;
       try {
         await syncMemberProgress({ now, state, save, db, query, notion });
       } catch (error) { errors.push(`회원 진행 체크: ${error.message}`); }
       try {
-        cohort = await runCohortOperations({ now, dryRun, query, db, ensurePage, notion, state, save, send, templates, checkTime });
+        cohort = await runCohortOperations({ now, dryRun, query, db, ensurePage, notion, state, save, send, templates, checkTime,
+          dailyAgenda: dailyDue || dailyState?.agendaPending ? value => { agenda = value; } : undefined });
       } catch (error) { errors.push(`기수 운영 체크: ${error.message}`); }
-      const day = koreanDay(now);
-      if (now >= Date.parse(`${day}T09:00:00+09:00`) && !await state(`daily:${day}`)) {
+      if (dailyDue) {
         const health = await checkServiceHealth({ site: SITE, api: env.SUPABASE_URL, key: env.SUPABASE_ANON_KEY });
         await save(`health:${day}`, health);
         const paymentNotes = await ledger();
@@ -219,11 +226,19 @@ export function createWorker(env, fetcher = fetch) {
           return emailBody('현재 단계의 실제 처리 여부를 확인하세요. 미처리라면 아래 초안을 확인한 뒤 처리하고 노션에 완료 체크하세요.', messages.draft, planned?.next || readText(p.properties['다음 행동']) || '완료 여부 확인', messages.nextDraft, p.url, '대상: '+readText(p.properties['참여자 이름'])+' · '+stage+'\n기한이 지났고 노션에 완료 표시가 없는 업무입니다.\n완료 표시가 없다는 이유만으로 실제 미발송을 단정하지는 않습니다.');
         });
         const browser = await state('monitor:latest');
+        const unavailable = '오늘 모임별로 할 일\n모임 업무를 불러오지 못했습니다. 조회가 복구되면 오늘 목록을 별도로 보내드립니다.';
+        chunks.unshift(agenda || unavailable);
         chunks.push(emailBody(paymentNotes.length ? paymentNotes.join('\n') : '별도로 처리할 일이 없습니다.', '해당 없음(운영 점검)', paymentNotes.length ? '위에 표시된 항목만 확인해 주세요. 수정한 내용은 다음 오전 9시 대조에 반영됩니다.' : '가계부와 회원 명단이 일치합니다. 별도로 처리할 일이 없습니다.', '해당 없음(운영 점검)', 'https://www.notion.so/c368c6b5ed514ad79f684f086ed2ee9b', '1기 납부 자료와 가계부 대조를 마쳤습니다.\n정보가 갖춰진 납부 건은 중복 없이 장부에 반영합니다.\n은행 입금 내역을 자동 조회한 결과는 아닙니다.'));
         chunks.push(emailBody(health.status === 'passed' ? '서비스 점검 항목은 정상입니다. 지금 별도로 처리할 일은 없습니다.' : '아래 점검 결과에서 실패·대기 항목을 확인하고 해당 화면을 점검하세요.', '해당 없음(운영 점검)', '09:10 이후 별도로 오는 웹페이지 기능 점검 결과를 확인하세요.', '해당 없음(운영 점검)', `${SITE}/admin/interviews`, `서비스 점검: ${statusLabel(health.status)}\n${health.checks.map(c => `- ${c.name}: ${statusLabel(c.status)}`).join('\n')}\n브라우저 최근 기록: ${browser ? `${statusLabel(browser.status)} (${when(browser.checkedAt)})` : '실행 기록 없음'}\n기한이 지난 미완료 업무: ${due.length}건`));
         if (errors.length) chunks.push(`자동화 확인 필요: ${errors.join(', ')}`);
-        await send(`daily:${day}`, `[READ ME] ${day} 운영 할 일`, chunks.join('\n\n────────\n\n'));
-        await save(`daily:${day}`, { status: 'accepted', tasks: due.length });
+        const pending = await state('mail:daily:' + day);
+        await send(`daily:${day}`, `[READ ME] ${day} 운영 할 일`, pending?.payload?.text ?? chunks.join('\n\n────────\n\n'));
+        await save(`daily:${day}`, { status: 'accepted', tasks: due.length, agendaPending: (pending?.payload?.text ?? chunks[0]).startsWith(unavailable) });
+      } else if (dailyState?.agendaPending && agenda) {
+        const key = 'daily-agenda:' + day;
+        const prior = await state('mail:' + key);
+        await send(key, `[READ ME] ${day} 모임별 할 일`, prior?.payload?.text ?? agenda);
+        await save('daily:' + day, { ...dailyState, agendaPending: false });
       }
       await save('worker:last', { at: new Date().toISOString(), status: errors.length ? 'partial' : 'passed', errors, cohort });
       return { status: errors.length ? 'partial' : 'passed', errors, cohort };

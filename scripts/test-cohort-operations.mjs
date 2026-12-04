@@ -29,7 +29,7 @@ const rows = [], notices = [], states = new Map();
 const cutoff = '2027-01-06T19:00:00+09:00';
 let answered = true, failMail = false;
 const match = () => schedules.flatMap((s, group) => [1, 2, 3, 4].map(round => ({ group, round, at: new Date(sessionSchedule(s, round).start).toISOString() })));
-const run = (at, dryRun = false) => runCohortOperations({ now: Date.parse(at), dryRun, templates: { templates: template }, checkTime() {},
+const run = (at, dryRun = false, dailyAgenda) => runCohortOperations({ now: Date.parse(at), dryRun, dailyAgenda, templates: { templates: template }, checkTime() {},
   query: async source => source === MEMBERS ? members : source === COHORT_TASKS ? rows : schedules,
   db: async path => {
     if (path.startsWith('cohorts?')) return [{ starts_at: '2026-12-14T00:00:00+09:00' }];
@@ -134,6 +134,12 @@ await run('2026-12-11T18:59:00+09:00');
 assert.equal(notices.length, firstNoticeCount);
 await run('2026-12-11T19:00:00+09:00');
 assert.equal(notices.length, firstNoticeCount + 1);
+let agenda;
+await run('2026-12-11T09:00:00+09:00', true, value => { agenda = value; });
+assert.match(agenda, /사전 질문 안내 · 가 회원[\s\S]*가 회원님/);
+assert.doesNotMatch(agenda, /사전 질문 안내 · 나 회원/);
+await run('2027-02-15T09:00:00+09:00', true, value => { agenda = value; });
+assert.match(agenda, /기수 마무리[\s\S]*오늘 · .*전체 후기 요청/);
 assert.match(notices.at(-1).body, /가 회원님/);
 assert.match(notices.at(-1).body, /12월 16일.*1주차/);
 assert.match(notices.at(-1).body, /membership\/talk\/1\/1/);

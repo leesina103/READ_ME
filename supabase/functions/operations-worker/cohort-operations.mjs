@@ -1,5 +1,6 @@
 import { MEMBERS, SITE, emailBody, koreanDay, readText, text, title, when } from './domain.mjs';
 import { MESSAGE_DOCUMENT_URL, MIDPOINT_REVIEW_PATH, renderMessage } from './message-templates.mjs';
+import { meetingAgenda } from './meeting-agenda.mjs';
 
 export const COHORT_TASKS = '41caf476-cad5-819f-8cc7-000b2e2a4583';
 const SCHEDULE = 'f0ecf5eb-e1d2-4ee3-9307-cf054eb988b6';
@@ -22,7 +23,7 @@ const at = (timestamp, days, time = '19:00') => dayAt(addDays(koreanDay(timestam
 const dateLabel = value => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'short' }).format(value);
 const timeLabel = value => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', timeStyle: 'short' }).format(value);
 const meetingLabel = value => `${dateLabel(value)} ${timeLabel(value)}`;
-const team = label => (label || '').match(/(금요일|토요일)/)?.[1];
+const team = label => (label || '').match(/[월화수목금토일]요일/)?.[0];
 
 export function sessionSchedule(page, round) {
   const p = page.properties;
@@ -91,7 +92,7 @@ async function readWebsite(db, members, cases) {
   for (const { member, schedule, round, group } of cases) {
     if (!schedule || matches.has(`${member.id}:${round}`)) continue;
     const week = 2 * round - 1;
-    const matchingGroups = groups.filter(g => team(g.name) === group && g.talk_meetings.some(m => m.week_number === week && Date.parse(m.starts_at) === schedule.start));
+    const matchingGroups = groups.filter(g => (team(g.name) || g.name) === (team(group) || group) && g.talk_meetings.some(m => m.week_number === week && Date.parse(m.starts_at) === schedule.start));
     const name = normalized(readText(member.properties['이름']));
     const profilesWithName = profiles.filter(p => normalized(p.full_name) === name && active.has(p.id));
     const uniqueMember = members.filter(m => normalized(readText(m.properties['이름'])) === name).length === 1;
@@ -170,7 +171,7 @@ function draftFor(entry, templates, now, website, party) {
   return { draft, reason, followUp };
 }
 
-export async function runCohortOperations({ now, dryRun, query, db, ensurePage, notion, state, save, send, templates, checkTime }) {
+export async function runCohortOperations({ now, dryRun, query, db, ensurePage, notion, state, save, send, templates, checkTime, dailyAgenda }) {
   const [members, schedules, rows] = await Promise.all([
     query(MEMBERS, { property: '참여 상태', select: { equals: '확정' } }), query(SCHEDULE), query(COHORT_TASKS)
   ]);
@@ -188,22 +189,32 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
   const partyPlace = readText(partyProps['파티 장소']).trim();
   const partyDeadline = Date.parse(partyProps['파티 신청 기한']?.date?.start);
   const party = { start: partyStart, place: partyPlace, deadline: partyDeadline, ready: partyProps['파티 일정 확정']?.checkbox === true && Number.isFinite(partyStart) && partyProps['모임 날짜'].date.start.includes('T') && Boolean(partyPlace) };
-  const teams = new Map(['금요일', '토요일'].map(group => {
-    const matching = schedules.filter(s => team(readText(s.properties['날짜'])) === group);
-    return [group, matching.length === 1 ? [1, 2, 3, 4].map(round => sessionSchedule(matching[0], round)) : []];
-  }));
-  const sessionSets = [...teams.values()];
+  const teams = schedules.map(page => {
+    const name = readText(page.properties['날짜']).trim();
+    return { name, weekday: team(name), time: readText(page.properties['시간']).trim(), sessions: [1, 2, 3, 4].map(round => sessionSchedule(page, round)) };
+  });
+  const groupLabel = g => g.weekday && teams.filter(t => t.weekday === g.weekday).length === 1 ? g.weekday : [g.name, g.time].filter(Boolean).join(' ');
+  const sessionSets = teams.map(g => g.sessions);
   const firstFifthWeek = Math.min(...sessionSets.map(s => s[2] ? at(s[2].start, -7) : Infinity));
   const lastRecordDue = Math.max(...sessionSets.map(s => s[3]?.recordDue ?? NaN));
   const expected = new Set([PARTY_KEY]);
   const cases = [];
   const dueEntries = [];
+  const day = koreanDay(now);
+  const agendaEntries = [];
+  const warnings = [];
+  const heading = (group, round, schedule) => round ? `${COHORT} ${group} 모임 · ${2 * round - 1}주차 / ${round}회차 · ${BOOKS[round - 1]} · ${meetingLabel(schedule.start)}` : `${COHORT} ${group || ''} 기수 마무리`;
   let changes = 0;
   let missing = 0;
   let waiting = 0;
   for (const member of members) {
-    const group = team(select(member.properties, '모임'));
-    const sessions = teams.get(group) || [];
+    const assigned = select(member.properties, '모임') || '';
+    const candidates = teams.filter(g => g.name === assigned || (g.weekday && g.weekday === team(assigned)));
+    const compact = value => value.replace(/[\s~–—-]/g, '');
+    const matches = candidates.length <= 1 ? candidates : candidates.filter(g => g.time && compact(assigned).includes(compact(g.time)));
+    const selected = matches.length === 1 ? matches[0] : null;
+    const group = selected ? groupLabel(selected) : undefined;
+    const sessions = selected?.sessions || [];
     if (!sessions.length || sessions.some(s => !s)) waiting++;
     for (const round of [1, 2, 3, 4, 0]) {
       const key = PREFIX + member.id + ':' + round;
@@ -233,11 +244,15 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
           changes++;
         }
       }
-      if (!page) continue;
+      if (!page) {
+        if (dailyAgenda && stages.some(([, due]) => Number.isFinite(due) && koreanDay(due) <= day)) warnings.push('체크표 연결 확인 · ' + readText(member.properties['이름']) + ' · ' + (round ? round + '회차' : '기수 마무리'));
+        continue;
+      }
       const entry = { member, round, schedule, page, group: round ? group : '' };
       cases.push(entry);
       for (const [index, due, end] of stages) {
         if (index === 0 && select(member.properties, '역할') !== '회원') continue;
+        if (dailyAgenda && Number.isFinite(due) && koreanDay(due) <= day && !page.properties[DUE[index]]?.checkbox) agendaEntries.push({ ...entry, group, index, due, end });
         if (now >= due && now < end && page.properties[DUE[index]]?.checkbox !== true) dueEntries.push({ ...entry, index, due });
       }
       checkTime();
@@ -251,11 +266,33 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
     }
   }
   const result = { confirmed: members.length, waiting, rows: byKey.size, missing, changes, due: dueEntries.length, mails: 0 };
-  if (dryRun || !dueEntries.length) return result;
   let website = new Map();
-  if (dueEntries.some(e => [0, 1, 2, 4, 5].includes(e.index))) {
+  if ([...agendaEntries, ...(dryRun ? [] : dueEntries)].some(e => [0, 1, 2, 4, 5].includes(e.index))) {
     try { website = await readWebsite(db, members, cases); } catch { result.website = '확인 필요'; }
   }
+  if (dailyAgenda) {
+    const groups = [];
+    for (const g of teams) {
+      for (const [i, schedule] of g.sessions.entries()) {
+        if (schedule) groups.push({ schedule, round: i + 1, heading: heading(groupLabel(g), i + 1, schedule) });
+        else warnings.push('모임 날짜·시간 확인 · ' + g.name + ' ' + (i + 1) + '회차');
+      }
+    }
+    if (!groups.length) warnings.push('모임 일정표에서 회차 날짜와 시간을 확인하세요.');
+    if (waiting) warnings.push('모임 배정 또는 일정 연결 확인 · ' + waiting + '명');
+    const messages = [];
+    for (const e of agendaEntries) {
+      const output = draftFor(e, templates, now, website, party);
+      if (!output) continue;
+      const label = e.index === 1 ? '전원 장소 안내 · 미작성자 마감 알림' : e.index === MIDPOINT_REVIEW ? '중간 후기 요청' : DUE[e.index];
+      const action = now >= e.end ? '발송 기한이 지났습니다. 발송 이력과 후속 조치 필요 여부를 확인하세요.' :
+        [output.reason, output.followUp, output.draft].filter(Boolean).join('\n');
+      messages.push({ day: koreanDay(e.due), heading: heading(e.group, e.round, e.schedule),
+        body: `${timeLabel(e.due)} ${label} · ${readText(e.member.properties['이름'])}\n${action}\n처리 확인 · ${DUE[e.index]} · ${e.page.url}` });
+    }
+    await dailyAgenda(await meetingAgenda({ day, groups, messages, warnings, query, ensurePage, preview: dryRun }));
+  }
+  if (dryRun || !dueEntries.length) return result;
   const batches = new Map();
   for (const entry of dueEntries) {
     const output = draftFor(entry, templates, now, website, party);
