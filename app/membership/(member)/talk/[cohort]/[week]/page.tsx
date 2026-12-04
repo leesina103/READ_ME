@@ -62,7 +62,7 @@ export default async function TalkPage({ params, searchParams }: TalkPageProps) 
     supabase.from("talk_followup_questions").select("question_number,prompt,is_optional")
       .eq("cohort", cohortName).eq("week_number", week).order("question_number"),
     isExample ? { data: [], error: null } : supabase.from("talk_question_answers")
-      .select("question_number,user_id,display_name,content").eq("cohort", cohortName)
+      .select("question_number,user_id,display_name,content,created_at").eq("cohort", cohortName)
       .eq("week_number", week).order("created_at", { ascending: false }).order("id", { ascending: false })
   ]);
   if (followups.error || !followups.data || followups.data.length < 2 || answers.error) return <TalkDataError />;
@@ -104,8 +104,9 @@ export default async function TalkPage({ params, searchParams }: TalkPageProps) 
         </header>
 
         <TalkQuestions key={roomPath + String(isExample)} cohortNumber={cohortNumber} week={week}
-          lockedPeerCount={lockedPeerCount} selected={selected} questions={questions} answers={visibleAnswers.map(answer => ({
-            question: answer.question_number, name: answer.display_name, content: answer.question_number === selected ? answer.content : "", mine: answer.user_id === user.id
+          previewName={member.displayName} lockedPeerCount={lockedPeerCount} selected={selected} questions={questions} answers={visibleAnswers.map(answer => ({
+            question: answer.question_number, name: answer.display_name, createdAt: answer.created_at,
+            content: answer.question_number === selected ? answer.content : "", mine: answer.user_id === user.id
           }))} example={isExample} readOnly={readOnly} staffView={staffReader} />
 
         {readOnly && !isExample && (

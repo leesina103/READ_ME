@@ -5,13 +5,14 @@ import { questionNotes } from "@/data/seasonWeeks";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { TalkComposer } from "@/components/TalkComposer";
-import { TalkOwnAnswer } from "@/components/TalkMessages";
+import { TalkAnswer } from "@/components/TalkMessages";
 
-type Answer = { question: number; name: string; content: string; mine: boolean };
+type Answer = { question: number; name: string; createdAt: string; content: string; mine: boolean };
 type Props = {
   cohortNumber: number;
   week: number;
   questions: { question_number: number; prompt: string; is_optional?: boolean }[];
+  previewName: string;
   answers: Answer[];
   selected: number | null;
   lockedPeerCount: number;
@@ -20,7 +21,7 @@ type Props = {
   staffView: boolean;
 };
 
-export function TalkQuestions({ cohortNumber, week, questions, answers, selected, lockedPeerCount, example, readOnly, staffView }: Props) {
+export function TalkQuestions({ cohortNumber, week, questions, answers, previewName, selected, lockedPeerCount, example, readOnly, staffView }: Props) {
   const [examples, setExamples] = useState<Record<number, string>>({});
   const [reset, setReset] = useState(0);
   const required = questions.filter(q => !q.is_optional);
@@ -51,6 +52,12 @@ export function TalkQuestions({ cohortNumber, week, questions, answers, selected
       }}>예시 초기화</button>
     </div>}
     {!question ? <div className="p-6 max-[430px]:p-4">
+      {week % 2 === 0 && <div className="mb-6 space-y-4 rounded-xl border border-[var(--line)] bg-[var(--cream)] px-5 py-4 break-keep leading-7">
+        <p>책을 읽다 보면 절로 고개가 끄덕여지는 문장을 만납니다. 그렇게 공감한 말도 책을 덮고 나면 누군가의 경험으로만 남을 때가 있습니다.<br />
+          그 말을 내 일상에 옮겨보면, 읽을 때는 미처 몰랐던 것이 보입니다.<br />
+          그때 비로소 책에서 만난 생각이 조금씩 내 것이 됩니다.</p>
+        <p>아웃풋 세션을 마련한 건 그런 시간을 함께 갖고 싶어서입니다. 모임이 끝난 뒤에도 마음에 남은 말, 생활 속에서 한 번 해본 일, 그러고 나서 든 생각을 적어둡니다. 다음 모임은 그중 나누고 싶은 이야기 하나로 시작합니다.</p>
+      </div>}
       <p className="mb-4 text-sm font-semibold text-[var(--forest)]">{required.length < questions.length && "필수 질문 "}{written} / {required.length} 작성</p>
       {questions.map(({ question_number: number, prompt, is_optional }) => {
         const done = hasWritten(number);
@@ -64,20 +71,23 @@ export function TalkQuestions({ cohortNumber, week, questions, answers, selected
         </Link>;
       })}
     </div> : <>
-      {note?.quote && <figure className="mx-6 rounded-xl border border-[var(--line)] bg-[var(--cream)] px-5 py-4 max-[430px]:mx-4">
-        <blockquote className="break-keep leading-7">{note.quote}</blockquote>
-        <figcaption className="mt-2 text-xs text-[var(--muted)]">— 문요한, 『관계의 언어』</figcaption>
-      </figure>}
-      <div className={`space-y-4 bg-[var(--sage)]/35 p-6 max-[430px]:p-4 ${note?.quote ? "mt-4" : ""}`}>
-        {note?.intro && <p className="max-w-[520px] leading-7">{note.intro}</p>}
+      {(note?.quote || note?.intro) && <div className="border-t border-[var(--line)] px-6 pt-5 pb-4 max-[430px]:px-4">
+        <div className="space-y-4 rounded-xl border border-[var(--line)] bg-[var(--cream)] px-5 py-4">
+          {note.quote && <figure>
+            <blockquote className="break-keep font-[family-name:var(--font-serif)] leading-7">{note.quote}</blockquote>
+            <figcaption className="mt-2 text-xs text-[var(--muted)]">— 문요한, 『관계의 언어』</figcaption>
+          </figure>}
+          {note.intro && <p className="max-w-[520px] whitespace-pre-line break-keep leading-7">{note.intro}</p>}
+        </div>
+      </div>}
+      <div className="space-y-4 bg-[var(--sage)]/35 p-6 max-[430px]:p-4">
         <div><span className="text-xs text-[var(--muted)]">리미</span>
-          <h2 className="mt-1 w-fit max-w-[520px] whitespace-pre-line rounded-2xl rounded-tl-sm bg-[var(--paper)] px-4 py-3 font-semibold">{question.prompt}</h2>
+          <h2 className={`mt-1 w-fit max-w-[520px] whitespace-pre-line rounded-2xl rounded-tl-sm bg-[var(--paper)] px-4 py-3 font-semibold ${note?.intro ? "text-balance" : ""}`}>{question.prompt}</h2>
           {note?.hint && <p className="mt-2 max-w-[520px] text-sm leading-6 text-[var(--muted)]">{note.hint}</p>}</div>
         {cohortNumber === 1 && week === 2 && selected === 4 && <p className="text-sm leading-6">1월 8·9일 모임을 시작할 때, 나누고 싶은 장면을 짧게 소개해요.</p>}
         {composer}
-        {canRead && responses.map((a, i) => a.mine ? <TalkOwnAnswer key={i} content={a.content} /> : <div key={i}><span className="text-xs text-[var(--muted)]">{a.name}</span>
-          <p className="mt-1 w-fit max-w-[520px] whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm bg-[var(--paper)] px-4 py-3">{a.content}</p></div>)}
-        {example && own && <TalkOwnAnswer content={own} />}
+        {canRead && responses.map((answer, i) => <TalkAnswer key={i} {...answer} />)}
+        {example && own && <TalkAnswer name={previewName} content={own} mine />}
         {!canRead && lockedPeerCount > 0 && <p className="flex w-fit items-center gap-2 rounded-2xl rounded-tl-sm bg-[var(--paper)] px-4 py-3 text-sm">
           <span role="img" aria-label="잠김">🔒</span> 동료 {lockedPeerCount}명이 답했어요.
         </p>}

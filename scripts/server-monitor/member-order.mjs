@@ -46,10 +46,14 @@ try {
   await page.locator('section[aria-label="주차별 질문"] a').first().click();
   await page.locator('section[aria-label="질문 대화방"] h2').waitFor();
   const question = Number(new URL(page.url()).searchParams.get('question'));
-  const answers = await rows(db.from('talk_question_answers').select('user_id,content').eq('cohort',cohort).eq('week_number',weekNumber).eq('question_number',question).order('created_at',{ascending:false}).order('id',{ascending:false}));
-  const bubbles = page.locator('section[aria-label="질문 대화방"] .space-y-4 > div > p.whitespace-pre-wrap, section[aria-label="질문 대화방"] .text-right > div.whitespace-pre-line');
+  const answers = await rows(db.from('talk_question_answers').select('user_id,content,created_at').eq('cohort',cohort).eq('week_number',weekNumber).eq('question_number',question).order('created_at',{ascending:false}).order('id',{ascending:false}));
+  const bubbles = page.locator('section[aria-label="질문 대화방"] article p');
   assert.ok(JSON.stringify(await bubbles.allTextContents()) === JSON.stringify(answers.map(a => a.content)), '화면의 답변 순서 불일치');
   console.log('질문 대화방 답변 순서 일치', answers.length);
+  const dates = page.locator('section[aria-label="질문 대화방"] time');
+  const seoul = new Intl.DateTimeFormat('ko-KR', {timeZone:'Asia/Seoul', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', hour12:true});
+  assert.deepEqual(await dates.allTextContents(), answers.map(a => seoul.format(new Date(a.created_at)).replace('AM','오전').replace('PM','오후')));
+  console.log('질문 대화방 작성 일시 일치', answers.length);
 
   const activities = await rows(db.from('activities').select('id,kind,starts_at,status').neq('status','draft').order('starts_at'));
   const mine = await rows(db.from('activity_registrations').select('activity_id,status').eq('user_id',auth.user.id));
