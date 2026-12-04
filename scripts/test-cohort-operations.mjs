@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { COHORT_TASKS, runCohortOperations, sessionSchedule } from '../supabase/functions/operations-worker/cohort-operations.mjs';
-import { MEMBERS, readText, text, title } from '../supabase/functions/operations-worker/domain.mjs';
+import { MEMBERS, TASKS, readText, text, title } from '../supabase/functions/operations-worker/domain.mjs';
 
 const date = start => ({ date: { start } });
 const option = name => ({ select: { name } });
@@ -26,12 +26,14 @@ const schedules = [
 const person = (id, name, group) => ({ id, properties: { '이름': title(name), '모임': option(group), '역할': option('회원') } });
 const members = [person('a', '가 회원', '금요일 15:00–18:00'), person('b', '나 회원', '금요일 15:00–18:00'), person('c', '다 회원', '미정')];
 const rows = [], notices = [], states = new Map();
+const applicants = [], staffTasks = [];
 const cutoff = '2027-01-06T19:00:00+09:00';
 let answered = true, failMail = false;
 const match = () => schedules.flatMap((s, group) => [1, 2, 3, 4].map(round => ({ group, round, at: new Date(sessionSchedule(s, round).start).toISOString() })));
 const run = (at, dryRun = false, dailyAgenda) => runCohortOperations({ now: Date.parse(at), dryRun, dailyAgenda, templates: { templates: template }, checkTime() {},
-  query: async source => source === MEMBERS ? members : source === COHORT_TASKS ? rows : schedules,
+  query: async source => source === MEMBERS ? members : source === COHORT_TASKS ? rows : source === TASKS ? staffTasks : schedules,
   db: async path => {
+    if (path.endsWith('first_cohort_agenda_data')) return { applications: applicants, groups: [{ id: 1, name: '금요일', talk_meetings: [] }] };
     if (path.startsWith('cohorts?')) return [{ starts_at: '2026-12-14T00:00:00+09:00' }];
     if (path.startsWith('talk_groups?')) return ['금요일', '토요일'].map((name, i) => ({ id: i + 1, name, venue: '테스트 주소', talk_meetings: match().filter(m => m.group === i).map(m => ({ week_number: 2 * m.round - 1, starts_at: m.at, venue: "모임 공간\n테스트 주소" })) }));
     if (path.startsWith('talk_group_members?')) return [{ user_id: 'a', group_id: 1 }];
@@ -39,9 +41,9 @@ const run = (at, dryRun = false, dailyAgenda) => runCohortOperations({ now: Date
     if (path.startsWith('completed_talk_weeks?')) return answered ? [{ user_id: 'a', week_number: 3 }] : [];
     throw new Error('예상하지 않은 웹 조회');
   },
-  ensurePage: async (_, keyProperty, key, properties) => {
+  ensurePage: async (source, keyProperty, key, properties) => {
     const page = { id: key, url: 'https://notion.invalid/' + key, properties: { ...properties, [keyProperty]: text(key) } };
-    rows.push(page);
+    (source === TASKS ? staffTasks : rows).push(page);
     return page;
   },
   notion: async (path, method, { properties }) => {
@@ -147,3 +149,38 @@ assert.doesNotMatch(notices.at(-1).body, /나 회원|확인 필요/);
 await run('2026-12-11T19:00:00+09:00');
 assert.equal(notices.length, firstNoticeCount + 1);
 console.log('기수 운영 검증 통과 · 1회차 8번 발송 대상과 시각, 7번과 독립 집계, 재시도와 중복 방지');
+const applicant = members[2];
+applicant.url = 'https://notion.invalid/member-c';
+Object.assign(applicant.properties, { '회비 납부': option('납부'), '가입 신청서 링크 발송 (4-2번)': { checkbox: true }, '신청서 제출 기한': date('2026-12-05') });
+const daily = async (day, preview = true) => {
+  await run(day + 'T09:00:00+09:00', preview, value => { agenda = value; });
+  return agenda;
+};
+assert.match(await daily('2026-12-04'), /다 회원 · 모임 미정\n신청서 제출 대기 · 2026-12-05 확인 예정/);
+assert.match(await daily('2026-12-05'), /제출 기한 당일[\s\S]*notion.invalid\/member-c/);
+applicants.push({ name: '다 회원', status: 'pending', group_id: 1 });
+assert.match(await daily('2026-12-05'), /신청서 접수 · 금요일 · 정원을 확인한 뒤 승인/);
+applicants[0].status = 'approved';
+assert.match(await daily('2026-12-05'), /승인 완료 · 금요일/);
+applicant.properties['웹 가입 링크 발송 (6번)'] = { checkbox: true };
+assert.doesNotMatch(await daily('2026-12-05'), /승인 완료 · 금요일/);
+applicant.properties['회비 납부'] = option('미납');
+applicant.properties['입금 기한'] = date('2026-12-06');
+assert.match(await daily('2026-12-05'), /미입금인 경우에만/);
+applicant.properties['회비 납부'] = option('납부');
+assert.doesNotMatch(await daily('2026-12-05'), /미입금인 경우에만/);
+row('a', 1).properties['사전 질문 안내'] = { checkbox: true };
+await daily('2026-12-11', false);
+assert.match(agenda, /가이드 접근 확인 · 나 회원/);
+assert.match(agenda, /인쇄 담당 확정/);
+const prep = staffTasks.find(t => t.id.includes('발제문 초안 확인'));
+prep.properties['상태'] = { status: { name: '완료' } };
+schedules[0].properties['장소'] = text('새 금요 장소');
+await daily('2026-12-12', false);
+assert.match(agenda, /변경 안내 확인 · 운영 장소 · 모임 장소 → 새 금요 장소[\s\S]*기존 안내 대상\(가 회원\)/);
+assert.doesNotMatch(agenda.split('토요일 모임')[0], /발제문 초안 확인/);
+const change = staffTasks.find(t => t.id.includes(':change:'));
+change.properties['상태'] = { status: { name: '완료' } };
+await daily('2026-12-13', false);
+assert.ok(!agenda.includes(change.url), '완료한 회차의 변경 안내만 제외');
+console.log('회원별 기한·승인, 모임 연결 사유, 준비 완료 제외, 변경 안내와 완료 저장 재조회 통과');

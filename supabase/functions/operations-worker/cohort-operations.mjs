@@ -1,6 +1,8 @@
 import { MEMBERS, SITE, emailBody, koreanDay, readText, text, title, when } from './domain.mjs';
 import { MESSAGE_DOCUMENT_URL, MIDPOINT_REVIEW_PATH, renderMessage } from './message-templates.mjs';
 import { meetingAgenda } from './meeting-agenda.mjs';
+import { admissionReminders } from './admission-reminders.mjs';
+import { compareMeeting, watchMeetingChanges } from './meeting-changes.mjs';
 
 export const COHORT_TASKS = '41caf476-cad5-819f-8cc7-000b2e2a4583';
 const SCHEDULE = 'f0ecf5eb-e1d2-4ee3-9307-cf054eb988b6';
@@ -171,7 +173,7 @@ function draftFor(entry, templates, now, website, party) {
   return { draft, reason, followUp };
 }
 
-export async function runCohortOperations({ now, dryRun, query, db, ensurePage, notion, state, save, send, templates, checkTime, dailyAgenda }) {
+export async function runCohortOperations({ now, dryRun, query, db, ensurePage, notion, state, save, send, templates, checkTime, dailyAgenda, dailySent = false }) {
   const [members, schedules, rows] = await Promise.all([
     query(MEMBERS, { property: '참여 상태', select: { equals: '확정' } }), query(SCHEDULE), query(COHORT_TASKS)
   ]);
@@ -203,6 +205,8 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
   const day = koreanDay(now);
   const agendaEntries = [];
   const warnings = [];
+  const connections = new Map();
+  const roster = new Map();
   const heading = (group, round, schedule) => round ? `${COHORT} ${group} 모임 · ${2 * round - 1}주차 / ${round}회차 · ${BOOKS[round - 1]} · ${meetingLabel(schedule.start)}` : `${COHORT} ${group || ''} 기수 마무리`;
   let changes = 0;
   let missing = 0;
@@ -215,7 +219,15 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
     const selected = matches.length === 1 ? matches[0] : null;
     const group = selected ? groupLabel(selected) : undefined;
     const sessions = selected?.sessions || [];
-    if (!sessions.length || sessions.some(s => !s)) waiting++;
+    if (selected) {
+      if (!roster.has(selected)) roster.set(selected, []);
+      roster.get(selected).push(member);
+    }
+    if (!sessions.length || sessions.some(s => !s)) {
+      waiting++;
+      connections.set(member.id, !assigned || assigned === '미정' ? '모임 미정' : !selected ? assigned + ' · 일정표와 일치하는 모임을 하나로 확인할 수 없음' :
+        group + ' · ' + sessions.flatMap((s, i) => s ? [] : [i + 1 + '회차']).join(', ') + ' 날짜·시간 누락');
+    }
     for (const round of [1, 2, 3, 4, 0]) {
       const key = PREFIX + member.id + ':' + round;
       expected.add(key);
@@ -270,27 +282,71 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
   if ([...agendaEntries, ...(dryRun ? [] : dueEntries)].some(e => [0, 1, 2, 4, 5].includes(e.index))) {
     try { website = await readWebsite(db, members, cases); } catch { result.website = '확인 필요'; }
   }
-  if (dailyAgenda) {
+  async function checkMeetingAgenda() {
+    let allMembers;
+    const { applications, groups: webGroups } = await db('rpc/first_cohort_agenda_data', 'POST', {});
+    if (dailyAgenda) {
+      allMembers = await query(MEMBERS);
+      const { notices, unmatched } = admissionReminders(allMembers, applications, webGroups, now);
+      for (const member of allMembers) {
+        const name = readText(member.properties['이름']);
+        const note = notices.get(member.id);
+        const reason = connections.get(member.id);
+        if (reason) {
+          const action = reason === '모임 미정' ? note?.action || '승인된 신청서의 선택 일정과 회원 명단을 대조해 모임을 지정하세요.' :
+            '모임 구성표의 모임 이름·회차 날짜·시간과 회원 명단을 대조하세요.' + (note ? '\n' + note.action : '');
+          warnings.push('모임 연결 확인 · ' + name + ' · ' + reason + '\n' + action + '\n회원 명단 · ' + member.url);
+        } else if (note && !note.waiting) warnings.push('가입 진행 · ' + name + ' · ' + note.action + '\n회원 명단 · ' + member.url);
+      }
+      warnings.push(...unmatched);
+    }
+    const snapshotKey = 'cohort:1:announced-schedules';
+    const previous = dailyAgenda ? await state(snapshotKey) || {} : {};
+    const snapshots = { ...previous };
     const groups = [];
     for (const g of teams) {
+      const participants = roster.get(g) || [];
+      const guide = participants.filter(m => select(m.properties, '역할') === '가이드').map(m => readText(m.properties['이름'])).join(', ');
+      const candidates = webGroups.filter(w => w.name === g.name || (g.weekday && team(w.name) === g.weekday));
+      const matches = candidates.length > 1 ? candidates.filter(w => w.talk_meetings.some(m => g.sessions.some(s => s?.start === Date.parse(m.starts_at)))) : candidates;
+      const webGroup = matches.length === 1 ? matches[0] : null;
       for (const [i, schedule] of g.sessions.entries()) {
-        if (schedule) groups.push({ schedule, round: i + 1, heading: heading(groupLabel(g), i + 1, schedule) });
-        else warnings.push('모임 날짜·시간 확인 · ' + g.name + ' ' + (i + 1) + '회차');
+        if (!schedule) { warnings.push('모임 날짜·시간 확인 · ' + g.name + ' ' + (i + 1) + '회차'); continue; }
+        const round = i + 1;
+        const announced = participants.filter(m => {
+          const row = byKey.get(PREFIX + m.id + ':' + round);
+          return [0, 1, 2].some(stage => row?.properties[DUE[stage]]?.checkbox) || (round === 1 && m.properties['첫 모임 준비 안내 완료 (7번)']?.checkbox);
+        }).map(m => readText(m.properties['이름'])).sort();
+        const web = webGroup && { group: webGroup, meeting: webGroup.talk_meetings.find(m => m.week_number === 2 * round - 1) };
+        const names = participants.filter(m => select(m.properties, '역할') !== '가이드').map(m => readText(m.properties['이름'])).sort();
+        const group = { schedule, round, guide, web, announced, names, heading: heading(groupLabel(g), round, schedule) };
+        const key = schedule.teamId + ':' + round;
+        if (dailyAgenda) snapshots[key] = compareMeeting(group, previous[key], now);
+        groups.push({ ...group, change: snapshots[key]?.change });
       }
     }
-    if (!groups.length) warnings.push('모임 일정표에서 회차 날짜와 시간을 확인하세요.');
-    if (waiting) warnings.push('모임 배정 또는 일정 연결 확인 · ' + waiting + '명');
-    const messages = [];
-    for (const e of agendaEntries) {
-      const output = draftFor(e, templates, now, website, party);
-      if (!output) continue;
-      const label = e.index === 1 ? '전원 장소 안내 · 미작성자 마감 알림' : e.index === MIDPOINT_REVIEW ? '중간 후기 요청' : DUE[e.index];
-      const action = now >= e.end ? '발송 기한이 지났습니다. 발송 이력과 후속 조치 필요 여부를 확인하세요.' :
-        [output.reason, output.followUp, output.draft].filter(Boolean).join('\n');
-      messages.push({ day: koreanDay(e.due), heading: heading(e.group, e.round, e.schedule),
-        body: `${timeLabel(e.due)} ${label} · ${readText(e.member.properties['이름'])}\n${action}\n처리 확인 · ${DUE[e.index]} · ${e.page.url}` });
+    if (!dryRun) await watchMeetingChanges({ groups, now, dailySent, state, save, send });
+    if (dailyAgenda) {
+      if (!dryRun && JSON.stringify(previous) !== JSON.stringify(snapshots)) await save(snapshotKey, snapshots);
+      if (!groups.length) warnings.push('모임 일정표에서 회차 날짜와 시간을 확인하세요.');
+      const messages = [];
+      for (const e of agendaEntries) {
+        const output = draftFor(e, templates, now, website, party);
+        if (!output) continue;
+        const label = e.index === 1 ? '전원 장소 안내 · 미작성자 마감 알림' : e.index === MIDPOINT_REVIEW ? '중간 후기 요청' : DUE[e.index];
+        const action = now >= e.end ? '발송 기한이 지났습니다. 발송 이력과 후속 조치 필요 여부를 확인하세요.' :
+          [output.reason, output.followUp, output.draft].filter(Boolean).join('\n');
+        messages.push({ day: koreanDay(e.due), heading: heading(e.group, e.round, e.schedule),
+          body: `${timeLabel(e.due)} ${label} · ${readText(e.member.properties['이름'])}\n${action}\n처리 확인 · ${DUE[e.index]} · ${e.page.url}` });
     }
-    await dailyAgenda(await meetingAgenda({ day, groups, messages, warnings, query, ensurePage, preview: dryRun }));
+    await dailyAgenda(await meetingAgenda({ day, groups, messages, warnings, query, ensurePage, preview: dryRun }), allMembers);
+    }
+  }
+  if (dailyAgenda || dailySent) {
+    try { await checkMeetingAgenda(); } catch (error) {
+      if (dryRun) throw error;
+      result.agendaError = error.message;
+    }
   }
   if (dryRun || !dueEntries.length) return result;
   const batches = new Map();

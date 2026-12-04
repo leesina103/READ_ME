@@ -7,6 +7,8 @@ import { manualMessageDocument } from './fixtures/manual-message-document.mjs';
 const states = new Map(), pages = new Map(), emails = [];
 const paidMembers = [], ledgerRows = [];
 const meetingSchedules = [];
+const webGroups = [];
+let failChangeMail = false;
 const progressMember = { id: 'member-progress', properties: { '이름': title('이서진'), '웹 가입 완료': { checkbox: false }, '멤버 소개 작성 완료': { checkbox: false } } };
 const progressProfile = { name: '오월(이서진)', joined: true, introduced: false };
 let locked = false, failNotion = false;
@@ -26,6 +28,7 @@ async function mock(url, options = {}) {
   const u = new URL(url), body = options.body ? JSON.parse(options.body) : null;
   const ok = data => new Response(JSON.stringify(data), { status: 200 });
   if (u.hostname === 'db.invalid') {
+    if (u.pathname.endsWith('first_cohort_agenda_data')) return ok({ applications: [], groups: webGroups });
     if (u.pathname.endsWith('first_cohort_member_progress')) return ok([progressProfile]);
     if (u.pathname.endsWith('interview_applications')) return ok([structuredClone(booking)]);
     if (u.pathname.endsWith('claim_operations_worker')) { if (locked) return ok(false); locked = true; return ok(true); }
@@ -34,7 +37,10 @@ async function mock(url, options = {}) {
     const key = u.searchParams.get('key').slice(3);
     return ok(states.has(key) ? [{ value: states.get(key) }] : []);
   }
-  if (u.hostname === 'api.resend.com') { emails.push({ key: options.headers['Idempotency-Key'], body }); return ok({ id: String(emails.length) }); }
+  if (u.hostname === 'api.resend.com') {
+    if (failChangeMail && body.subject.startsWith('[READ ME] 오늘 ')) return new Response('{}', { status: 503 });
+    emails.push({ key: options.headers['Idempotency-Key'], body }); return ok({ id: String(emails.length) });
+  }
   assert.equal(u.hostname, 'api.notion.com');
   if (failNotion) return new Response('{}', { status: 503 });
   if (u.pathname.includes('/query')) {
@@ -161,8 +167,7 @@ try {
     return emails.find(mail => mail.body.subject.includes(day + ' 운영 할 일')).body;
   };
   const wed = await morning('2026-12-16');
-  assert.match(wed.text, /^오늘 모임별로 할 일[\s\S]*금요일 모임[\s\S]*가이드 사전 답변 준비/);
-  assert.doesNotMatch(wed.text, /토요일 모임/);
+  assert.doesNotMatch(wed.text.split('토요일 모임')[1] || '', /오늘 · 가이드 사전 답변 준비/);
   const guide = [...pages.values()].find(p => p.properties['참여자 이름'].title[0].text.content.includes('가이드 사전 답변 준비'));
   guide.properties['상태'] = { status: { name: '완료' } };
   const thurs = await morning('2026-12-17');
@@ -174,8 +179,57 @@ try {
   const count = emails.length;
   await morning('2026-12-17');
   assert.equal(emails.length, count);
+  const webMeeting = { week_number: 1, starts_at: '2026-12-18T15:00:00+09:00', venue: '첫 장소' };
+  webGroups.push({ id: '금', name: '금요일', duration_minutes: 180, talk_meetings: [webMeeting] });
+  meetingSchedules[0].properties['장소'] = text('첫 장소');
   assert.match((await morning('2026-12-18')).text, /오늘 · 종료 직후 출석과 인사/);
+  assert.match(emails.find(e => e.body.subject.includes('2026-12-18 운영 할 일')).body.text, /14:40 가이드 도착 연락 확인 · 14:50/);
+  const tick = time => run(Date.parse('2026-12-18T' + time + ':00+09:00'));
+  const changes = () => emails.filter(e => e.body.subject.startsWith('[READ ME] 오늘 '));
+  meetingSchedules[1].properties['장소'] = text('다음 날 장소');
+  assert.equal((await tick('09:01')).status, 'passed');
+  assert.equal(changes().length, 0);
+  meetingSchedules[0].properties['장소'] = text('바뀐 장소');
+  failChangeMail = true;
+  assert.equal((await tick('09:02')).status, 'partial');
+  failChangeMail = false;
+  await tick('09:03');
+  assert.equal(changes().length, 1);
+  assert.match(changes()[0].body.subject, /금요일 모임 장소 변경 · 첫 장소 → 바뀐 장소/);
+  assert.match(changes()[0].body.text, /첫 장소 → 바뀐 장소[\s\S]*‘첫 장소’입니다[\s\S]*오후 3시 그대로[\s\S]*지금 할 일[\s\S]*정확한 주소를 반영[\s\S]*확정 후 보낼 문자 예시/);
+  webMeeting.venue = '바뀐 장소';
+  await tick('09:04');
+  assert.equal(changes().length, 1, '회원 화면에 동일한 변경을 반영하면 중복 발송하지 않음');
+  webMeeting.starts_at = '2026-12-18T16:00:00+09:00';
+  await tick('09:05');
+  assert.match(changes()[1].body.text, /회원 화면에서 시작 시간[\s\S]*종료 시간[\s\S]*노션 일정표에도 반영[\s\S]*시작 시간이 오후 3시에서 오후 4시로 늦춰졌어요/);
+  await tick('09:06');
+  assert.equal(changes().length, 2);
+  webGroups[0].duration_minutes = 90;
+  await tick('09:07');
+  assert.match(changes()[2].body.text, /회원 화면에서 종료 시간/);
+  assert.equal(new Set(changes().map(mail => mail.key)).size, 3);
+  meetingSchedules[0].properties['시간'] = text('16:00–17:30');
+  await tick('09:08');
+  meetingSchedules[0].properties['장소'] = text('최종 장소');
+  webMeeting.venue = '최종 장소';
+  await tick('09:09');
+  assert.match(changes()[3].body.text, /지금 할 일\n1\. 회원\(/);
+  assert.doesNotMatch(changes()[3].body.text, /정확한 주소를 반영|노션 일정표에도 반영/);
   assert.match((await morning('2027-01-30')).text, /오늘 · 8주차 실천 기록 준비/);
+  const resultPage = pages.get('1');
+  booking.interview_slots.starts_at = '2027-02-15T23:45:00+09:00';
+  assert.doesNotMatch((await morning('2027-02-16')).text, /테스트님 인터뷰 결과 안내/);
+  const first = await morning('2027-02-17');
+  assert.match(first.text, /테스트님 인터뷰 결과 안내 · 인터뷰 다음 날[\s\S]*인터뷰 진행 여부 먼저 확인[\s\S]*테스트님, READ ME 1기에 초대합니다[\s\S]*\/invitation\/1[\s\S]*2월 19일 오후 11시 59분[\s\S]*테스트님, 이번 기수에는 함께하기 어렵습니다/);
+  resultPage.properties['인터뷰 기록 완료'] = { checkbox: true };
+  assert.match((await morning('2027-02-18')).text, /결과 안내 마지막 날[\s\S]*결과를 정한 뒤[\s\S]*2월 20일/);
+  assert.match((await morning('2027-02-19')).text, /기한 경과 · 인터뷰 후 3일/);
+  resultPage.properties['결과 안내'] = { checkbox: true };
+  assert.doesNotMatch((await morning('2027-02-20')).text, /테스트님 인터뷰 결과 안내/);
+  resultPage.properties['결과 안내'] = { checkbox: false };
+  booking.status = 'cancelled';
+  assert.doesNotMatch((await morning('2027-02-21')).text, /테스트님 인터뷰 결과 안내/);
 } finally {
   globalThis.fetch = originalFetch;
 }

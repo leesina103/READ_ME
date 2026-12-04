@@ -1,4 +1,4 @@
-import { bookingMessages, needsConfirmation } from './message-templates.mjs';
+import { bookingMessages, needsConfirmation, renderMessage } from './message-templates.mjs';
 
 export const TASKS = '09d2add2-4718-4b06-9c8e-29a3f0a85b7a';
 export const LEDGER = '401a0af7-5fb6-4731-8df8-be933ef50ff2';
@@ -10,10 +10,36 @@ export const text = value => ({ rich_text: [{ text: { content: String(value).sli
 export const title = value => ({ title: [{ text: { content: String(value).slice(0, 1900) } }] });
 export const readText = prop => (prop?.rich_text || prop?.title || []).map(x => x.plain_text ?? x.text?.content ?? '').join('');
 export const done = page => page.in_trash || page.archived || ['완료', '취소'].includes(page.properties?.['상태']?.status?.name);
-const interviewStages = new Set(['예약 안내', '전날 확인', '30분 전 안내', '인터뷰 기록', '결과 안내']);
+export const interviewStages = new Set(['예약 안내', '전날 확인', '30분 전 안내', '인터뷰 기록', '결과 안내']);
 export const stepDone = (page, stage) => done(page)
   || (page.properties?.['유입 경로']?.select?.name === '지인' && interviewStages.has(stage))
   || page.properties?.[stage === '인터뷰 기록' ? '인터뷰 기록 완료' : stage]?.checkbox === true;
+
+export function interviewResultReminder(page, booking, now, templates) {
+  const p = page.properties;
+  if (stepDone(page, '결과 안내') || (readText(p['예약 ID']) && booking?.status !== 'booked')) return;
+  const recorded = p['인터뷰 날짜']?.date?.start;
+  const start = booking?.interview_slots?.starts_at || recorded;
+  if (!start || !Number.isFinite(Date.parse(start))) return;
+  const day = koreanDay(now);
+  const endDay = start.includes('T') ? koreanDay(Date.parse(start) + 30 * 60000) : start;
+  const days = (Date.parse(day) - Date.parse(endDay)) / 86400000;
+  if (days < 1) return;
+  const name = booking?.name || readText(p['참여자 이름']);
+  const timing = days === 1 ? '인터뷰 다음 날' : days === 2 ? '결과 안내 마지막 날' : '기한 경과 · 인터뷰 후 ' + days + '일';
+  const due = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' }).format(Date.parse(day) + 2 * 86400000) + ' 오후 11시 59분';
+  const values = { '이름': name, '기수': '1기', '기수 번호': '1', '홈페이지 주소': SITE, '월 일 오전/오후 시': due };
+  const invite = renderMessage(templates, '4', values).replace(/ \(발송일로부터 2일 이내\)| \(기한 메모:[^()\n]*\)/g, '');
+  return [
+    name + '님 인터뷰 결과 안내 · ' + timing,
+    '인터뷰 날짜 · ' + endDay,
+    p['인터뷰 기록 완료']?.checkbox ? '결과를 정한 뒤 해당하는 문자 한 통을 보내 주세요.' : '인터뷰 진행 여부 먼저 확인 · 실제 진행했다면 기록을 마치고 결과를 정해 주세요.',
+    '이미 보냈다면 발송 내역을 확인하고 노션의 ‘결과 안내’만 체크하세요. ' + page.url,
+    '', '4번 · 초대하는 경우', invite,
+    '', '5번 · 이번 기수에 함께하지 못하는 경우', renderMessage(templates, '5', values),
+    '', '초대 문자의 입금 기한은 오늘 발송 기준입니다. 다른 날 보낼 때는 실제 발송일 이틀 뒤 밤 11시 59분으로 바꿔 주세요.'
+  ].join('\n');
+}
 
 export function plan(booking, now, meet = '', templates) {
   const start = Date.parse(booking.interview_slots.starts_at);
