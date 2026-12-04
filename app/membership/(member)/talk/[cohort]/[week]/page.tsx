@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, BookOpen, Lock } from "lucide-react";
 import { TalkQuestions } from "@/components/TalkQuestions";
 import { TalkExampleFrame } from "@/components/TalkExampleFrame";
-import { cohortNameFromNumber, findSeasonWeek, firstWeekNotes } from "@/data/seasonWeeks";
+import { cohortNameFromNumber, findSeasonWeek, questionNotes } from "@/data/seasonWeeks";
 import { getMemberCohortHistory } from "@/lib/membership/access";
 import { createClient } from "@/lib/supabase/server";
 import { getTalkSchedule } from "@/lib/membership/talkData";
@@ -66,9 +66,10 @@ export default async function TalkPage({ params, searchParams }: TalkPageProps) 
       .eq("week_number", week).order("created_at", { ascending: false }).order("id", { ascending: false })
   ]);
   if (followups.error || !followups.data || followups.data.length < 2 || answers.error) return <TalkDataError />;
-  const questions = [{ question_number: 1, prompt: weekInfo.prompt }, ...followups.data];
+  const questions = [{ question_number: 1, prompt: weekInfo.prompt, is_optional: false }, ...followups.data];
   if (selected !== null && !questions.some(q => q.question_number === selected)) notFound();
-  const questionTitle = cohortNumber === 1 && week === 1 && selected !== null ? firstWeekNotes[selected - 1]?.title : undefined;
+  const questionIndex = questions.findIndex(q => q.question_number === selected);
+  const questionTitle = selected === null ? undefined : questionNotes(cohortNumber, week)?.[selected - 1]?.title;
   const rows = answers.data ?? [];
   const mine = new Set(rows.filter(answer => answer.user_id === user.id).map(answer => answer.question_number));
   const staffReader = staffView && !isCurrentCohort;
@@ -87,8 +88,8 @@ export default async function TalkPage({ params, searchParams }: TalkPageProps) 
     <main className="mx-auto max-w-3xl px-6 py-14 md:py-20">
       <Link href={selected ? listPath : "/membership/talk"} className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-[var(--muted)]"><ArrowLeft size={15} /> {selected ? `${week}주차 ${weekInfo.type === "input" ? "사전 질문" : "질문"} 목록` : "온라인 대화 목록으로"}</Link>
       <TalkExampleFrame enabled={isExample}>
-        <header className={`bg-[var(--paper)] px-6 pt-5 ${questionTitle ? "pb-2" : "border-b border-[var(--line)] pb-5"}`}>
-          <p className="text-xs font-bold tracking-[.14em] text-[var(--forest)]">READ ME <CohortLabel>{cohortName}</CohortLabel> · {week}주차 · {questionTitle ? `질문 ${questions.findIndex(q => q.question_number === selected) + 1}/${questions.length}` : weekInfo.type === "input" ? "사전 질문" : "실천 & OUTPUT"}{isExample ? <span className="group-data-[capture=true]/talk:hidden"> · 예시 작성</span> : readOnly && " · 읽기 전용"}</p>
+        <header className={`bg-[var(--paper)] px-6 pt-5 ${selected !== null ? "pb-2" : "border-b border-[var(--line)] pb-5"}`}>
+          <p className="text-xs font-bold tracking-[.14em] text-[var(--forest)]">READ ME <CohortLabel>{cohortName}</CohortLabel> · {week}주차 · {selected !== null ? `질문 ${questionIndex + 1}/${questions.length}${questions[questionIndex]?.is_optional ? " (선택)" : ""}` : weekInfo.type === "input" ? "사전 질문" : "실천 & OUTPUT"}{isExample ? <span className="group-data-[capture=true]/talk:hidden"> · 예시 작성</span> : readOnly && " · 읽기 전용"}</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em]">{questionTitle ?? weekInfo.roomTitle}</h1>
           <div className="mt-2 flex items-center justify-between gap-4 max-[820px]:gap-2 max-[430px]:flex-col max-[430px]:items-stretch">
             <p className="flex min-w-0 items-center gap-2 text-sm text-[var(--muted)]"><BookOpen size={15} className="shrink-0" /><span>『{weekInfo.book}』 {weekInfo.author}</span></p>

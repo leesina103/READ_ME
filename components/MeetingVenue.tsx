@@ -2,9 +2,10 @@ export function MeetingVenue({ venue, pending = "장소 확정 전 · 확정되�
   if (!venue?.trim()) return <span className="block">{pending}</span>;
   const [name, ...lines] = venue.trim().split("\n");
   const address = lines.join(" ").trim();
-  return <span className="block">{name}
+  return <span className="block">장소: {name}
+    {address && <span className="block">주소: {address}</span>}
     <a href={`https://map.naver.com/p/search/${encodeURIComponent(address || name)}`} target="_blank" rel="noopener noreferrer" className="block text-[var(--forest)] underline underline-offset-4">
-      {address ? `${address} · 네이버 지도` : "네이버 지도에서 보기"}
+      네이버 지도에서 보기
     </a>
   </span>;
 }
