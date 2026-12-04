@@ -40,7 +40,7 @@ export default async function MembershipApplyPage({ params }: MembershipApplyPag
       <Link href="/meeting" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--muted)]"><ArrowLeft size={16} /> 현재 모임으로 돌아가기</Link>
       <section className="mt-8 rounded-[32px] border border-[var(--line)] bg-[var(--paper)] p-7 sm:p-10 md:p-12">
         <p className="eyebrow">MEMBERSHIP APPLICATION</p>
-        <h1 className="mt-5 font-serif text-[42px] font-medium leading-[1.15] tracking-[-0.04em] sm:text-5xl">함께 읽기 위한<br />{cohort} 가입 신청</h1>
+        <h1 className="mt-5 font-serif text-4xl font-medium leading-[1.15] tracking-[-0.04em] sm:text-5xl">함께 읽기 위한<br />{cohort} 가입 신청</h1>
         {open ? (
           <>
             <p className="mt-6 max-w-xl text-base leading-8 text-[var(--muted)]">인터뷰를 마친 분의 가입 정보를 한 번에 받아 운영자가 확인합니다. 승인 후 같은 이름과 이메일로 회원가입할 수 있어요.</p>

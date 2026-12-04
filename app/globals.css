@@ -1154,44 +1154,63 @@ textarea.introduction-form__input { resize: vertical; min-height: 120px; }
 
 /* 모바일에서는 제목과 강조 문장을 줄여 한 화면에서 읽는 분량을 늘립니다. */
 @media (max-width: 820px) {
-  .hero h1 { font-size: 56px; }
+
+  :root {
+    --text-xl: 1.125rem;
+    --text-2xl: 1.375rem;
+    --text-3xl: 1.5rem;
+    --text-4xl: 1.625rem;
+    --text-5xl: 1.875rem;
+    --text-6xl: 2rem;
+    --text-7xl: 2.25rem;
+  }
+  main { font-size: .9375rem; }
+  main input:not([type="checkbox"]):not([type="radio"]), main textarea { font-size: 1rem; }
+  main h1 + p.leading-8 { font-size: .9375rem; line-height: 1.5rem; }
+  .themes-section-title,.season-cycle__title,.about-name-grid article > p,
+  .current-theme-card > div:first-child span { font-size: 24px; }
+  .home-values__item h3 { font-size: 22px; }
+  .proof-strip strong,.proof-strip .proof-strip__ratio,.theme-session-number strong { font-size: 28px; }
+  .current-theme-card h3,.theme-card h3 { font-size: 22px; }
+  .hero h1 { font-size: 44px; }
   .about-hero h1,.themes-hero h1,.meeting-hero h1,.stories-hero h1,
-  .interview-hero h1,.interview-apply-heading h1 { font-size: 40px; line-height: 1.2; }
-  .theme-detail-hero h1 { font-size: 48px; line-height: 1.1; }
-  .theme-detail-hero__question { font-size: 28px; line-height: 1.3; }
+  .interview-hero h1,.interview-apply-heading h1 { font-size: 32px; line-height: 1.2; }
+  .theme-detail-hero h1 { font-size: 38px; line-height: 1.1; }
+  .theme-detail-hero__question { font-size: 24px; line-height: 1.3; }
   .section-title__heading,.intro-section .max-w-2xl > h2,
   .season-guide h2,.people-layout h2,.why-section__intro h2,.faq-layout h2,
   .about-section-heading h2,.about-finale h2,.theme-session-heading h2,
-  .interview-section-title,.stories-longform__heading h2,.cta-card h2 { font-size: 30px; line-height: 1.35; }
-  .hero__lead,.about-hero__lead { font-size: 18px; line-height: 1.6; }
-  .hero__quote { font-size: 24px; }
+  .interview-section-title,.stories-longform__heading h2,.cta-card h2 { font-size: 26px; line-height: 1.35; }
+  .hero__lead,.about-hero__lead { font-size: 16px; line-height: 1.6; }
+  .hero__quote { font-size: 21px; }
   .intro-remi h3,.home-talk-preview h3,.theme-session-list h3,
-  .meeting-hero__question,.meeting-cta > div > strong { font-size: 26px; line-height: 1.4; }
+  .meeting-hero__question,.meeting-cta > div > strong { font-size: 23px; line-height: 1.4; }
   .people-layout blockquote,.about-why__story blockquote,.interview-brief blockquote,
-  .interview-story blockquote,.stories-list blockquote,.stories-closing p { font-size: 21px; }
-  .reading-flow article > strong,.about-process-flow strong { font-size: 28px; }
-  .about-prose > .about-prose__lead { font-size: 21px; }
+  .interview-story blockquote,.stories-list blockquote,.stories-closing p { font-size: 19px; }
+  .reading-flow article > strong,.about-process-flow strong { font-size: 24px; }
+  .about-prose > .about-prose__lead { font-size: 19px; }
   .about-interview-card h3 { font-size: 22px; }
 }
 
 @media (max-width: 430px) {
-  .hero h1 { font-size: 48px; }
+  h1 { --text-4xl: 1.5rem; }
+  .hero h1 { font-size: 34px; }
   .about-hero h1,.themes-hero h1,.meeting-hero h1,.stories-hero h1,
-  .interview-hero h1,.interview-apply-heading h1 { font-size: 34px; }
-  .theme-detail-hero h1 { font-size: 42px; }
-  .theme-detail-hero__question { font-size: 26px; }
+  .interview-hero h1,.interview-apply-heading h1 { font-size: 24px; }
+  .theme-detail-hero h1 { font-size: 28px; }
+  .theme-detail-hero__question { font-size: 22px; }
   .section-title__heading,.intro-section .max-w-2xl > h2,
   .season-guide h2,.people-layout h2,.why-section__intro h2,.faq-layout h2,
   .about-section-heading h2,.about-finale h2,.theme-session-heading h2,
-  .interview-section-title,.stories-longform__heading h2,.cta-card h2 { font-size: 26px; }
-  .hero__lead,.about-hero__lead { font-size: 17px; }
-  .hero__quote { font-size: 22px; }
+  .interview-section-title,.stories-longform__heading h2,.cta-card h2 { font-size: 22px; }
+  .hero__lead,.about-hero__lead { font-size: 16px; }
+  .hero__quote { font-size: 20px; }
   .intro-remi h3,.home-talk-preview h3,.theme-session-list h3,
-  .meeting-hero__question,.meeting-cta > div > strong { font-size: 23px; }
+  .meeting-hero__question,.meeting-cta > div > strong { font-size: 20px; }
   .people-layout blockquote,.about-why__story blockquote,.interview-brief blockquote,
-  .interview-story blockquote,.stories-list blockquote,.stories-closing p { font-size: 19px; }
-  .reading-flow article > strong,.about-process-flow strong { font-size: 25px; }
-  .about-prose > .about-prose__lead,.about-interview-card h3 { font-size: 20px; }
+  .interview-story blockquote,.stories-list blockquote,.stories-closing p { font-size: 17px; }
+  .reading-flow article > strong,.about-process-flow strong { font-size: 22px; }
+  .about-prose > .about-prose__lead,.about-interview-card h3 { font-size: 18px; }
 }
 /* 가이드와 운영자 권한 관리 화면 */
 .guide-shell { max-width: 1040px; display: grid; gap: 24px; overflow-wrap: anywhere; }
@@ -1257,3 +1276,7 @@ textarea.introduction-form__input { resize: vertical; min-height: 120px; }
 
 .guide-invitation-dates { display: flex; flex-wrap: wrap; gap: 6px 20px; }
 .guide-invitation-dates span { white-space: nowrap; }
+
+@media (max-width: 820px) {
+  .guide-shell h1,.activity-page h1,.first-meeting-room__header h1 { font-size: var(--text-4xl); }
+}

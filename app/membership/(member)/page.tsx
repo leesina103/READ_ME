@@ -26,12 +26,12 @@ export default async function MembershipPage() {
   }
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-16 md:py-24">
+    <main className="mx-auto max-w-5xl px-6 py-8 sm:py-16 md:py-24">
       <p className="eyebrow">READ ME MEMBERSHIP</p>
       <h1 className="mt-5 font-serif text-4xl font-medium tracking-[-0.04em] sm:text-5xl">함께 읽은 다음의 이야기</h1>
       <p className="mt-5 max-w-2xl leading-8 text-[var(--muted)]">{member.displayName}님, 기수의 대화부터 멤버들이 만드는 새로운 만남까지 이곳에서 이어가세요.</p>
       {member.cohortNumber && <TalkReminders schedule={schedule} cohortNumber={member.cohortNumber} ended={currentCohortEnded} />}
-      <div className="mt-10 grid gap-5 sm:grid-cols-2">
+      <div className="mt-6 grid gap-5 sm:mt-10 sm:grid-cols-2">
         {sections.map(({ href, icon: Icon, eyebrow, title, description }) => (
           <Link key={href} href={href} className="group rounded-[28px] border border-[var(--line)] bg-[var(--paper)] p-7 transition-transform hover:-translate-y-1">
             <Icon className="text-[var(--forest)]" size={26} />
