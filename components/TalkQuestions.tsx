@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { questionNotes } from "@/data/seasonWeeks";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { TalkComposer } from "@/components/TalkComposer";
 import { TalkAnswer } from "@/components/TalkMessages";
 
@@ -34,6 +34,7 @@ export function TalkQuestions({ cohortNumber, week, questions, answers, previewN
   const firstWeek = cohortNumber === 1 && week === 1;
   const notes = questionNotes(cohortNumber, week);
   const note = question && notes?.[question.question_number - 1];
+  const previous = questions[index - 1];
   const next = questions[index + 1];
   const own = selected && (example ? examples[selected] : answers.find(a => a.mine && a.question === selected)?.content);
   const responses = answers.filter(a => a.question === selected);
@@ -93,8 +94,9 @@ export function TalkQuestions({ cohortNumber, week, questions, answers, previewN
         </p>}
         {(!canRead && lockedPeerCount === 0 || canRead && !responses.some(a => !a.mine)) && <p className="text-sm text-[var(--muted)]">{own ? "아직 동료 답변이 없어요." : "아직 첫 답변을 기다리고 있어요"}</p>}
       </div>
-      <div className="flex justify-end border-t border-[var(--line)] px-5">
-        <Link href={next ? questionUrl(next.question_number) : path + (example ? "?preview=1" : "")} className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-[var(--forest)]">{next ? "다음 질문" : "질문 목록"} <ArrowRight size={15} /></Link>
+      <div className="flex gap-3 border-t border-[var(--line)] px-5">
+        {previous && <Link href={questionUrl(previous.question_number)} className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-[var(--forest)]"><ArrowLeft size={15} aria-hidden="true" /> 이전 질문</Link>}
+        <Link href={next ? questionUrl(next.question_number) : path + (example ? "?preview=1" : "")} className="ml-auto inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-[var(--forest)]">{next ? "다음 질문" : "질문 목록"} <ArrowRight size={15} aria-hidden="true" /></Link>
       </div>
     </>}
   </section>;
