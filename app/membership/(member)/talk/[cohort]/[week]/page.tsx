@@ -1,4 +1,3 @@
-import { CohortLabel } from "@/components/CohortLabel";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, BookOpen, Lock } from "lucide-react";
@@ -89,17 +88,17 @@ export default async function TalkPage({ params, searchParams }: TalkPageProps) 
       <Link href={selected ? listPath : "/membership/talk"} className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-[var(--muted)]"><ArrowLeft size={15} /> {selected ? `${week}주차 ${weekInfo.type === "input" ? "사전 질문" : "질문"} 목록` : "온라인 대화 목록으로"}</Link>
       <TalkExampleFrame enabled={isExample}>
         <header className={`bg-[var(--paper)] px-6 pt-5 ${selected !== null ? "pb-2" : "border-b border-[var(--line)] pb-5"}`}>
-          <p className="text-xs font-bold tracking-[.14em] text-[var(--forest)]">READ ME <CohortLabel>{cohortName}</CohortLabel> · {week}주차 · {selected !== null ? `질문 ${questionIndex + 1}/${questions.length}${questions[questionIndex]?.is_optional ? " (선택)" : ""}` : weekInfo.type === "input" ? "사전 질문" : "실천 & OUTPUT"}{isExample ? <span className="group-data-[capture=true]/talk:hidden"> · 예시 작성</span> : readOnly && " · 읽기 전용"}</p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em]">{questionTitle ?? weekInfo.roomTitle}</h1>
-          <div className="mt-2 flex items-center justify-between gap-4 max-[820px]:gap-2 max-[430px]:flex-col max-[430px]:items-stretch">
-            <p className="flex min-w-0 items-center gap-2 text-sm text-[var(--muted)]"><BookOpen size={15} className="shrink-0" /><span>『{weekInfo.book}』 {weekInfo.author}</span></p>
-            {isAdmin && <Link href={isExample ? roomPath : `${roomPath}?preview=1`} className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-[var(--forest)] underline underline-offset-4 max-[430px]:self-end group-data-[capture=true]/talk:hidden">{isExample ? "예시 작성 끝내기" : "예시 답변 작성해 보기"}</Link>}
+          <p className="break-keep text-xs font-semibold text-[var(--forest)]">{selected === null
+            ? `${week}주차 · ${weekInfo.type === "input" ? "사전 질문" : "실천 & OUTPUT"}`
+            : `${week}주차 · 질문 ${questionIndex + 1}/${questions.length}${questions[questionIndex]?.is_optional ? " (선택)" : ""}`}{isExample ? <span className="group-data-[capture=true]/talk:hidden"> · 예시 작성</span> : readOnly && " · 읽기 전용"}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4">
+            <h1 className="min-w-0 self-start break-keep text-2xl font-semibold tracking-[-0.02em]">{selected === null ? weekInfo.sessionTitle : questionTitle ?? weekInfo.roomTitle}</h1>
+            {isAdmin && <Link href={isExample ? roomPath : `${roomPath}?preview=1`} className="ml-auto inline-flex min-h-11 items-center text-sm font-semibold text-[var(--forest)] underline underline-offset-4 group-data-[capture=true]/talk:hidden">{isExample ? "예시 작성 끝내기" : "예시 답변 작성해 보기"}</Link>}
           </div>
+          <p className="mt-2 break-keep text-sm text-[var(--muted)]"><BookOpen size={15} aria-hidden="true" className="mr-1.5 inline-block align-text-bottom" />『{weekInfo.book}』 {weekInfo.author}</p>
           {selected === null && !isExample && !readOnly && <div className="mt-4 rounded-2xl bg-[var(--sage)]/35 p-4 text-sm leading-7">
             {timing?.meeting_at && <p>{formatSeoulDayHeading(timing.meeting_at)} {formatSeoulTime(timing.meeting_at)} 모임</p>}
             <p className="font-semibold">{timing?.due_at ? deadlineText(timing.due_at) : "모임 일정이 정해지면 작성 날짜를 알려드려요."}</p>
-            <p className="text-xs text-[var(--muted)]">날짜가 지나도 기수가 끝나기 전까지 작성하거나 수정할 수 있어요.</p>
-            <p className="text-xs text-[var(--muted)]">답변은 같은 기수 동료들과 나눠요. 이 기수 담당 가이드와 운영자도 모임 준비를 위해 읽을 수 있어요. 질문에 답하면 그 질문에 남긴 동료들의 답변이 열려요.</p>
           </div>}
         </header>
 
