@@ -8,7 +8,7 @@ import { MemberIntroductionForm } from "@/components/MemberIntroductionForm";
 import { MemberIntroductionContent } from "@/components/MemberIntroductionContent";
 import { cohortNameFromNumber } from "@/data/seasonWeeks";
 import { getMemberCohortHistory } from "@/lib/membership/access";
-import type { MemberDirectoryRow, MemberIntroduction } from "@/lib/membership/introduction";
+import { isIntroductionComplete, type MemberDirectoryRow, type MemberIntroduction } from "@/lib/membership/introduction";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "첫 만남 · 나를 소개해요", robots: { index: false, follow: false } };
@@ -32,6 +32,7 @@ export default async function FirstMeetingPage({ params }: { params: Promise<{ c
   ]);
   const readOnly = member.ownCohort !== cohortName || Boolean(cohortResult.data?.ends_at && Date.parse(cohortResult.data.ends_at) <= Date.now());
   const peers = ((directoryResult.data ?? []) as MemberDirectoryRow[]).filter((row) => row.cohort === cohortName && row.user_id !== member.user.id);
+  const promptToWrite = !readOnly && profileResult.data && !isIntroductionComplete(profileResult.data);
 
   return (
     <main className="first-meeting-page">
@@ -44,11 +45,13 @@ export default async function FirstMeetingPage({ params }: { params: Promise<{ c
         </header>
         <div className="first-meeting-room__guide">
           <span className="first-meeting-room__avatar" aria-hidden="true">리미</span>
-          <div><p className="text-xs text-[var(--muted)]">리미</p><div className="first-meeting-room__bubble"><strong>첫 모임 전에 나의 소개를 남겨주세요.</strong><br />서로의 소개를 읽고, 첫 만남에서 이어서 이야기해요.</div></div>
+          <div><p className="text-xs text-[var(--muted)]">리미</p><div className="first-meeting-room__bubble">
+            <strong>{promptToWrite ? "나를 표현하는 단어 하나를 골라볼까요?" : "아래에서 동료들의 소개를 읽어보세요."}</strong><br />
+            {promptToWrite ? "그 단어를 고른 이유와 동료들에게 건넬 첫인사를 적어주세요." : "첫 모임에서 더 들어보고 싶은 이야기가 있나요?"}
+          </div></div>
         </div>
         <section className="first-meeting-room__mine" aria-labelledby="my-introduction-title">
           <div className="first-meeting-room__section-heading"><h2 id="my-introduction-title">나의 소개</h2><span>{member.displayName}</span></div>
-          <p id="first-meeting-sharing-note" className="introduction-sharing-note">현재 기수 동료와 이 기수 담당 가이드·운영자에게 보여요.</p>
           {profileResult.error || !profileResult.data ? <p role="alert" className="mt-5 text-sm leading-7">내 소개를 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.</p>
             : readOnly ? <>
               <MemberIntroductionContent introduction={profileResult.data as MemberIntroduction} />

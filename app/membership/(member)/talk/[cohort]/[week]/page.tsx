@@ -61,7 +61,7 @@ export default async function TalkPage({ params, searchParams }: TalkPageProps) 
     supabase.from("talk_followup_questions").select("question_number,prompt,is_optional")
       .eq("cohort", cohortName).eq("week_number", week).order("question_number"),
     isExample ? { data: [], error: null } : supabase.from("talk_question_answers")
-      .select("question_number,user_id,display_name,content,created_at").eq("cohort", cohortName)
+      .select("question_number,user_id,display_name,content,updated_at").eq("cohort", cohortName)
       .eq("week_number", week).order("created_at", { ascending: false }).order("id", { ascending: false })
   ]);
   if (followups.error || !followups.data || followups.data.length < 2 || answers.error) return <TalkDataError />;
@@ -91,11 +91,11 @@ export default async function TalkPage({ params, searchParams }: TalkPageProps) 
           <p className="break-keep text-xs font-semibold text-[var(--forest)]">{selected === null
             ? `${week}주차 · ${weekInfo.type === "input" ? "사전 질문" : "실천 & OUTPUT"}`
             : `${week}주차 · 질문 ${questionIndex + 1}/${questions.length}${questions[questionIndex]?.is_optional ? " (선택)" : ""}`}{isExample ? <span className="group-data-[capture=true]/talk:hidden"> · 예시 작성</span> : readOnly && " · 읽기 전용"}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-x-4">
+          <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4">
             <h1 className="min-w-0 self-start break-keep text-2xl font-semibold tracking-[-0.02em]">{selected === null ? weekInfo.sessionTitle : questionTitle ?? weekInfo.roomTitle}</h1>
-            {isAdmin && <Link href={isExample ? roomPath : `${roomPath}?preview=1`} className="ml-auto inline-flex min-h-11 items-center text-sm font-semibold text-[var(--forest)] underline underline-offset-4 group-data-[capture=true]/talk:hidden">{isExample ? "예시 작성 끝내기" : "예시 답변 작성해 보기"}</Link>}
+            <p className="col-start-1 row-start-2 mt-1 break-keep text-sm text-[var(--muted)]"><BookOpen size={15} aria-hidden="true" className="mr-1.5 inline-block align-text-bottom" />『{weekInfo.book}』 {weekInfo.author}</p>
+            {isAdmin && <Link href={isExample ? roomPath : `${roomPath}?preview=1`} className="col-start-2 row-start-1 row-span-2 self-start inline-flex min-h-11 items-center text-sm font-semibold text-[var(--forest)] underline underline-offset-4 group-data-[capture=true]/talk:hidden">{isExample ? "예시 작성 끝내기" : "예시 답변 작성해 보기"}</Link>}
           </div>
-          <p className="mt-2 break-keep text-sm text-[var(--muted)]"><BookOpen size={15} aria-hidden="true" className="mr-1.5 inline-block align-text-bottom" />『{weekInfo.book}』 {weekInfo.author}</p>
           {selected === null && !isExample && !readOnly && <div className="mt-4 rounded-2xl bg-[var(--sage)]/35 p-4 text-sm leading-7">
             {timing?.meeting_at && <p>{formatSeoulDayHeading(timing.meeting_at)} {formatSeoulTime(timing.meeting_at)} 모임</p>}
             <p className="font-semibold">{timing?.due_at ? deadlineText(timing.due_at) : "모임 일정이 정해지면 작성 날짜를 알려드려요."}</p>
@@ -104,7 +104,7 @@ export default async function TalkPage({ params, searchParams }: TalkPageProps) 
 
         <TalkQuestions key={roomPath + String(isExample)} cohortNumber={cohortNumber} week={week}
           previewName={member.displayName} lockedPeerCount={lockedPeerCount} selected={selected} questions={questions} answers={visibleAnswers.map(answer => ({
-            question: answer.question_number, name: answer.display_name, createdAt: answer.created_at,
+            question: answer.question_number, name: answer.display_name, savedAt: answer.updated_at,
             content: answer.question_number === selected ? answer.content : "", mine: answer.user_id === user.id
           }))} example={isExample} readOnly={readOnly} staffView={staffReader} />
 

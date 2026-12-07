@@ -3,11 +3,11 @@
 import { useState } from "react";
 import { questionNotes } from "@/data/seasonWeeks";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { TalkComposer } from "@/components/TalkComposer";
 import { TalkAnswer } from "@/components/TalkMessages";
 
-type Answer = { question: number; name: string; createdAt: string; content: string; mine: boolean };
+type Answer = { question: number; name: string; savedAt: string; content: string; mine: boolean };
 type Props = {
   cohortNumber: number;
   week: number;
@@ -36,13 +36,16 @@ export function TalkQuestions({ cohortNumber, week, questions, answers, previewN
   const note = question && notes?.[question.question_number - 1];
   const previous = questions[index - 1];
   const next = questions[index + 1];
-  const own = selected && (example ? examples[selected] : answers.find(a => a.mine && a.question === selected)?.content);
   const responses = answers.filter(a => a.question === selected);
+  const myAnswer = responses.find(a => a.mine);
+  const own = example && question ? examples[question.question_number] : myAnswer?.content;
   const canRead = Boolean(own) || (staffView && !example);
   const composer = question && (example || !readOnly) && (
     <TalkComposer key={`${question.question_number}-${reset}-${Boolean(own)}`} cohortNumber={cohortNumber} week={week}
       question={question.question_number} initialContent={own || ""} hasAnswer={Boolean(own)}
-      onExampleSubmit={example ? content => setExamples(prev => ({ ...prev, [question.question_number]: content })) : undefined} />
+      onExampleSubmit={example ? content => setExamples(prev => ({ ...prev, [question.question_number]: content })) : undefined}>
+      {own && <TalkAnswer name={myAnswer?.name ?? previewName} savedAt={myAnswer?.savedAt} content={own} mine />}
+    </TalkComposer>
   );
 
   return <section aria-label={question ? "질문 대화방" : "주차별 질문"} className="bg-[var(--paper)]">
@@ -67,7 +70,13 @@ export function TalkQuestions({ cohortNumber, week, questions, answers, previewN
           <span className="font-semibold text-[var(--forest)]">{number}.</span>
           <span className="min-w-0 flex-1">{notes && <strong className="block text-[var(--forest)]">{notes[number - 1]?.title}{is_optional && " (선택)"}</strong>}
             <span className={`block whitespace-pre-line break-words ${notes ? "mt-1 leading-6" : "font-bold"}`}>{prompt}</span>
-            <small className="mt-1 block text-[var(--muted)]">{done ? "작성 완료" : "미작성"}{done && !firstWeek && ` · 동료 답변 ${count}개`}</small></span>
+            <span className="mt-2 flex flex-wrap items-center gap-2">
+              <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${done ? "border-transparent bg-[var(--sage)]/25 text-[var(--forest)]" : "border-[var(--line)] text-[var(--ink)]"}`}>
+                {done && <Check size={12} aria-hidden="true" />}
+                {done ? "작성 완료" : "미작성"}
+              </span>
+              {done && !firstWeek && <small className="text-[var(--muted)]">동료 답변 {count}개</small>}
+            </span></span>
           <ArrowRight size={16} aria-hidden="true" className="mt-1 shrink-0" />
         </Link>;
       })}
@@ -86,9 +95,8 @@ export function TalkQuestions({ cohortNumber, week, questions, answers, previewN
           <h2 className={`mt-1 w-fit max-w-[520px] whitespace-pre-line rounded-2xl rounded-tl-sm bg-[var(--paper)] px-4 py-3 font-semibold ${note?.intro ? "text-balance" : ""}`}>{question.prompt}</h2>
           {note?.hint && <p className="mt-2 max-w-[520px] text-sm leading-6 text-[var(--muted)]">{note.hint}</p>}</div>
         {cohortNumber === 1 && week === 2 && selected === 4 && <p className="text-sm leading-6">1월 8·9일 모임을 시작할 때, 나누고 싶은 장면을 짧게 소개해요.</p>}
-        {composer}
-        {canRead && responses.map((answer, i) => <TalkAnswer key={i} {...answer} />)}
-        {example && own && <TalkAnswer name={previewName} content={own} mine />}
+        {(!own || example) && composer}
+        {canRead && responses.map((answer, i) => answer.mine && composer ? composer : <TalkAnswer key={i} {...answer} />)}
         {!canRead && lockedPeerCount > 0 && <p className="flex w-fit items-center gap-2 rounded-2xl rounded-tl-sm bg-[var(--paper)] px-4 py-3 text-sm">
           <span role="img" aria-label="잠김">🔒</span> 동료 {lockedPeerCount}명이 답했어요.
         </p>}

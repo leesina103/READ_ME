@@ -1,10 +1,12 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { SendHorizonal } from "lucide-react";
+import { Pencil, SendHorizonal, X } from "lucide-react";
 import { saveSessionAnswerAction, type FormActionState } from "@/app/auth/actions";
 
 const initialState: FormActionState = { status: "idle", message: "" };
+const answerButtonClass = "group inline-flex min-h-11 cursor-pointer items-center rounded-full text-[var(--forest)] focus-visible:outline-2 focus-visible:outline-[var(--forest)] disabled:cursor-default disabled:opacity-50";
+const answerPillClass = "inline-flex items-center gap-1.5 rounded-full border border-[var(--sage)] bg-[var(--cream)] px-3 py-1 text-sm font-semibold group-hover:bg-[var(--paper)]";
 
 type TalkComposerProps = {
   cohortNumber: number;
@@ -12,10 +14,25 @@ type TalkComposerProps = {
   question: number;
   initialContent: string;
   hasAnswer: boolean;
+  children?: React.ReactNode;
   onExampleSubmit?: (content: string) => void;
 };
 
-export function TalkComposer({ cohortNumber, week, question, initialContent, hasAnswer, onExampleSubmit }: TalkComposerProps) {
+export function TalkComposer({ children, ...props }: TalkComposerProps) {
+  const [editing, setEditing] = useState(false);
+  if (props.hasAnswer && !editing) return <div className="text-right">
+    {children}
+    <button type="button" className={answerButtonClass} onClick={() => setEditing(true)}>
+      <span className={answerPillClass}>
+        <Pencil size={14} aria-hidden="true" /> 수정
+      </span>
+    </button>
+  </div>;
+
+  return <AnswerForm {...props} close={() => setEditing(false)} />;
+}
+
+function AnswerForm({ cohortNumber, week, question, initialContent, hasAnswer, onExampleSubmit, close }: TalkComposerProps & { close: () => void }) {
   const [draft, setDraft] = useState(initialContent);
   const deleting = hasAnswer && !draft.trim();
   async function submitExample(_previous: FormActionState, form: FormData): Promise<FormActionState> {
@@ -26,7 +43,11 @@ export function TalkComposer({ cohortNumber, week, question, initialContent, has
     onExampleSubmit?.(content);
     return { status: "success", message: deleting ? "예시 답변을 삭제했어요." : "예시 답변을 표시했어요." };
   }
-  const [state, formAction, pending] = useActionState(onExampleSubmit ? submitExample : saveSessionAnswerAction, initialState);
+  const [state, formAction, pending] = useActionState(async (previous: FormActionState, form: FormData) => {
+    const result = await (onExampleSubmit ? submitExample : saveSessionAnswerAction)(previous, form);
+    if (result.status === "success") close();
+    return result;
+  }, initialState);
   const inputId = `talk-answer-${question}`;
   const messageId = `${inputId}-message`;
 
@@ -40,7 +61,9 @@ export function TalkComposer({ cohortNumber, week, question, initialContent, has
         <label className="sr-only" htmlFor={inputId}>{question}번 질문에 대한 나의 답변</label>
         <textarea
           id={inputId}
-          className="min-h-20 w-full flex-1 resize-y rounded-2xl border border-[var(--line)] bg-white/60 px-4 py-3 text-[15px] leading-7 outline-none focus:border-[var(--forest)]"
+          rows={hasAnswer ? 5 : 2}
+          autoFocus={hasAnswer}
+          className={`w-full flex-1 rounded-2xl border border-[var(--line)] bg-white/60 px-4 py-3 text-[15px] leading-7 outline-none focus:border-[var(--forest)] ${hasAnswer ? "field-sizing-content min-h-[calc(5lh+1.5rem+2px)] max-h-[calc(8lh+1.5rem+2px)] resize-none overflow-y-auto" : "min-h-20 resize-y"}`}
           name="content"
           value={draft}
           onChange={event => setDraft(event.target.value)}
@@ -55,9 +78,12 @@ export function TalkComposer({ cohortNumber, week, question, initialContent, has
           disabled={pending || (!deleting && draft.trim().length < 2)}
           className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-[var(--forest)] px-5 py-3 text-sm font-semibold text-[var(--cream)] cursor-pointer disabled:cursor-default disabled:opacity-50 max-[430px]:w-full"
         >
-          {pending ? "저장 중..." : deleting ? "답변 삭제하기" : hasAnswer ? "수정하기" : "보내기"} <SendHorizonal size={14} />
+          {pending ? "저장 중..." : deleting ? "답변 삭제하기" : hasAnswer ? "저장" : "보내기"} <SendHorizonal size={14} />
         </button>
       </div>
+      {hasAnswer && <button type="button" disabled={pending} onClick={close} className={answerButtonClass}>
+        <span className={answerPillClass}><X size={14} aria-hidden="true" /> 취소</span>
+      </button>}
       {state.message && <p id={messageId} role={state.status === "error" ? "alert" : "status"} className={`mt-3 rounded-2xl px-4 py-3 text-sm leading-6 ${state.status === "error" ? "bg-[var(--sand)]" : "bg-[var(--sage)]/40"}`}>{state.message}</p>}
     </form>
   );

@@ -48,7 +48,7 @@ export function MemberIntroductionForm({ introduction, cohortNumber }: Props) {
               maxLength: field.max,
               required: true,
               "aria-invalid": invalid,
-              "aria-describedby": `${isFirstMeeting ? "first-meeting-sharing-note" : "my-sharing-note"} ${hintId}`,
+              "aria-describedby": isFirstMeeting ? hintId : `my-sharing-note ${hintId}`,
               className: "introduction-form__input"
             };
             return (
