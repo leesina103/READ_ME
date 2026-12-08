@@ -5,10 +5,10 @@ export function emailHtml(text) {
   const lines = text.split('\n').map(line => {
     if (headings.has(line)) return `<h2 style="font-size:17px;line-height:1.5;font-weight:700;margin:24px 0 10px;"><strong>${escape(line)}</strong></h2>`;
     if (line === '────────') return '<hr style="margin:28px 0;">';
-    if (!line) return '<div style="height:10px;"></div>';
     const content = line.split(/(https?:\/\/[^\s<>]+)/g).map(part => /^https?:\/\//.test(part)
       ? `<a href="${escape(part)}" style="overflow-wrap:anywhere;word-break:break-all;">${escape(part)}</a>` : escape(part)).join('');
-    return `<div style="margin:0;overflow-wrap:anywhere;">${content}</div>`;
-  }).join('\n');
+    // 빈 줄도 복사한 문자에 남도록 각 본문 줄을 실제 줄바꿈으로 끝냅니다.
+    return (line ? '<span style="white-space:pre-wrap;overflow-wrap:anywhere;">' + content + '</span>' : '') + '<br>';
+  }).join('');
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;"><div style="max-width:680px;margin:0 auto;padding:20px;font-family:Arial,sans-serif;font-size:15px;line-height:1.7;">${lines}</div></body></html>`;
 }
