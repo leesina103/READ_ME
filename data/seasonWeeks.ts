@@ -17,7 +17,7 @@ const firstWeekNotes: QuestionNote[] = [
   },
 ];
 
-const secondWeekNotes: QuestionNote[] = [
+const outputNotes: QuestionNote[] = [
   {
     title: "대화가 끝나고 남은 말",
     intro: "그 자리에서 가장 크게 고개를 끄덕인 말은 곧 잊고, 선뜻 동의할 수 없었던 말은 며칠씩 생각하기도 합니다.\n\n처음에는 그 사람의 생각이 궁금했습니다. 어째서 그렇게 느꼈을까. 몇 번 되짚다 보면 이번에는 내 쪽이 궁금해집니다. 여러 이야기 가운데 유독 그 말에서 마음이 멈춘 까닭이요."
@@ -30,17 +30,14 @@ const secondWeekNotes: QuestionNote[] = [
     title: "지금 내 생각",
     intro: "지난번에 적어둔 문장은 그대로인데, 읽는 데 걸리는 시간은 그때와 다릅니다. 쉽게 썼던 말 앞에서 한참을 머뭇거리기도 하고, 망설이며 썼던 말이 이제는 꼭 내 생각처럼 느껴지기도 합니다."
   },
+];
+
+const secondWeekNotes: QuestionNote[] = [
+  ...outputNotes,
   {
     title: "한 해 회고 (연말 특별 질문)",
     intro: "한 해의 일을 날짜순으로 적어보면 빈칸이 많이 남습니다. 분명 하루도 빠짐없이 살았는데, 어떤 달은 통째로 흐릿하고 어느 하루는 그날 돌아오던 길까지 선명합니다.\n\n그날 일기를 썼다면 아마 다른 일을 첫 줄에 적었을 겁니다. 한 해를 다 보내고 나서야 먼저 떠오르는 날도 있습니다."
   },
-];
-
-const outputNotes = [
-  { title: "대화가 끝나고 남은 말", hint: "그 말이 마음에 남은 이유나, 그 말을 듣고 더 생각해보고 싶어진 질문을 들려주세요." },
-  { title: "일상에서 실천해 본 일", hint: "무엇을 어떻게 해봤는지 한 장면을 들려주세요. 해보려다 망설였다면 그때 이야기도 좋아요." },
-  { title: "지금 내 생각", hint: "지금도 공감하는 부분이나, 이제는 조금 다르게 답하고 싶은 부분을 들려주세요." },
-  { title: "한 해 회고 (연말 특별 질문)", hint: "큰 사건도, 평범한 하루도 좋아요. 그 장면이 왜 기억에 남았는지 들려주세요." },
 ];
 
 export function questionNotes(cohort: number, week: number): QuestionNote[] | undefined {
