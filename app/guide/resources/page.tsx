@@ -1,7 +1,57 @@
 import { guideSession } from "@/lib/guide/access";
 import { GuideShell } from "@/components/GuideShell";
+import { ArrowUpRight } from "lucide-react";
+import { GuideResourceForm } from "./GuideResourceForm";
+
 export const metadata = { title: "가이드 자료", robots: { index: false, follow: false } };
+
 export default async function ResourcesPage() {
-  await guideSession();
-  return <GuideShell title="가이드 자료"><section className="guide-card"><h2>모임 준비와 진행</h2><ol><li>담당 모임 명단과 회차별 일정·장소를 확인합니다.</li><li>공개된 주차의 참여자 답변을 읽고 대화의 출발점을 준비합니다.</li><li>일정·장소를 바꿀 때는 변경 전후를 확인하고 저장합니다. 변경 사항은 참여자에게 직접 안내합니다.</li><li>토의 전 내가 생각한 답 → 오늘 새로 들은 관점 → 다음 주에 살펴볼 행동이나 질문 순서로 기록을 돕습니다.</li><li>승인·입금·정원 변경과 담당 모임 변경은 운영자에게 요청합니다.</li></ol></section><section className="guide-card"><h2>발제문·운영 자료</h2><p>별도 자료 파일은 아직 등록되지 않았습니다. 운영자가 전달한 최신 자료를 사용해 주세요.</p></section></GuideShell>;
+  const { supabase, isAdmin } = await guideSession();
+  const [resources, cohorts] = await Promise.all([
+    supabase.from("guide_resource_links").select("id,title,url,cohort,round")
+      .order("cohort", { nullsFirst: true }).order("round").order("created_at").order("id"),
+    isAdmin ? supabase.from("cohorts").select("name").order("starts_at", { ascending: false }) : null
+  ]);
+
+  return (
+    <GuideShell title="가이드 자료">
+      <section className="guide-card">
+        <h2>발제문·운영 자료</h2>
+        {resources.error ? (
+          <p role="alert">자료를 불러오지 못했습니다. 잠시 뒤 다시 확인해 주세요.</p>
+        ) : resources.data.length ? (
+          <div className="divide-y divide-[var(--line)]">
+            {resources.data.map(resource => (
+              <a key={resource.id} href={resource.url} target="_blank" rel="noreferrer"
+                className="flex min-h-11 items-center justify-between gap-3 py-2 text-[var(--forest)] hover:underline">
+                <span className="min-w-0">
+                  <span className="block text-sm text-[var(--muted)]">{resource.cohort ? `${resource.cohort} · ${resource.round}회차` : "공통 자료"}</span>
+                  <strong className="font-semibold">{resource.title}</strong>
+                </span>
+                <ArrowUpRight size={18} aria-hidden="true" className="shrink-0" />
+              </a>
+            ))}
+          </div>
+        ) : <p>아직 등록된 자료가 없습니다.</p>}
+      </section>
+      {isAdmin && (
+        <section className="guide-card">
+          <h2>자료 링크 등록</h2>
+          {resources.error || !cohorts || cohorts.error
+            ? <p role="alert">자료 또는 기수 정보를 불러오지 못해 등록할 수 없습니다.</p>
+            : <GuideResourceForm cohorts={cohorts.data.map(cohort => cohort.name)} />}
+        </section>
+      )}
+      <section className="guide-card">
+        <h2>모임 준비와 진행</h2>
+        <ol>
+          <li>담당 모임 명단과 회차별 일정·장소를 확인합니다.</li>
+          <li>공개된 주차의 참여자 답변을 읽고 대화의 출발점을 준비합니다.</li>
+          <li>일정·장소를 바꿀 때는 변경 전후를 확인하고 저장합니다. 변경 사항은 참여자에게 직접 안내합니다.</li>
+          <li>토의 전 내가 생각한 답 → 오늘 새로 들은 관점 → 다음 주에 살펴볼 행동이나 질문 순서로 기록을 돕습니다.</li>
+          <li>승인·입금·정원 변경과 담당 모임 변경은 운영자에게 요청합니다.</li>
+        </ol>
+      </section>
+    </GuideShell>
+  );
 }

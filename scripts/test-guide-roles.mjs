@@ -48,6 +48,24 @@ try {
     create function public.talk_due_at(timestamptz,integer,timestamptz) returns timestamptz language sql as $$select $3$$;
   `);
   await db.exec(await readFile(new URL("../supabase/migrations/20261022083947_role_hierarchy_member_access.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261211054614_guide_resource_links.sql",import.meta.url),"utf8"));
+  await login(1);
+  await db.exec(`
+    insert into public.guide_resource_links(title,url,cohort,round) values
+      ('공통 자료','https://example.com/guide',null,null),
+      ('1기 발제문','https://example.com/round-one','1기',1),
+      ('2기 발제문','https://example.com/round-two','2기',1)
+  `);
+  await equal("select count(*)::int from public.guide_resource_links",3);
+  await fail("insert into public.guide_resource_links(title,url) values ('중복','https://example.com/guide')",/guide_resource_unique_link/);
+  await fail("insert into public.guide_resource_links(title,url) values ('잘못된 링크','javascript:alert(1)')",/check constraint/);
+  await fail("insert into public.guide_resource_links(title,url,cohort) values ('회차 누락','https://example.com/missing','1기')",/guide_resource_scope/);
+  await login(2);
+  await equal("select count(*)::int from public.guide_resource_links",0);
+  await fail("insert into public.guide_resource_links(title,url) values ('회원 등록','https://example.com/member')",/row-level security/);
+  await login(null);
+  await fail("select * from public.guide_resource_links",/permission denied/);
+  await db.exec("reset role");
   await db.exec(await readFile(new URL("../supabase/migrations/20261125011822_group_question_release_dates.sql",import.meta.url),"utf8"));
   // 첫 공개가 기수 시작 전이고 연말 휴무로 회차 간격이 달라도 실제 직전 모임을 따릅니다.
   await db.exec(`begin;
@@ -101,6 +119,7 @@ try {
   await fail(`insert into auth.users(id,email,raw_user_meta_data) values('${uid(4)}','reuse@test.local','{"display_name":"재사용 가입","guide_token":"${"a".repeat(64)}"}')`,/guide_invitation_unavailable/);
   await login(3);
   await equal("select public.my_guide_status()","pending");
+  await equal("select count(*)::int from public.guide_resource_links",0);
   await equal("select public.has_active_membership()",false);
   await equal("select public.membership_staff_context()->>'role'","member");
   await equal("select public.guide_groups()",[]);
@@ -116,6 +135,8 @@ try {
   await equal("select public.has_active_membership()",true);
   await equal("select public.membership_staff_context()->>'role'","guide");
   await equal("select public.membership_staff_context()->'cohorts'",["1기"]);
+  await equal("select array_agg(url order by url) from public.guide_resource_links",["https://example.com/guide","https://example.com/round-one"]);
+  await fail("insert into public.guide_resource_links(title,url) values ('가이드 등록','https://example.com/guide-create')",/row-level security/);
   await equal("select count(*)::int from public.cohorts",1);
   await equal("select public.is_cohort_member('2기')",false);
   await equal("select count(*)::int from public.staff_member_directory('1기')",1);
@@ -157,6 +178,7 @@ try {
   await assert.rejects(()=>db.query("select public.guide_save_group($1,$2,$3)",[gid(1),changed,before]),/stale_group/); checks++;
   await login(1); await db.exec(`select public.admin_manage_guide('revoke','${uid(3)}')`);
   await login(3); await fail(`select public.guide_group_detail('${gid(1)}')`,/guide_required/);
+  await equal("select count(*)::int from public.guide_resource_links",0);
   await equal("select public.has_active_membership()",false);
   await equal("select count(*)::int from public.session_answers",0);
   await fail("select * from public.staff_member_directory('1기')",/cohort_access_required/);
