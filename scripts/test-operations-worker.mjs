@@ -1,9 +1,64 @@
 import assert from 'node:assert/strict';
 import { createWorker } from '../supabase/functions/operations-worker/worker.mjs';
+import { notionAgenda } from '../supabase/functions/operations-worker/notion-agenda.mjs';
 import { TASKS, MEMBERS, LEDGER, text, title } from '../supabase/functions/operations-worker/domain.mjs';
 import { manualMessageDocument } from './fixtures/manual-message-document.mjs';
+import { interviewDocumentId, interviewDocumentChange } from '../supabase/functions/operations-worker/interview-document.mjs';
+
+function interviewRow(startIndex, value, isHeading = false) {
+  return { startIndex, endIndex: startIndex + value.length, paragraph: { paragraphStyle: { namedStyleType: isHeading ? 'HEADING_1' : 'NORMAL_TEXT' }, elements: [{ textRun: { content: value, textStyle: {} } }] } };
+}
+const templateTitle = interviewRow(1, '인터뷰 진행 템플릿\n', true);
+const templateBody = interviewRow(templateTitle.endIndex, '안녕하세요, ~님!\n');
+const interviewDoc = { revisionId: 'revision', body: { content: [templateTitle, templateBody] } };
+{
+  const sample = { id: 'sample', name: '양해나', status: 'booked', interview_slots: { starts_at: '2026-12-12T07:00:00Z' } };
+  const change = interviewDocumentChange(interviewDoc, sample);
+  assert.match(change.requests[0].insertText.text, /2026-12-12_양해나 \(년생\)\n안녕하세요, 해나님!/);
+  const row = interviewRow(templateBody.endIndex, '2026-12-12_양해나 (년생)\n', true);
+  const following = interviewRow(row.endIndex, '다음 기록\n', true);
+  const doc = { body: { content: [templateTitle, templateBody, row, following] },
+    namedRanges: { readme_booking_sample: { namedRanges: [{ namedRangeId: 'marker', ranges: [{ startIndex: row.startIndex + 10, endIndex: row.startIndex + 11 }] }] } } };
+  assert.deepEqual(interviewDocumentChange(doc, sample).requests, []);
+  sample.interview_slots.starts_at = '2026-12-14T07:00:00Z';
+  assert.equal(interviewDocumentChange(doc, sample).requests[1].insertText.text, '2026-12-14');
+  sample.status = 'cancelled';
+  assert.deepEqual(interviewDocumentChange(doc, sample).requests[1].deleteContentRange.range, { startIndex: row.startIndex, endIndex: following.startIndex });
+  assert.deepEqual(interviewDocumentChange(interviewDoc, sample).requests, []);
+}
+
+// 현황판 본문과 예전 할 일에 남은 체크가 회원 명단의 실제 완료보다 앞서지 않습니다.
+{
+  const members = ['가', '나', '다'].map((name, i) => ({ id: name, properties: {
+    '이름': title(name), '웹 가입 완료 (6번 후)': { checkbox: i < 2 }, '첫 모임 준비 안내 완료 (7번)': { checkbox: i === 0 }
+  } }));
+  const tasks = members.map(m => ({ id: 'task' + m.id, properties: {
+    '참여자 이름': title(m.id), '회원': { relation: [{ id: m.id }] }, '기존 할 일': text('1기 가입 신청서 제출 여부 확인'), '기한': { date: { start: '2026-12-07' } }
+  } }));
+  const board = { id: '42daf476-cad5-8113-a800-dc22ff1c049d', properties: { '할 일': title('7번 전달'), '목표 마감일': { date: { start: '2026-12-07' } } } };
+  const report = await notionAgenda({ day: '2026-12-10',
+    query: async id => id === MEMBERS ? members : id === TASKS ? tasks : id.startsWith('42baf476-cad5-816a') ? [board] : [],
+    notion: async path => ({ markdown: path.includes(board.id) ? members.map(m => '- [ ] ' + m.id + ' · 해당 모임 7번 발송').join('\n') : '' })
+  });
+  assert.match(report.text, /신청서 제출 여부 확인 \(다\)/);
+  assert.doesNotMatch(report.text, /가 · 해당 모임 7번 발송|신청서 제출 여부 확인 \([^)]*[가나]/);
+  for (const member of ['나', '다']) assert.ok(report.text.includes(member + ' · 해당 모임 7번 발송'));
+}
 
 // 외부 쓰기 없이 HTTP 경계에서 반복 실행과 예약 변경을 검증합니다.
+{
+  const day = '2026-12-11';
+  const board = { id: '42baf476-cad5-810f-abf6-f5ea09d698c3', properties: { '할 일': title('[8번] 공통 안내'), '목표 마감일': { date: { start: day } } } };
+  const member = { id: 'member', properties: { '이름': title('회원'), '역할': { select: { name: '회원' } }, '참여 상태': { select: { name: '확정' } } } };
+  const session = { id: 'round', properties: { '회원': { relation: [{ id: member.id }] }, '회차': { number: 1 }, '사전 질문 안내 예정': { date: { start: day } } } };
+  const report = () => notionAgenda({ day, query: async id => id === MEMBERS ? [member] : id.startsWith('41caf476') ? [session] : id.startsWith('42baf476-cad5-816a') ? [board] : [], notion: async () => ({ markdown: '' }) });
+  assert.doesNotMatch((await report()).text, /공통 안내/);
+  session.properties['사전 질문 안내 예정'].date.start = '2026-12-12';
+  const next = await report();
+  assert.match(next.text, /공통 안내/);
+  assert.match(next.text, /사전 질문 안내 \(회원\)/);
+}
+
 const states = new Map(), pages = new Map(), emails = [];
 const paidMembers = [], ledgerRows = [];
 const meetingSchedules = [];
@@ -16,9 +71,14 @@ const booking = { id: '00000000-0000-4000-8000-000000000001', name: '테스트',
 const now = Date.parse('2026-11-12T22:00:00Z');
 const env = { SUPABASE_URL: 'https://db.invalid', SUPABASE_SERVICE_ROLE_KEY: 'test', OPS_NOTION_TOKEN: 'test', OPS_RESEND_API_KEY: 'test', OPS_MAIL_FROM: 'test@example.com', OPS_MAIL_TO: 'test@example.com', OPS_START_AT: '2026-11-12T00:00:00Z' };
 Object.assign(env, { OPS_GOOGLE_CLIENT_ID: 'test', OPS_GOOGLE_CLIENT_SECRET: 'test', OPS_GOOGLE_REFRESH_TOKEN: 'test' });
+env.OPS_INTERVIEW_GOOGLE_REFRESH_TOKEN = 'test-interview';
 let documentSuffix = '', documentReads = 0, documentFails = false;
 async function mock(url, options = {}) {
-  if (url.includes('oauth2.googleapis.com')) return Response.json({ access_token: 'test' });
+  if (url.includes('oauth2.googleapis.com')) return Response.json({ access_token: 'test', scope: 'https://www.googleapis.com/auth/drive.file' });
+  if (url.includes(interviewDocumentId)) {
+    if (options.method === 'POST') assert.equal(JSON.parse(options.body).writeControl.requiredRevisionId, interviewDoc.revisionId);
+    return Response.json(options.method === 'POST' ? {} : interviewDoc);
+  }
   if (url.includes('docs.googleapis.com')) { documentReads++; return documentFails ? new Response('{}', { status: 403 }) : Response.json(manualMessageDocument(documentSuffix)); }
   if (url.includes('www.googleapis.com/calendar')) {
     if (url.endsWith('/primary')) return Response.json({ id: 'readmebook.kr@gmail.com' });
@@ -43,7 +103,9 @@ async function mock(url, options = {}) {
   }
   assert.equal(u.hostname, 'api.notion.com');
   if (failNotion) return new Response('{}', { status: 503 });
+  if (u.pathname.endsWith('/markdown')) return ok({ markdown: u.pathname.includes('/6/') ? '- [ ] 현황판 하위 체크' : '<toggle>\n공통 준비\n- [ ] 본문 미완료\n- [x] 본문 완료\n</toggle>', truncated: false });
   if (u.pathname.includes('/query')) {
+    if (u.pathname.includes('42baf476-cad5-816a-82f1-000b4b524d7e')) return ok({ results: [6, 20, 21].map(d => ({ id: String(d), properties: { '할 일': title('현황판 업무 ' + d), '목표 마감일': { date: { start: '2026-11-' + String(d).padStart(2, '0') } } } })), has_more: false });
     if (u.pathname.includes('f0ecf5eb-e1d2-4ee3-9307-cf054eb988b6')) return ok({ results: meetingSchedules, has_more: false });
     if (u.pathname.includes(MEMBERS) && !body.filter) return ok({ results: [progressMember], has_more: false });
     if (u.pathname.includes(MEMBERS) && body.filter?.property === '회비 납부') return ok({ results: paidMembers, has_more: false });
@@ -54,6 +116,7 @@ async function mock(url, options = {}) {
     if (!u.pathname.includes(TASKS)) return ok({ results: [], has_more: false });
     const f = body.filter;
     const rows = [...pages.values()].filter(p => {
+      if (p.in_trash) return false;
       if (f?.rich_text?.starts_with) return p.properties[f.property]?.rich_text?.[0]?.text?.content.startsWith(f.rich_text.starts_with);
       if (f?.rich_text) return p.properties[f.property]?.rich_text?.[0]?.text?.content === f.rich_text.equals;
       return true;
@@ -67,6 +130,7 @@ async function mock(url, options = {}) {
   }
   const page = u.pathname.endsWith('/member-progress') ? progressMember : pages.get(u.pathname.split('/').at(-1));
   assert.ok(page);
+  if (body?.in_trash) page.in_trash = true;
   if (options.method === 'PATCH') Object.assign(page.properties, body.properties);
   return ok(page);
 }
@@ -76,8 +140,9 @@ assert.equal(progressMember.properties['웹 가입 완료'].checkbox, true);
 assert.equal(progressMember.properties['멤버 소개 작성 완료'].checkbox, false);
 progressProfile.introduced = true;
 assert.equal(emails.length, 2);
+assert.ok(emails.some(mail => mail.body.subject.endsWith('예약 안내') && mail.body.text.includes('2026-11-13_테스트 기록을 추가했어요.') && mail.body.text.includes(interviewDocumentId)));
 assert.equal(pages.size, 1);
-assert.equal(pages.get('1').properties['인터뷰 날짜'].date.start, booking.interview_slots.starts_at);
+assert.deepEqual(pages.get('1').properties['인터뷰 날짜'].date, { start: '2026-11-13T08:00:00', time_zone: 'Asia/Seoul' });
 await run();
 assert.equal(progressMember.properties['멤버 소개 작성 완료'].checkbox, false, '1시간이 지나기 전에는 재조회하지 않음');
 assert.equal(emails.length, 2, '재실행은 같은 단계의 메일을 보내지 않음');
@@ -99,18 +164,21 @@ assert.equal(emails.length, 2, '지인은 변경된 예약 알림에서도 제�
 pages.get('1').properties['유입 경로'] = { select: { name: '지인 소개' } };
 await run();
 assert.equal(pages.size, 1, '예약 변경도 같은 사람의 행을 갱신함');
-assert.equal(pages.get('1').properties['인터뷰 날짜'].date.start, booking.interview_slots.starts_at);
+assert.deepEqual(pages.get('1').properties['인터뷰 날짜'].date, { start: '2026-11-13T09:00:00', time_zone: 'Asia/Seoul' });
 assert.equal(pages.get('1').properties['30분 전 안내'].checkbox, false, '시간 변경 후 안내 체크를 초기화함');
 assert.equal(emails.length, 3, '변경된 예약 안내만 새로 보냄');
 booking.status = 'cancelled';
 await run();
-assert.ok([...pages.values()].every(p => p.properties['상태'].status.name === '취소'));
+assert.equal(pages.get('1').in_trash, true);
+await run();
+assert.equal(pages.size, 1, '취소된 예약을 다시 만들지 않음');
 assert.equal(emails.length, 3);
 failNotion = true;
 assert.equal((await run()).status, 'partial');
 assert.equal(emails.length, 3, '노션 조회 실패를 미완료로 간주하지 않음');
 console.log('외부 요청 모의 검증: 중복 방지·변경 취소·노션 장애 시 발송 차단 통과');
 failNotion = false; documentFails = true; booking.status = 'booked';
+booking.id = '00000000-0000-4000-8000-000000000002';
 booking.updated_at = '2026-11-12T21:30:00Z';
 const failureResult = await run();
 assert.equal(failureResult.status, 'partial');
@@ -151,6 +219,9 @@ try {
   emails.length = 0;
   assert.equal((await run(dailyNow)).status, 'passed');
   const reminderDaily = emails.find(email => email.body.subject.includes('운영 할 일'));
+  assert.match(reminderDaily.body.text, /D\+7 기한 지남[\s\S]*현황판 업무 6[\s\S]*D-7[\s\S]*현황판 업무 20[\s\S]*기한 미정 \d+건\n\n────────/);
+  assert.doesNotMatch(reminderDaily.body.text, /현황판 업무 21|본문 완료/);
+  assert.match(reminderDaily.body.text, /현황판 하위 체크 — 현황판 업무 6/);
   assert.match(reminderDaily.body.text, /가계부테스트 · 회원 명단과 기존 가계부의 금액 대조 필요/);
   assert.match(reminderDaily.body.text, /다른날테스트 · 회원 명단과 기존 가계부의 금액·입금일 대조 필요/);
   assert.match(reminderDaily.body.text, /누락테스트 · 회원 명단에서 입금자명 입력 필요/);
@@ -171,7 +242,8 @@ try {
   const guide = [...pages.values()].find(p => p.properties['참여자 이름'].title[0].text.content.includes('가이드 사전 답변 준비'));
   guide.properties['상태'] = { status: { name: '완료' } };
   const thurs = await morning('2026-12-17');
-  const friday = thurs.text.split('토요일 모임')[0];
+  assert.doesNotMatch(thurs.text, /가이드 사전 답변 준비 — 금요일 · 1회차/);
+  const friday = thurs.text.split('오늘 모임별로 할 일')[1].split('토요일 모임')[0];
   assert.match(friday, /오늘 · 전날 준비/);
   assert.match(friday, /이전 미확인 .*장소 게시/);
   assert.doesNotMatch(friday, /가이드 사전 답변 준비/);

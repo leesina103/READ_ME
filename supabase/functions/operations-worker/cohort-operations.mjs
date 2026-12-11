@@ -1,4 +1,4 @@
-import { MEMBERS, SITE, emailBody, koreanDay, readText, text, title, when } from './domain.mjs';
+import { MEMBERS, SITE, emailBody, isDailyRecipient, koreanDay, readText, text, title, when } from './domain.mjs';
 import { MESSAGE_DOCUMENT_URL, MIDPOINT_REVIEW_PATH, renderMessage } from './message-templates.mjs';
 import { meetingAgenda } from './meeting-agenda.mjs';
 import { admissionReminders } from './admission-reminders.mjs';
@@ -257,7 +257,7 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
         }
       }
       if (!page) {
-        if (dailyAgenda && stages.some(([, due]) => Number.isFinite(due) && koreanDay(due) <= day)) warnings.push('체크표 연결 확인 · ' + readText(member.properties['이름']) + ' · ' + (round ? round + '회차' : '기수 마무리'));
+        if (dailyAgenda && isDailyRecipient(readText(member.properties['이름'])) && stages.some(([, due]) => Number.isFinite(due) && koreanDay(due) <= day)) warnings.push('체크표 연결 확인 · ' + readText(member.properties['이름']) + ' · ' + (round ? round + '회차' : '기수 마무리'));
         continue;
       }
       const entry = { member, round, schedule, page, group: round ? group : '' };
@@ -287,9 +287,10 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
     const { applications, groups: webGroups } = await db('rpc/first_cohort_agenda_data', 'POST', {});
     if (dailyAgenda) {
       allMembers = await query(MEMBERS);
-      const { notices, unmatched } = admissionReminders(allMembers, applications, webGroups, now);
+      const { notices, unmatched } = admissionReminders(allMembers, applications.filter(a => isDailyRecipient(a.name)), webGroups, now);
       for (const member of allMembers) {
         const name = readText(member.properties['이름']);
+        if (!isDailyRecipient(name)) continue;
         const note = notices.get(member.id);
         const reason = connections.get(member.id);
         if (reason) {
@@ -316,7 +317,7 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
         const announced = participants.filter(m => {
           const row = byKey.get(PREFIX + m.id + ':' + round);
           return [0, 1, 2].some(stage => row?.properties[DUE[stage]]?.checkbox) || (round === 1 && m.properties['첫 모임 준비 안내 완료 (7번)']?.checkbox);
-        }).map(m => readText(m.properties['이름'])).sort();
+        }).map(m => readText(m.properties['이름'])).filter(isDailyRecipient).sort();
         const web = webGroup && { group: webGroup, meeting: webGroup.talk_meetings.find(m => m.week_number === 2 * round - 1) };
         const names = participants.filter(m => select(m.properties, '역할') !== '가이드').map(m => readText(m.properties['이름'])).sort();
         const group = { schedule, round, guide, web, announced, names, heading: heading(groupLabel(g), round, schedule) };
@@ -330,14 +331,31 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
       if (!dryRun && JSON.stringify(previous) !== JSON.stringify(snapshots)) await save(snapshotKey, snapshots);
       if (!groups.length) warnings.push('모임 일정표에서 회차 날짜와 시간을 확인하세요.');
       const messages = [];
+      const notices = new Map();
       for (const e of agendaEntries) {
+        const name = readText(e.member.properties['이름']);
+        if (!isDailyRecipient(name)) continue;
         const output = draftFor(e, templates, now, website, party);
         if (!output) continue;
         const label = e.index === 1 ? '전원 장소 안내 · 미작성자 마감 알림' : e.index === MIDPOINT_REVIEW ? '중간 후기 요청' : DUE[e.index];
         const action = now >= e.end ? '발송 기한이 지났습니다. 발송 이력과 후속 조치 필요 여부를 확인하세요.' :
           [output.reason, output.followUp, output.draft].filter(Boolean).join('\n');
-        messages.push({ day: koreanDay(e.due), heading: heading(e.group, e.round, e.schedule),
-          body: `${timeLabel(e.due)} ${label} · ${readText(e.member.properties['이름'])}\n${action}\n처리 확인 · ${DUE[e.index]} · ${e.page.url}` });
+        const group = heading(e.group, e.round, e.schedule);
+        const key = JSON.stringify([e.due, group, e.index]);
+        if (!notices.has(key)) notices.set(key, { day: koreanDay(e.due), heading: group, label: timeLabel(e.due) + ' ' + label, entries: [] });
+        notices.get(key).entries.push({ name, action, url: e.page.url });
+      }
+      for (const { day, heading, label, entries } of notices.values()) {
+        const names = entries.map(e => e.name).sort((a, b) => a.localeCompare(b, 'ko'));
+        const drafts = new Map();
+        for (const e of entries) {
+          const draft = entries.length > 1 && e.name ? e.action.replaceAll(e.name + '님', '[이름]님') : e.action;
+          if (!drafts.has(draft)) drafts.set(draft, []);
+          drafts.get(draft).push(e.name);
+        }
+        const details = [...drafts].map(([draft, recipients]) => (drafts.size > 1 ? '(' + recipients.join(', ') + ')\n' : '') + draft);
+        const link = entries.length === 1 ? entries[0].url : 'https://app.notion.com/p/41caf476cad58120aed2fb765fd3881a';
+        messages.push({ day, heading, body: label + ' (' + names.join(', ') + ')\n' + details.join('\n') + '\n처리 확인 · ' + link });
     }
     await dailyAgenda(await meetingAgenda({ day, groups, messages, warnings, query, ensurePage, preview: dryRun }), allMembers);
     }

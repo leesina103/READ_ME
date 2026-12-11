@@ -14,11 +14,11 @@ runtime.serve(async request => {
     const input = await request.json();
     if (isMonitor) return Response.json(await monitor(env, input));
     const dryRun = input.dryRun !== false || env.OPS_ENABLED !== 'true';
-    const result = await createWorker(env)({ dryRun });
+    const result = await createWorker(env)({ dryRun, dailyReport: input.dailyReport === true });
     return Response.json(result);
   } catch (error) {
     // 개인정보와 인증값이 포함될 수 있는 원본 예외는 출력하지 않습니다.
-    const reason = /^[a-z0-9.-]+ HTTP [0-9]{3}$/.test(error.message) ? error.message : '운영 자동화 실행 확인 필요';
+    const reason = /^(?:notion-agenda [a-z0-9]+ )?[a-z0-9.-]+ HTTP [0-9]{3}$/.test(error.message) ? error.message : '운영 자동화 실행 확인 필요';
     return Response.json({ status: 'failed', reason }, { status: 500 });
   }
 });

@@ -11,6 +11,9 @@ assert.equal(plan(booking, at('2026-11-15T06:30:00Z')).find(s => s.stage === '�
 assert.equal(plan({ ...booking, status: 'cancelled' }, at('2026-11-15T05:00:00Z')).some(s => s.actionable), false);
 assert.equal(plan({ ...booking, updated_at: '2026-11-15T05:20:00Z' }, at('2026-11-15T05:20:00Z')).some(s => s.stage === '전날 확인'), false);
 const sameDay = plan({ ...booking, updated_at: '2026-11-15T00:00:00Z' }, at('2026-11-15T00:00:00Z'))[0];
+const before = steps.find(s => s.stage === '전날 확인');
+assert.match(before.action, /예약 일정을 확인/);
+assert.equal(before.draft, '해당 없음(운영자 일정 확인)');
 assert.equal(sameDay.next, '시작 30분 전 Meet 안내 발송');
 assert.doesNotMatch(sameDay.nextDraft, /내일/);
 assert.notEqual(plan({ ...booking, updated_at: '2026-11-14T00:00:00Z' }, 0)[0].key, steps[0].key);

@@ -1,4 +1,4 @@
-import { SITE, koreanDay, readText, when } from './domain.mjs';
+import { SITE, koreanDay, readText, webJoined, when } from './domain.mjs';
 
 const admin = SITE + '/admin/applications';
 const memberName = value => value?.trim().normalize('NFC').replace(/^오월\(이서진\)$/, '이서진');
@@ -21,7 +21,7 @@ export function admissionReminders(members, applications, webGroups, now) {
     const paymentDue = deadline(p['입금 기한']);
     const formDue = deadline(p['신청서 제출 기한']);
     let action, waiting = false;
-    if (checked('웹 가입 완료 (6번 후)')) continue;
+    if (webJoined(p)) continue;
     if (duplicate || matches.length > 1) action = '동명이인 또는 복수 신청 기록 · 관리자에서 신청자와 회원 명단을 대조하세요. ' + admin;
     else if (matches[0]?.status === 'rejected') continue;
     else if (paid === '미납' && paymentDue) {

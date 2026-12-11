@@ -1,9 +1,15 @@
-import { TASKS, LEDGER, MEMBERS, SITE, koreanDay, when, text, title, readText, done, stepDone, plan, payment, emailBody, statusLabel, interviewResultReminder, interviewStages } from './domain.mjs';
+import { TASKS, LEDGER, MEMBERS, SITE, isDailyRecipient, isFormCheck, webJoined, koreanDay, when, text, title, readText, stepDone, plan, payment, emailBody, statusLabel, interviewResultReminder, interviewStages } from './domain.mjs';
 import { checkServiceHealth } from './health.mjs';
 import { emailHtml } from './email-html.mjs';
 import { loadMessageTemplates, stageMessages, bookingMessages, needsConfirmation } from './message-templates.mjs';
 import { runCohortOperations } from './cohort-operations.mjs';
 import { syncMemberProgress } from './member-progress.mjs';
+import { notionAgenda } from './notion-agenda.mjs';
+import { interviewDocumentChange, interviewDocumentId } from './interview-document.mjs';
+
+function interviewCheckNotice(name, start, url) {
+  return [name + ' · 인터뷰 전날 확인', start && '예약 일시 · ' + when(start), '예약 일정을 확인하고 노션의 ‘전날 확인’에 체크하세요.', url].filter(Boolean).join('\n');
+}
 
 export function createWorker(env, fetcher = fetch) {
   let deadline;
@@ -11,7 +17,14 @@ export function createWorker(env, fetcher = fetch) {
   const checkTime = () => { if (Date.now() > deadline) throw new Error('실행 시간 한도'); };
   async function request(url, options = {}) {
     checkTime();
-    const response = await fetcher(url, { ...options, signal: AbortSignal.timeout(12000) });
+    let response = await fetcher(url, { ...options, signal: AbortSignal.timeout(12000) });
+    if (response.status === 429 && url.startsWith('https://api.notion.com/') && (!options.method || options.method === 'GET' || url.endsWith('/query'))) {
+      const delay = Math.max(1, Number(response.headers.get('Retry-After')) || 1) * 1000;
+      if (Date.now() + delay + 12000 < deadline) {
+        await new Promise(resolve => setTimeout(resolve, delay));
+        response = await fetcher(url, { ...options, signal: AbortSignal.timeout(12000) });
+      }
+    }
     if (!response.ok) throw new Error(`${new URL(url).hostname} HTTP ${response.status}`);
     return response.status === 204 ? null : response.json();
   }
@@ -55,15 +68,39 @@ export function createWorker(env, fetcher = fetch) {
     const result = await request('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.OPS_RESEND_API_KEY}`, 'Content-Type': 'application/json', 'Idempotency-Key': `readme-ops-${idempotency}` }, body: JSON.stringify(payload) });
     await save(`mail:${key}`, { status: 'accepted', id: result.id, acceptedAt: new Date().toISOString() });
   }
-  let googleToken;
-  async function calendar(path, method = 'GET', body) {
+  let googleToken, interviewToken;
+  async function googleHeaders() {
     if (!googleToken) {
       const token = await request('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: env.OPS_GOOGLE_CLIENT_ID, client_secret: env.OPS_GOOGLE_CLIENT_SECRET, refresh_token: env.OPS_GOOGLE_REFRESH_TOKEN, grant_type: 'refresh_token' }).toString() });
-      googleToken = token.access_token;
-      const primary = await request('https://www.googleapis.com/calendar/v3/calendars/primary', { headers: { Authorization: `Bearer ${googleToken}` } });
+      const primary = await request('https://www.googleapis.com/calendar/v3/calendars/primary', { headers: { Authorization: `Bearer ${token.access_token}` } });
       if (primary.id !== 'readmebook.kr@gmail.com') throw new Error('Google 계정 불일치');
+      googleToken = token.access_token;
     }
-    return request(`https://www.googleapis.com/calendar/v3/calendars/primary/${path}`, { method, headers: { Authorization: `Bearer ${googleToken}`, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    return { Authorization: `Bearer ${googleToken}`, 'Content-Type': 'application/json' };
+  }
+  async function calendar(path, method = 'GET', body) {
+    return request(`https://www.googleapis.com/calendar/v3/calendars/primary/${path}`, { method, headers: await googleHeaders(), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  }
+  async function syncInterviewDocument(booking) {
+    const key = 'interview-document:' + booking.id;
+    const previous = await state(key);
+    if (previous?.version === booking.updated_at && previous.status === booking.status) return previous.notice;
+    const url = 'https://docs.googleapis.com/v1/documents/' + interviewDocumentId;
+    if (!interviewToken) {
+      if (!env.OPS_INTERVIEW_GOOGLE_REFRESH_TOKEN) throw new Error('인터뷰 문서 한 개 편집 연결 필요');
+      const token = await request('https://oauth2.googleapis.com/token', { method: 'POST',
+        body: new URLSearchParams({ client_id: env.OPS_GOOGLE_CLIENT_ID, client_secret: env.OPS_GOOGLE_CLIENT_SECRET, refresh_token: env.OPS_INTERVIEW_GOOGLE_REFRESH_TOKEN, grant_type: 'refresh_token' }) });
+      if (token.scope !== 'https://www.googleapis.com/auth/drive.file') throw new Error('인터뷰 파일별 편집 권한 확인 필요');
+      interviewToken = token.access_token;
+    }
+    const headers = { Authorization: 'Bearer ' + interviewToken, 'Content-Type': 'application/json' };
+    const document = await request(url, { headers });
+    const { requests, label } = interviewDocumentChange(document, booking);
+    if (requests.length) await request(url + ':batchUpdate', { method: 'POST', headers,
+      body: JSON.stringify({ writeControl: { requiredRevisionId: document.revisionId }, requests }) });
+    const notice = '인터뷰 진행 문서에 ' + label + ' 기록을 ' + (previous?.status === 'booked' ? '반영했어요.' : '추가했어요.') + '\nhttps://docs.google.com/document/d/' + interviewDocumentId + '/edit';
+    await save(key, { version: booking.updated_at, status: booking.status, notice });
+    return notice;
   }
   async function meet(booking) {
     if (!env.OPS_GOOGLE_REFRESH_TOKEN) return '';
@@ -110,43 +147,55 @@ export function createWorker(env, fetcher = fetch) {
       await send('calendar-error:'+booking.id+':'+koreanDay(now), '[READ ME] 인터뷰 일정 동기화 확인 필요', emailBody('Google 연결 상태를 확인하고, 실제 캘린더 일정과 예약 시간을 대조하세요.', '해당 없음(운영 점검)', '일정을 확인한 뒤 필요한 경우 참여자에게 다시 안내하세요.', needsConfirmation('일정·Meet 링크 동기화 상태 확인 후 기준 문서의 해당 단계를 사용하세요.'), SITE+'/admin/interviews', 'Google 일정·Meet 동기화 중 오류가 발생했습니다.\n일정 생성·변경·취소의 완료 여부는 확인이 필요합니다.'));
     }
     if (booking.status === 'cancelled') {
-      if (existing[0] && !done(existing[0])) await notion('pages/'+existing[0].id, 'PATCH', { properties: { '상태': { status: { name: '취소' } } } });
+      if (existing[0]) await notion('pages/'+existing[0].id, 'PATCH', { in_trash: true });
+      await syncInterviewDocument(booking);
       return;
     }
     const steps = plan(booking, now, meetUrl, templates);
     if (!steps.length) return;
     const rowKey = 'booking:'+booking.id;
-    const interviewDate = { date: { start: booking.interview_slots.starts_at } };
+    const start = Date.parse(booking.interview_slots.starts_at);
+    const localStart = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'medium' }).format(start).replace(' ', 'T');
+    const interviewDate = { date: { start: localStart, time_zone: 'Asia/Seoul' } };
     const page = existing[0] || await ensurePage(TASKS, '중복 방지 키', rowKey, {
       '참여자 이름': title(booking.name), '대상자': text(booking.name), '구분': { select: { name: '참여자' } },
       '인터뷰 날짜': interviewDate,
       '상태': { status: { name: '할 일' } }, '예약 ID': text(booking.id), 'Meet 링크': { url: meetUrl || null }
     });
-    if (Date.parse(page.properties['인터뷰 날짜']?.date?.start) !== Date.parse(interviewDate.date.start)) {
+    const version = await state('notion-version:'+booking.id);
+    const savedStart = page.properties['인터뷰 날짜']?.date?.start;
+    if (existing[0] && (!version?.seoulDate || (savedStart !== localStart && Date.parse(savedStart) !== start))) {
       await notion('pages/'+page.id, 'PATCH', { properties: { '인터뷰 날짜': interviewDate } });
     }
-    const version = await state('notion-version:'+booking.id);
     if (version && version.updatedAt !== booking.updated_at) {
       const reset = { '예약 안내': { checkbox: false }, '전날 확인': { checkbox: false }, '30분 전 안내': { checkbox: false }, '상태': { status: { name: '할 일' } } };
       await notion('pages/'+page.id, 'PATCH', { properties: reset }); Object.assign(page.properties, reset);
     }
-    if (version?.updatedAt !== booking.updated_at) await save('notion-version:'+booking.id, { updatedAt: booking.updated_at });
+    if (!version?.seoulDate || version.updatedAt !== booking.updated_at) await save('notion-version:'+booking.id, { updatedAt: booking.updated_at, seoulDate: true });
     const current = steps.find(step => !stepDone(page, step.stage));
     if (current) {
       const properties = { '단계': { select: { name: current.stage } }, '기한': { date: { start: new Date(current.stage === '30분 전 안내' ? current.due + 1800000 : current.due).toISOString() } }, '메시지 초안': text(current.draft), '다음 행동': text(current.next), '다음 메시지 초안': text(current.nextDraft), 'Meet 링크': { url: meetUrl || null } };
       if (page.properties['단계']?.select?.name !== current.stage || readText(page.properties['메시지 초안']) !== current.draft || readText(page.properties['다음 메시지 초안']) !== current.nextDraft || page.properties['Meet 링크']?.url !== (meetUrl || null)) await notion('pages/'+page.id, 'PATCH', { properties });
     }
+    let documentNotice, documentError;
+    try { documentNotice = await syncInterviewDocument(booking); }
+    catch (error) { documentError = error; }
     for (const step of steps) {
       if (!step.actionable) continue;
       const latestBooking = (await db('interview_applications?id=eq.'+booking.id+'&select=status,updated_at'))[0];
       const latestPage = await notion('pages/'+page.id);
       if (!latestBooking || latestBooking.status !== 'booked' || latestBooking.updated_at !== booking.updated_at || stepDone(latestPage, step.stage)) continue;
-      await send(step.key, '[READ ME] '+booking.name+' · '+step.stage, emailBody(step.action+'\n처리한 뒤 노션에서 해당 단계에 완료 체크하세요.\n참여자에게 문자가 자동 발송되지는 않습니다.', step.draft, step.next, step.nextDraft, page.url, '대상: '+booking.name+' · '+step.stage+'\n인터뷰: '+when(booking.interview_slots.starts_at)+'\n노션 체크표와 최신 예약 상태를 확인했습니다.\n'+(meetUrl ? 'Meet 링크 준비됨: '+meetUrl : 'Meet 링크: 연결·생성 확인 필요')));
+      const body = step.stage === '전날 확인'
+        ? interviewCheckNotice(booking.name, booking.interview_slots.starts_at, page.url)
+        : emailBody(step.action+'\n처리한 뒤 노션에서 해당 단계에 완료 체크하세요.\n참여자에게 문자가 자동 발송되지는 않습니다.', step.draft, step.next, step.nextDraft, page.url, '대상: '+booking.name+' · '+step.stage+'\n인터뷰: '+when(booking.interview_slots.starts_at)+'\n노션 체크표와 최신 예약 상태를 확인했습니다.\n'+(meetUrl ? 'Meet 링크 준비됨: '+meetUrl : 'Meet 링크: 연결·생성 확인 필요'));
+      const result = step.stage === '예약 안내' ? body.replace('노션 체크표와 최신 예약 상태를 확인했습니다.', '노션 체크표와 최신 예약 상태를 확인했습니다.\n' + (documentNotice || '인터뷰 진행 문서 반영 대기 · 다음 실행에서 다시 확인합니다.')) : body;
+      await send(step.key, '[READ ME] '+booking.name+' · '+step.stage, result);
       if (!await state('alert-mark:'+step.key)) {
         await notion('pages/'+page.id, 'PATCH', { properties: { '마지막 알림': { date: { start: new Date().toISOString() } } } });
         await save('alert-mark:'+step.key, { completed: true });
       }
     }
+    if (documentError) throw new Error('인터뷰 진행 문서: ' + documentError.message);
   }
   async function ledger() {
     const notes = [];
@@ -166,9 +215,10 @@ export function createWorker(env, fetcher = fetch) {
     }
     return notes;
   }
-  return async function run({ now = Date.now(), dryRun = true } = {}) {
+  return async function run({ now = Date.now(), dryRun = true, dailyReport = false } = {}) {
     deadline = Date.now() + 100000;
     googleToken = undefined;
+    interviewToken = undefined;
     const required = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'OPS_NOTION_TOKEN', 'OPS_RESEND_API_KEY', 'OPS_MAIL_FROM', 'OPS_MAIL_TO', 'OPS_START_AT'];
     const missing = required.filter(key => !env[key]);
     if (missing.length) return { status: 'configuration_required', missing };
@@ -177,6 +227,11 @@ export function createWorker(env, fetcher = fetch) {
     for (let offset = 0; ; offset += 100) {
       const rows = await db(`interview_applications?select=id,name,status,updated_at,management_token,interview_slots!inner(starts_at)&updated_at=gte.${encodeURIComponent(env.OPS_START_AT)}&order=id&limit=100&offset=${offset}`);
       bookings.push(...rows); if (rows.length < 100) break;
+    }
+    const day = koreanDay(now);
+    if (dailyReport && dryRun) {
+      const report = await notionAgenda({ day, notion, query, bookings });
+      return { status: 'preview', ...report };
     }
     if (dryRun) {
       const pages = await query(TASKS, { property: '상태', status: { does_not_equal: '완료' } });
@@ -199,10 +254,9 @@ export function createWorker(env, fetcher = fetch) {
         checkTime();
       }
       let cohort;
-      const day = koreanDay(now);
-      const afterNine = now >= Date.parse(`${day}T09:00:00+09:00`);
+      const afterNine = dailyReport || now >= Date.parse(`${day}T09:00:00+09:00`);
       const dailyState = afterNine && await state(`daily:${day}`);
-      const dailyDue = afterNine && !dailyState;
+      const dailyDue = afterNine && (!dailyState || (dailyReport && !dailyState.groupedNotices));
       let agenda;
       let admissionMembers = [];
       try {
@@ -214,10 +268,17 @@ export function createWorker(env, fetcher = fetch) {
         if (cohort.agendaError) errors.push('모임 일정 확인: ' + cohort.agendaError);
       } catch (error) { errors.push(`기수 운영 체크: ${error.message}`); }
       if (dailyDue) {
+        let report;
+        try { report = await notionAgenda({ day, notion, query, bookings }); }
+        catch (error) {
+          if (dailyReport) throw error;
+          errors.push('노션 미완료 업무 조회 지연 · ' + error.message);
+        }
         const health = await checkServiceHealth({ site: SITE, api: env.SUPABASE_URL, key: env.SUPABASE_ANON_KEY });
         await save(`health:${day}`, health);
         const paymentNotes = await ledger();
-        const pages = await query(TASKS, { and: [{ property: '상태', status: { does_not_equal: '완료' } }, { property: '상태', status: { does_not_equal: '취소' } }] });
+        const openPages = await query(TASKS, { and: [{ property: '상태', status: { does_not_equal: '완료' } }, { property: '상태', status: { does_not_equal: '취소' } }] });
+        const pages = openPages.filter(p => isDailyRecipient(readText(p.properties['참여자 이름'])) && isDailyRecipient(readText(p.properties['대상자'])));
         const results = new Map();
         for (const p of pages) {
           const reminder = interviewResultReminder(p, bookings.find(b => b.id === readText(p.properties['예약 ID'])), now, templates);
@@ -229,12 +290,14 @@ export function createWorker(env, fetcher = fetch) {
           if (interviewStages.has(stage) && (results.has(p.id) || props['결과 안내']?.checkbox)) return false;
           if (stage === '결과 안내' && props['인터뷰 날짜']?.date?.start) return false;
           const linked = admissionMembers.find(m => props['회원']?.relation?.some(ref => ref.id === m.id));
+          if (isFormCheck(stage) && webJoined(linked?.properties)) return false;
           if (linked?.properties['신청서 제출 기한']?.date && readText(props['기존 할 일']) === '1기 가입 신청서 제출 여부 확인') return false;
           return !stepDone(p, stage) && props['기한']?.date?.start && Date.parse(props['기한'].date.start) <= now;
         });
         const chunks = due.map(p => {
           const stage = p.properties['단계']?.select?.name || readText(p.properties['기존 할 일']);
           const booking = bookings.find(b => b.id === readText(p.properties['예약 ID']));
+          if (stage === '전날 확인') return interviewCheckNotice(readText(p.properties['참여자 이름']), booking?.interview_slots.starts_at || p.properties['인터뷰 날짜']?.date?.start, p.url);
           const meetUrl = p.properties['Meet 링크']?.url || '';
           const planned = booking && plan(booking, now, meetUrl, templates).find(step => step.stage === stage);
           const messages = planned || stageMessages(templates, stage, booking ? bookingMessages(templates, { ...booking, meetUrl }, SITE, now).values : { '이름': readText(p.properties['참여자 이름']), '홈페이지 주소': SITE });
@@ -247,14 +310,23 @@ export function createWorker(env, fetcher = fetch) {
         chunks.push(emailBody(paymentNotes.length ? paymentNotes.join('\n') : '별도로 처리할 일이 없습니다.', '해당 없음(운영 점검)', paymentNotes.length ? '위에 표시된 항목만 확인해 주세요. 수정한 내용은 다음 오전 9시 대조에 반영됩니다.' : '가계부와 회원 명단이 일치합니다. 별도로 처리할 일이 없습니다.', '해당 없음(운영 점검)', 'https://www.notion.so/c368c6b5ed514ad79f684f086ed2ee9b', '1기 납부 자료와 가계부 대조를 마쳤습니다.\n정보가 갖춰진 납부 건은 중복 없이 장부에 반영합니다.\n은행 입금 내역을 자동 조회한 결과는 아닙니다.'));
         chunks.push(emailBody(health.status === 'passed' ? '서비스 점검 항목은 정상입니다. 지금 별도로 처리할 일은 없습니다.' : '아래 점검 결과에서 실패·대기 항목을 확인하고 해당 화면을 점검하세요.', '해당 없음(운영 점검)', '09:10 이후 별도로 오는 웹페이지 기능 점검 결과를 확인하세요.', '해당 없음(운영 점검)', `${SITE}/admin/interviews`, `서비스 점검: ${statusLabel(health.status)}\n${health.checks.map(c => `- ${c.name}: ${statusLabel(c.status)}`).join('\n')}\n브라우저 최근 기록: ${browser ? `${statusLabel(browser.status)} (${when(browser.checkedAt)})` : '실행 기록 없음'}\n기한이 지난 미완료 업무: ${due.length}건`));
         if (errors.length) chunks.push(`자동화 확인 필요: ${errors.join(', ')}`);
-        const pending = await state('mail:daily:' + day);
-        await send(`daily:${day}`, `[READ ME] ${day} 운영 할 일`, pending?.payload?.text ?? chunks.join('\n\n────────\n\n'));
-        await save(`daily:${day}`, { status: 'accepted', tasks: due.length, agendaPending: (pending?.payload?.text ?? chunks[0]).startsWith(unavailable) });
+        const key = (dailyState ? 'daily-grouped:' : 'daily:') + day;
+        const pending = await state('mail:' + key);
+        const body = pending?.payload?.text ?? [report?.text || '노션 미완료 업무를 조회 중입니다. 복구 후 별도 메일로 보내드립니다.', ...chunks].join('\n\n────────\n\n');
+        await send(key, `[READ ME] ${day} 운영 할 일`, body);
+        await save(`daily:${day}`, { status: 'accepted', tasks: due.length, agendaPending: body.includes(unavailable), notionWindow: body.startsWith('노션 미완료 업무 · '), groupedNotices: /^기한 미정 \d+건$/m.test(body), retryNotionAt: report ? null : now + 600000, dated: report?.dated, undated: report?.undated });
       } else if (dailyState?.agendaPending && agenda) {
         const key = 'daily-agenda:' + day;
         const prior = await state('mail:' + key);
         await send(key, `[READ ME] ${day} 모임별 할 일`, prior?.payload?.text ?? agenda);
         await save('daily:' + day, { ...dailyState, agendaPending: false });
+      } else if (dailyState?.retryNotionAt && now >= dailyState.retryNotionAt) {
+        await save('daily:' + day, { ...dailyState, retryNotionAt: now + 600000 });
+        const report = await notionAgenda({ day, notion, query, bookings });
+        const key = 'daily-notion:' + day;
+        const prior = await state('mail:' + key);
+        await send(key, `[READ ME] ${day} 노션 미완료 업무`, prior?.payload?.text ?? report.text);
+        await save('daily:' + day, { ...dailyState, retryNotionAt: null, notionWindow: true, groupedNotices: true, dated: report.dated, undated: report.undated });
       }
       await save('worker:last', { at: new Date().toISOString(), status: errors.length ? 'partial' : 'passed', errors, cohort });
       return { status: errors.length ? 'partial' : 'passed', errors, cohort };

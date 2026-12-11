@@ -2,10 +2,16 @@ import { SITE, TASKS, done, koreanDay, readText, text, title } from './domain.mj
 
 // 날짜는 한국 시간으로 비교하고, 모임 종료 직후 할 일도 당일 아침에 보여 줍니다.
 const hhmm = value => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' }).format(value);
+const firstRoundTeamsUsingBoard = new Set([
+  '414af476-cad5-812e-8751-ff36c1132bf2', // 1기 금요일
+  '414af476-cad5-813f-bad5-ef8b4f8b8e10' // 1기 토요일
+]);
+const discardedSaturdayChange = 'meeting-prep:414af476-cad5-813f-bad5-ef8b4f8b8e10:1:change:1796860800373';
 
 export function staffSteps(schedule, round, guide) {
   const week = round * 2 - 1;
   const link = SITE + '/membership/talk/1/' + (week + 1);
+  const prepareInBoard = round === 1 && firstRoundTeamsUsingBoard.has(schedule.teamId);
   return [
     [-7, '장소 예약 확인', '대관 예약과 이용 가능 시간을 확인하고 예약이 확정되면 완료로 표시하세요.'],
     [-7, '발제문 초안 확인', '이번 회차 발제문 초안이 준비됐는지 확인하세요.'],
@@ -17,7 +23,7 @@ export function staffSteps(schedule, round, guide) {
     [0, '시작 전 현장 확인', hhmm(schedule.start - 20 * 60000) + ' 가이드 도착 연락 확인 · ' + hhmm(schedule.start - 10 * 60000) + ' 좌석·발제문·준비물 세팅 완료 확인. 가이드와 진행 순서를 맞추세요.'],
     [0, '종료 직후 출석과 인사', '종료 직후 가이드와 실제 출석·결석을 기록하고 참석자에게 마무리 인사를 보내세요.\n문자 예시 · 오늘 함께 읽고 이야기 나눠 주셔서 고맙습니다. 오늘 대화에서 기억하고 싶은 한 가지를 일상에서도 떠올려 보세요.'],
     [1, (week + 1) + '주차 실천 기록 준비', '실천 기록 화면과 링크를 열어 보고 다음 월요일에 보낼 안내를 준비하세요. ' + link + (round < 4 ? '\n다음 회차 사전 질문과 선정 도서도 확인하세요.' : '\n8주차 기록 마감일과 기수 전체 후기 안내를 확인하세요.')]
-  ].map(([offset, label, action]) => ({
+  ].filter(([offset]) => !prepareInBoard || offset !== -7).map(([offset, label, action]) => ({
     day: koreanDay(schedule.start + offset * 86400000), label, action,
     key: ['meeting-prep', schedule.teamId, round, koreanDay(schedule.start), offset, label, ...(label === '가이드 접근 확인' ? [guide || '미배정'] : [])].join(':')
   }));
@@ -26,7 +32,7 @@ export function staffSteps(schedule, round, guide) {
 export async function meetingAgenda({ day, groups, messages, warnings, query, ensurePage, preview }) {
   const lines = ['오늘 모임별로 할 일'];
   const steps = groups.flatMap(group => [...staffSteps(group.schedule, group.round, group.guide), ...(group.change ? [group.change] : [])]
-    .filter(step => step.day <= day).map(step => ({ ...step, group })));
+    .filter(step => step.day <= day && step.key !== discardedSaturdayChange).map(step => ({ ...step, group })));
   const tracked = steps.length ? await query(TASKS, { property: '중복 방지 키', rich_text: { starts_with: 'meeting-prep:' } }) : [];
   const pages = new Map(tracked.map(p => [readText(p.properties['중복 방지 키']), p]));
   const items = [...messages];
