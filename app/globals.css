@@ -260,10 +260,17 @@ section[id], footer[id] { scroll-margin-top: 84px; }
 .interview-apply-heading h1 { margin: 12px 0 0; font-family: Georgia, var(--font-serif), serif; font-size: 40px; line-height: 1.2; font-weight: 500; letter-spacing: -.05em; }
 .cohort-label { color: var(--ink); font-size: 15px; font-weight: 800; letter-spacing: 0; white-space: nowrap; }
 .cohort-label--light { color: var(--cream); }
+.interview-deadline { margin-top: 20px; padding: 14px 24px; border-radius: 18px; background: var(--sand); color: var(--ink); word-break: keep-all; }
+.interview-deadline h2 { margin: 0; font-size: 16px; line-height: 1.5; font-weight: 700; }
+.interview-deadline p { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
+.interview-deadline span { display: inline-block; }
+.interview-deadline span::before { content: "· "; }
+.interview-deadline + .interview-apply-note { margin-top: 10px; }
 .interview-apply-note { margin-top: 24px; padding: 22px 24px; border-radius: 24px; background: var(--forest); color: var(--cream); }
 .interview-apply-note h2 { margin: 0; font-size: 16px; line-height: 1.5; font-weight: 700; }
 .interview-apply-note p { margin: 8px 0 0; font-size: 14px; line-height: 1.8; word-break: keep-all; overflow-wrap: anywhere; }
 .interview-apply-note .interview-apply-note__manage { margin-top: 16px; color: var(--sand); font-size: 13px; }
+.interview-apply-note .interview-apply-note__manage:first-child { margin-top: 0; }
 .interview-apply-layout { display: grid; grid-template-columns: minmax(0,1fr); max-width: 880px; gap: 24px; }
 .interview-apply-section { padding-block: 32px 56px; }
 .interview-apply-layout > aside { position: sticky; top: 110px; padding: 30px; border-radius: 28px; color: var(--cream); background: var(--forest); }
@@ -377,6 +384,8 @@ section[id], footer[id] { scroll-margin-top: 84px; }
   .interview-notice-grid article { padding: 24px; }
   .interview-apply-hero { padding-block: 24px; }
   .interview-apply-heading { margin-top: 20px; }
+  .interview-deadline { margin-top: 16px; padding: 12px 18px; }
+  .interview-deadline h2 { font-size: 15px; }
   .interview-apply-note { margin-top: 20px; padding: 16px 18px; }
   .interview-apply-heading h1 { font-size: 12.5vw; }
   .interview-apply-fieldset { padding: 24px 20px; }

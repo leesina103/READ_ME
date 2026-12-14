@@ -37,7 +37,8 @@ export async function checkBrowser(page, env, checks) {
   await check('예약 시간 선택', async () => {
     await page.goto(site + '/interview/apply');
     await page.getByRole('heading', { name: '인터뷰 예약', exact: true }).waitFor();
-    if (await page.getByText('예약 가능한 일정을 준비하고 있어요.', { exact: true }).isVisible() ||
+    if (await page.getByText('1기 인터뷰 예약이 마감됐어요.', { exact: true }).isVisible() ||
+        await page.getByText('예약 가능한 일정을 준비하고 있어요.', { exact: true }).isVisible() ||
         await page.getByText('예약이 아직 열리지 않았어요.', { exact: true }).isVisible()) return 'no_slots';
     const dates = page.getByRole('gridcell');
     const date = dates.nth((await dates.count()) > 1 ? 1 : 0);

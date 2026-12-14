@@ -1,4 +1,5 @@
 import "server-only";
+import { currentMeeting } from "@/data/currentMeeting";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { readInterviewCalendar } from "@/lib/interview/calendar";
@@ -10,10 +11,12 @@ export async function loadInterviewSlots() {
   const supabase = await createClient();
   try {
     const slots = await readInterviewCalendar(async (start, offset, size) => {
-      return await supabase.rpc("list_interview_calendar_slots")
+      const query = supabase.rpc("list_interview_calendar_slots")
         .gte("starts_at", start)
         .order("starts_at").order("slot_id")
         .range(offset, offset + size - 1);
+      if (currentMeeting.cohort === "1기") query.lt("starts_at", "2026-12-17T00:00:00+09:00");
+      return await query;
     });
     return { slots, loadFailed: false };
   } catch {

@@ -14,6 +14,8 @@ export const metadata: Metadata = {
 
 export default async function InterviewApplyPage() {
   const { slots, loadFailed } = await loadInterviewSlots();
+  const firstCohort = currentMeeting.cohort === "1기";
+  const closed = firstCohort && !loadFailed && !slots.some(slot => slot.available);
 
   return (
     <main className="interview-apply-page">
@@ -26,19 +28,31 @@ export default async function InterviewApplyPage() {
               <h1>인터뷰 예약</h1>
             </div>
           </div>
+          {firstCohort && (
+            <aside className="interview-deadline" aria-label="1기 인터뷰 마감 안내">
+              <h2>{closed ? "1기 인터뷰 예약이 마감됐어요." : "1기 인터뷰는 12월 16일(수)까지만 진행해요."}</h2>
+              <p>1기 시작 12월 14일(월) <span>첫 모임 12월 18일(금), 19일(토)</span></p>
+            </aside>
+          )}
           <aside className="interview-apply-note" aria-label="인터뷰 예약 및 변경 안내">
-              <h2>1:1 온라인 · {currentMeeting.interview.duration}</h2>
-              <p>편한 날짜와 시간을 선택해 주세요.<br />예약 시간과 안내 페이지는 문자로 보내드려요.</p>
-              <p className="interview-apply-note__manage"><strong>이미 예약하셨나요?</strong><br />예약 완료 화면이나 문자로 받은<br />‘예약 변경·취소’ 링크로 접속해 주세요.</p>
+            {!closed && (
+              <>
+                <h2>1:1 온라인 · {currentMeeting.interview.duration}</h2>
+                <p>편한 날짜와 시간을 선택해 주세요.<br />예약 시간과 안내 페이지는 문자로 보내드려요.</p>
+              </>
+            )}
+            <p className="interview-apply-note__manage"><strong>이미 예약하셨나요?</strong><br />예약 완료 화면이나 문자로 받은<br />‘예약 변경·취소’ 링크로 접속해 주세요.</p>
           </aside>
         </div>
       </section>
 
-      <section className="section section--paper interview-apply-section">
-        <div className="section-shell interview-apply-layout">
-          <InterviewApplicationForm slots={slots} loadFailed={loadFailed} />
-        </div>
-      </section>
+      {!closed && (
+        <section className="section section--paper interview-apply-section">
+          <div className="section-shell interview-apply-layout">
+            <InterviewApplicationForm slots={slots} loadFailed={loadFailed} />
+          </div>
+        </section>
+      )}
     </main>
   );
 }
