@@ -65,6 +65,7 @@ const meetingSchedules = [];
 const webGroups = [];
 let failChangeMail = false;
 const progressMember = { id: 'member-progress', properties: { '이름': title('이서진'), '웹 가입 완료': { checkbox: false }, '멤버 소개 작성 완료': { checkbox: false } } };
+const confirmations = [], createdMembers = [];
 const progressProfile = { name: '오월(이서진)', joined: true, introduced: false };
 let locked = false, failNotion = false;
 const booking = { id: '00000000-0000-4000-8000-000000000001', name: '테스트', status: 'booked', management_token: 'test', updated_at: '2026-11-12T20:00:00Z', interview_slots: { starts_at: '2026-11-12T23:00:00Z' } };
@@ -90,6 +91,7 @@ async function mock(url, options = {}) {
   if (u.hostname === 'db.invalid') {
     if (u.pathname.endsWith('first_cohort_agenda_data')) return ok({ applications: [], groups: webGroups });
     if (u.pathname.endsWith('first_cohort_member_progress')) return ok([progressProfile]);
+    if (u.pathname.endsWith('first_cohort_confirmations')) return ok(confirmations);
     if (u.pathname.endsWith('interview_applications')) return ok([structuredClone(booking)]);
     if (u.pathname.endsWith('claim_operations_worker')) { if (locked) return ok(false); locked = true; return ok(true); }
     if (u.pathname.endsWith('operations_worker_lock')) { locked = false; return ok([]); }
@@ -107,7 +109,7 @@ async function mock(url, options = {}) {
   if (u.pathname.includes('/query')) {
     if (u.pathname.includes('42baf476-cad5-816a-82f1-000b4b524d7e')) return ok({ results: [6, 20, 21].map(d => ({ id: String(d), properties: { '할 일': title('현황판 업무 ' + d), '목표 마감일': { date: { start: '2026-11-' + String(d).padStart(2, '0') } } } })), has_more: false });
     if (u.pathname.includes('f0ecf5eb-e1d2-4ee3-9307-cf054eb988b6')) return ok({ results: meetingSchedules, has_more: false });
-    if (u.pathname.includes(MEMBERS) && !body.filter) return ok({ results: [progressMember], has_more: false });
+    if (u.pathname.includes(MEMBERS) && !body.filter) return ok({ results: [progressMember, ...createdMembers], has_more: false });
     if (u.pathname.includes(MEMBERS) && body.filter?.property === '회비 납부') return ok({ results: paidMembers, has_more: false });
     if (u.pathname.includes(LEDGER)) {
       assert.equal(body.filter?.property, '입금 기록 키');
@@ -124,6 +126,11 @@ async function mock(url, options = {}) {
     return ok({ results: rows, has_more: false });
   }
   if (u.pathname.endsWith('/pages')) {
+    if (body.parent.data_source_id === MEMBERS) {
+      const member = { id: 'confirmed', properties: body.properties };
+      createdMembers.push(member);
+      return ok(member);
+    }
     assert.equal(body.parent.data_source_id, TASKS);
     const id = String(pages.size + 1), page = { id, url: `https://notion.invalid/${id}`, properties: body.properties };
     pages.set(id, page); return ok(page);
@@ -152,7 +159,23 @@ await run();
 assert.match(pages.get('1').properties['메시지 초안'].rich_text[0].text.content, /새 원문/);
 assert.ok(documentReads >= 3, '실행마다 원문을 다시 읽음');
 assert.equal(emails.length, 2, '문서 수정만으로 이미 접수된 메일을 다시 보내지 않음');
-pages.get('1').properties['30분 전 안내'] = { checkbox: true };
+const task = pages.get('1').properties;
+confirmations.push({ application_id: '17', name: booking.name, booking_id: booking.id, meeting: '금요일 19:30–22:30' });
+await run();
+assert.equal(createdMembers.length, 0, '입금 확인 전에는 추가하지 않음');
+task['입금 확인'] = task['가입 신청서 안내 (4-2번)'] = { checkbox: true };
+await run();
+await run();
+assert.equal(createdMembers.length, 1);
+const confirmed = createdMembers[0].properties;
+assert.deepEqual(confirmed['이름'], title(booking.name));
+assert.equal(confirmed['모임'].select.name, confirmations[0].meeting);
+assert.equal(confirmed['회비 납부'].select.name, '납부');
+assert.equal(confirmed['참여 상태'].select.name, '확정');
+assert.equal(confirmed['가입 신청서 링크 발송 (4-2번)'].checkbox, true);
+assert.equal(confirmed['웹 가입 링크 발송 (6번)'].checkbox, false);
+confirmations.length = createdMembers.length = 0;
+task['30분 전 안내 (2번)'] = { checkbox: true };
 states.delete('mail:booking:'+booking.id+':'+booking.updated_at+':30분 전 안내');
 await run();
 assert.equal(emails.length, 2, '완료 체크한 단계는 발송 이력이 없어도 알리지 않음');
@@ -165,7 +188,7 @@ pages.get('1').properties['유입 경로'] = { select: { name: '지인 소개' }
 await run();
 assert.equal(pages.size, 1, '예약 변경도 같은 사람의 행을 갱신함');
 assert.deepEqual(pages.get('1').properties['인터뷰 날짜'].date, { start: '2026-11-13T09:00:00', time_zone: 'Asia/Seoul' });
-assert.equal(pages.get('1').properties['30분 전 안내'].checkbox, false, '시간 변경 후 안내 체크를 초기화함');
+assert.equal(task['30분 전 안내 (2번)'].checkbox, false, '시간 변경 후 안내 체크를 초기화함');
 assert.equal(emails.length, 3, '변경된 예약 안내만 새로 보냄');
 booking.status = 'cancelled';
 await run();

@@ -3,7 +3,8 @@ import { checkServiceHealth } from './health.mjs';
 import { emailHtml } from './email-html.mjs';
 import { loadMessageTemplates, stageMessages, bookingMessages, needsConfirmation } from './message-templates.mjs';
 import { runCohortOperations } from './cohort-operations.mjs';
-import { syncMemberProgress } from './member-progress.mjs';
+import { syncConfirmedMembers, syncMemberProgress } from './member-progress.mjs';
+import { taskField } from './domain.mjs';
 import { notionAgenda } from './notion-agenda.mjs';
 import { interviewDocumentChange, interviewDocumentId } from './interview-document.mjs';
 
@@ -168,7 +169,7 @@ export function createWorker(env, fetcher = fetch) {
       await notion('pages/'+page.id, 'PATCH', { properties: { '인터뷰 날짜': interviewDate } });
     }
     if (version && version.updatedAt !== booking.updated_at) {
-      const reset = { '예약 안내': { checkbox: false }, '전날 확인': { checkbox: false }, '30분 전 안내': { checkbox: false }, '상태': { status: { name: '할 일' } } };
+      const reset = { [taskField(page.properties, '예약 안내')]: { checkbox: false }, '전날 확인': { checkbox: false }, [taskField(page.properties, '30분 전 안내')]: { checkbox: false }, '상태': { status: { name: '할 일' } } };
       await notion('pages/'+page.id, 'PATCH', { properties: reset }); Object.assign(page.properties, reset);
     }
     if (!version?.seoulDate || version.updatedAt !== booking.updated_at) await save('notion-version:'+booking.id, { updatedAt: booking.updated_at, seoulDate: true });
@@ -260,6 +261,9 @@ export function createWorker(env, fetcher = fetch) {
       let agenda;
       let admissionMembers = [];
       try {
+        await syncConfirmedMembers({ db, query, notion, state, save });
+      } catch (error) { errors.push(`확정 회원 추가: ${error.message}`); }
+      try {
         await syncMemberProgress({ now, state, save, db, query, notion });
       } catch (error) { errors.push(`회원 진행 체크: ${error.message}`); }
       try {
@@ -287,7 +291,7 @@ export function createWorker(env, fetcher = fetch) {
         const due = pages.filter(p => {
           const props = p.properties;
           const stage = props['단계']?.select?.name || readText(props['기존 할 일']);
-          if (interviewStages.has(stage) && (results.has(p.id) || props['결과 안내']?.checkbox)) return false;
+          if (interviewStages.has(stage) && (results.has(p.id) || props[taskField(props, '결과 안내')]?.checkbox)) return false;
           if (stage === '결과 안내' && props['인터뷰 날짜']?.date?.start) return false;
           const linked = admissionMembers.find(m => props['회원']?.relation?.some(ref => ref.id === m.id));
           if (isFormCheck(stage) && webJoined(linked?.properties)) return false;
