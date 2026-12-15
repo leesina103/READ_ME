@@ -49,6 +49,8 @@ try {
   `);
   await db.exec(await readFile(new URL("../supabase/migrations/20261022083947_role_hierarchy_member_access.sql",import.meta.url),"utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261211054614_guide_resource_links.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261215002802_guide_checklists.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261215003425_assigned_guide_checklists.sql",import.meta.url),"utf8"));
   await login(1);
   await db.exec(`
     insert into public.guide_resource_links(title,url,cohort,round) values
@@ -65,6 +67,7 @@ try {
   await fail("insert into public.guide_resource_links(title,url) values ('회원 등록','https://example.com/member')",/row-level security/);
   await login(null);
   await fail("select * from public.guide_resource_links",/permission denied/);
+  await fail("select public.guide_checklists()",/permission denied/);
   await db.exec("reset role");
   await db.exec(await readFile(new URL("../supabase/migrations/20261125011822_group_question_release_dates.sql",import.meta.url),"utf8"));
   // 첫 공개가 기수 시작 전이고 연말 휴무로 회차 간격이 달라도 실제 직전 모임을 따릅니다.
@@ -145,6 +148,37 @@ try {
   await fail("select * from public.my_talk_schedule('2기')",/membership_required/);
   await equal("select count(*)::int from public.my_talk_schedule('1기')",8);
   await equal("select jsonb_array_length(public.guide_groups())",1);
+  const check = `select public.set_guide_check('${gid(1)}',1,'water',true)`;
+  const waterSaved = "select public.guide_checklists()->0->'meetings'->0->'checks' ? 'water'";
+  await equal("select jsonb_array_length(public.guide_checklists())",1);
+  await fail(`select public.set_guide_check('${gid(2)}',1,'water',true)`,/guide_required/);
+  await fail(`select public.set_guide_check('${gid(1)}',7,'next',true)`,/invalid_check/);
+  await db.query(check);
+  await equal(waterSaved,true);
+  await equal("select public.guide_checklists()->0->'meetings'->1->'checks'",{});
+  await login(1);
+  await equal("select jsonb_array_length(public.guide_groups())",2);
+  await equal("select jsonb_array_length(public.guide_checklists())",1);
+  await equal(waterSaved,true);
+  await fail(check,/guide_required/);
+  await login(2);
+  await equal("select public.guide_checklists()",[]);
+  await fail(check,/guide_required/);
+  await login(3);
+  await db.query(`select public.set_guide_check('${gid(1)}',1,'water',false)`);
+  await equal(waterSaved,false);
+  if (process.argv[3]) {
+    const { testChecklist } = await import("./test-guide-checklist.mjs");
+    await db.exec(`reset role;
+      create temp table original_schedule as select * from public.talk_meetings;
+      update public.talk_meetings set starts_at=((now() at time zone 'Asia/Seoul')::date + time '14:00') at time zone 'Asia/Seoul'
+      where group_id='${gid(1)}' and week_number=1;
+      set role authenticated;`);
+    await testChecklist(db, uid, process.argv[3]);
+    await db.exec(`reset role; update public.talk_meetings m set starts_at=s.starts_at
+      from original_schedule s where m.group_id=s.group_id and m.week_number=s.week_number;`);
+    await login(3);
+  }
   await equal(`select public.guide_group_detail('${gid(1)}')->'members'`,[{name:"회원",nickname:"회원별명"}]);
   await equal(`select jsonb_array_length(public.guide_group_answers('${gid(1)}'))`,1);
   await fail(`select public.guide_group_detail('${gid(2)}')`,/guide_required/);
@@ -178,6 +212,7 @@ try {
   await assert.rejects(()=>db.query("select public.guide_save_group($1,$2,$3)",[gid(1),changed,before]),/stale_group/); checks++;
   await login(1); await db.exec(`select public.admin_manage_guide('revoke','${uid(3)}')`);
   await login(3); await fail(`select public.guide_group_detail('${gid(1)}')`,/guide_required/);
+  await fail(check,/guide_required/);
   await equal("select count(*)::int from public.guide_resource_links",0);
   await equal("select public.has_active_membership()",false);
   await equal("select count(*)::int from public.session_answers",0);

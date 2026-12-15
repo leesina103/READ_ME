@@ -2,8 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin/access";
+import { guideSession } from "@/lib/guide/access";
 
 const resourcesPath = "/guide/resources";
+
+export async function setGuideCheck(group: string, week: number, item: string, checked: boolean) {
+  const { supabase } = await guideSession();
+  const { data, error } = await supabase.rpc("set_guide_check", {
+    p_group: group, p_week: week, p_item: item, p_checked: checked
+  });
+  return { ok: !error, stamp: data as string | null };
+}
 
 export async function registerGuideResource(_state: { message: string }, form: FormData) {
   const supabase = await requireAdmin(resourcesPath);

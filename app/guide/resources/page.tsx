@@ -2,19 +2,28 @@ import { guideSession } from "@/lib/guide/access";
 import { GuideShell } from "@/components/GuideShell";
 import { ArrowUpRight } from "lucide-react";
 import { GuideResourceForm } from "./GuideResourceForm";
+import { GuideChecklists } from "./GuideChecklists";
+import { seoulDateKey } from "@/lib/admin/format";
 
 export const metadata = { title: "가이드 자료", robots: { index: false, follow: false } };
 
 export default async function ResourcesPage() {
   const { supabase, isAdmin } = await guideSession();
-  const [resources, cohorts] = await Promise.all([
+  const [resources, cohorts, lists] = await Promise.all([
     supabase.from("guide_resource_links").select("id,title,url,cohort,round")
       .order("cohort", { nullsFirst: true }).order("round").order("created_at").order("id"),
-    isAdmin ? supabase.from("cohorts").select("name").order("starts_at", { ascending: false }) : null
+    isAdmin ? supabase.from("cohorts").select("name").order("starts_at", { ascending: false }) : null,
+    supabase.rpc("guide_checklists")
   ]);
 
   return (
     <GuideShell title="가이드 자료">
+      <section className="guide-card">
+        <h2>{isAdmin ? "당일 체크리스트 현황" : "당일 체크리스트"}</h2>
+        {lists.error ? <p role="alert">체크리스트를 불러오지 못했습니다. 새로고침해 주세요.</p>
+          : lists.data.length ? <GuideChecklists groups={lists.data} admin={isAdmin} today={seoulDateKey(new Date().toISOString())} />
+          : <p>아직 배정된 모임이 없습니다.</p>}
+      </section>
       <section className="guide-card">
         <h2>발제문·운영 자료</h2>
         {resources.error ? (

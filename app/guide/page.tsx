@@ -21,7 +21,7 @@ export default async function GuidePage() {
       <p>{isAdmin ? "운영자는 전체 모임의 명단·공개된 답변을 확인하고 모임 안내를 수정할 수 있습니다." : "담당 모임의 명단과 공개된 주차 답변을 확인하고 모임 안내를 수정할 수 있습니다."}</p>
       <div className="guide-shortcuts grid grid-cols-2 gap-3">
         <Link className="guide-card guide-compact-card" href="/guide/resources">
-          <span className="font-semibold">가이드 자료</span>
+          <span className="font-semibold">가이드 자료 · 당일 체크리스트</span>
           <ArrowRight size={18} aria-hidden="true" />
         </Link>
         <Link className="guide-card guide-compact-card" href="/membership">
