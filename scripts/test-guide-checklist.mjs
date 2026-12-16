@@ -56,14 +56,15 @@ export async function testChecklist(db, uid, modulePath) {
     await guide.getByText("오후 1:40 · 시작 20분 전").waitFor();
     await guide.getByText("오후 4:40 · 마무리").waitFor();
     await water(guide).check();
-    await guide.getByText(/오늘 · 1\/24 완료/).waitFor();
-    const added = [/^간식/, /^장소 입실 시간/, /^참여자 사전 답변/, /^아이스브레이킹 질문 정하기/];
+    await guide.getByText(/오늘 · 1\/26 완료/).waitFor();
+    const added = [/^간식\(/, /^우드 트레이/, /^장소 입실 시간/, /^참여자 사전 답변/,
+      /^아이스브레이킹 질문 정하기/, /^간식과 여분의 펜을 트레이에/];
     for (const name of added) await guide.getByRole("checkbox",{name}).check();
-    await guide.getByText(/오늘 · 5\/24 완료/).waitFor();
+    await guide.getByText(/오늘 · 7\/26 완료/).waitFor();
     await guide.reload();
     assert(await water(guide).isChecked());
     for (const name of added) assert(await guide.getByRole("checkbox",{name}).isChecked());
-    assert.equal(await guide.getByRole("checkbox").count(),24);
+    assert.equal(await guide.getByRole("checkbox").count(),26);
     for (const width of [390,430,820,1280]) {
       await guide.setViewportSize({width,height:844});
       assert(await guide.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

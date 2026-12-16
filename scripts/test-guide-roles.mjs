@@ -156,6 +156,7 @@ try {
   await db.query(check);
   await db.exec("reset role");
   await db.exec(await readFile(new URL("../supabase/migrations/20261216023329_guide_preparation_items.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261216044948_guide_tray_checks.sql",import.meta.url),"utf8"));
   await login(3);
   await equal(waterSaved,true);
   await equal("select public.guide_checklists()->0->'meetings'->1->'checks'",{});
