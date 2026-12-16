@@ -47,6 +47,11 @@ export async function testChecklist(db, uid, modulePath) {
       await page.locator('button[type="submit"]').click();
       await page.locator('a[href="/guide/resources"]').click();
       await page.getByRole("heading",{name:/당일 체크리스트/}).waitFor();
+      const music = page.locator("section").filter({has:page.getByRole("heading",{name:"배경음악",exact:true})});
+      assert.deepEqual(await music.locator("a").allTextContents(),["공통 자료Late-Night Piano Trio at a Manhattan Hotel Bar (3시간)"]);
+      assert.equal(await music.locator("a").getAttribute("href"),"https://example.com/music");
+      assert.equal(await page.locator('a[href="https://example.com/music"]').count(),1);
+      assert(await page.locator('a[href="https://example.com/guide"]').isVisible());
       return page;
     }
     const guide = await enter("guide",390);

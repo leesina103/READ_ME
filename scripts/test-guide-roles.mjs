@@ -175,6 +175,8 @@ try {
     const { testChecklist } = await import("./test-guide-checklist.mjs");
     await db.exec(`reset role;
       create temp table original_schedule as select * from public.talk_meetings;
+      insert into public.guide_resource_links(title,url) values
+        ('배경음악 · Late-Night Piano Trio at a Manhattan Hotel Bar (3시간)','https://example.com/music');
       update public.talk_meetings set starts_at=((now() at time zone 'Asia/Seoul')::date + time '14:00') at time zone 'Asia/Seoul'
       where group_id='${gid(1)}' and week_number=1;
       set role authenticated;`);

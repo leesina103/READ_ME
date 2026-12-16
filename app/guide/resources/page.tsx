@@ -7,6 +7,8 @@ import { seoulDateKey } from "@/lib/admin/format";
 
 export const metadata = { title: "가이드 자료", robots: { index: false, follow: false } };
 
+const musicPrefix = /^배경음악 · /;
+
 export default async function ResourcesPage() {
   const { supabase, isAdmin } = await guideSession();
   const [resources, cohorts, lists] = await Promise.all([
@@ -16,6 +18,34 @@ export default async function ResourcesPage() {
     supabase.rpc("guide_checklists")
   ]);
 
+  const links = resources.data ?? [];
+  const music = links.filter(link => musicPrefix.test(link.title));
+  const documents = links.filter(link => !musicPrefix.test(link.title));
+
+  function resourceSection(title: string, items: typeof links) {
+    return (
+      <section className="guide-card">
+        <h2>{title}</h2>
+        {resources.error ? (
+          <p role="alert">자료를 불러오지 못했습니다. 잠시 뒤 다시 확인해 주세요.</p>
+        ) : items.length ? (
+          <div className="divide-y divide-[var(--line)]">
+            {items.map(resource => (
+              <a key={resource.id} href={resource.url} target="_blank" rel="noreferrer"
+                className="flex min-h-11 items-center justify-between gap-3 py-2 text-[var(--forest)] hover:underline">
+                <span className="min-w-0">
+                  <span className="block text-sm text-[var(--muted)]">{resource.cohort ? `${resource.cohort} · ${resource.round}회차` : "공통 자료"}</span>
+                  <strong className="font-semibold">{resource.title.replace(musicPrefix, "")}</strong>
+                </span>
+                <ArrowUpRight size={18} aria-hidden="true" className="shrink-0" />
+              </a>
+            ))}
+          </div>
+        ) : <p>아직 등록된 자료가 없습니다.</p>}
+      </section>
+    );
+  }
+
   return (
     <GuideShell title="가이드 자료">
       <section className="guide-card">
@@ -24,25 +54,8 @@ export default async function ResourcesPage() {
           : lists.data.length ? <GuideChecklists groups={lists.data} admin={isAdmin} today={seoulDateKey(new Date().toISOString())} />
           : <p>아직 배정된 모임이 없습니다.</p>}
       </section>
-      <section className="guide-card">
-        <h2>발제문·운영 자료</h2>
-        {resources.error ? (
-          <p role="alert">자료를 불러오지 못했습니다. 잠시 뒤 다시 확인해 주세요.</p>
-        ) : resources.data.length ? (
-          <div className="divide-y divide-[var(--line)]">
-            {resources.data.map(resource => (
-              <a key={resource.id} href={resource.url} target="_blank" rel="noreferrer"
-                className="flex min-h-11 items-center justify-between gap-3 py-2 text-[var(--forest)] hover:underline">
-                <span className="min-w-0">
-                  <span className="block text-sm text-[var(--muted)]">{resource.cohort ? `${resource.cohort} · ${resource.round}회차` : "공통 자료"}</span>
-                  <strong className="font-semibold">{resource.title}</strong>
-                </span>
-                <ArrowUpRight size={18} aria-hidden="true" className="shrink-0" />
-              </a>
-            ))}
-          </div>
-        ) : <p>아직 등록된 자료가 없습니다.</p>}
-      </section>
+      {resourceSection("발제문·운영 자료", documents)}
+      {music.length > 0 && resourceSection("배경음악", music)}
       {isAdmin && (
         <section className="guide-card">
           <h2>자료 링크 등록</h2>
