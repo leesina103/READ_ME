@@ -1,7 +1,6 @@
 name: READ ME 웹페이지 기능 점검
 on:
-  schedule:
-    - cron: '10 0 * * *'
+  # Supabase Cron에서 한국 시간 매일 오전 9시 10분에 호출합니다.
   workflow_dispatch:
 permissions:
   contents: read
