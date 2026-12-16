@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { startTransition, useActionState } from "react";
 import { loginAction, resendConfirmationAction, signupAction, type AuthField, type AuthFormState } from "@/app/auth/actions";
 import { FormField, FormMessage, inputClassName } from "@/components/FormField";
@@ -70,10 +71,20 @@ export function AuthForm({ mode, configured, next = "/my", notice, guideToken }:
         <PasswordInput invalid={errorField === "password"} name="password" autoComplete={isLogin ? "current-password" : "new-password"} minLength={8} required placeholder="8자 이상" />
       </FormField>
       {isLogin && <input type="hidden" name="next" value={next} />}
-      {generalMessage && <FormMessage tone={state.status === "success" ? "success" : "error"}>{generalMessage}</FormMessage>}
-      <button type="submit" disabled={pending || !configured} className="w-full rounded-2xl bg-[var(--ink)] px-4 py-3 font-medium text-[var(--cream)] disabled:cursor-not-allowed disabled:opacity-50">
-        {pending ? "처리 중..." : isLogin ? "로그인" : "회원가입"}
-      </button>
+      {generalMessage && (
+        <FormMessage tone={state.status === "success" ? "success" : "error"}>
+          <span className="break-keep whitespace-pre-line">{generalMessage}</span>
+        </FormMessage>
+      )}
+      <div className="flex gap-3">
+        {state.showLogin && <Link href="/login" className="button button--primary flex-1">로그인하기</Link>}
+        <button type="submit" disabled={pending || !configured} className={state.showLogin ? "button button--ghost flex-1" : "w-full rounded-2xl bg-[var(--ink)] px-4 py-3 font-medium text-[var(--cream)] disabled:cursor-not-allowed disabled:opacity-50"}>
+          {pending ? "처리 중..." : isLogin ? "로그인" : "회원가입"}
+        </button>
+      </div>
+      {!isLogin && !guideToken && !state.showLogin && (
+        <p className="pt-2 text-center text-sm text-[var(--muted)]">이미 회원이신가요? <Link href="/login" className="font-medium text-[var(--forest)]">로그인</Link></p>
+      )}
     </form>
   );
 }

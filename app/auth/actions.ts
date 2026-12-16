@@ -30,7 +30,7 @@ function authErrorMessage(code?: string) {
       return "이메일 인증을 완료한 뒤 로그인해 주세요.";
     case "user_already_exists":
     case "email_exists":
-      return "이미 가입된 이메일입니다.";
+      return "이미 가입된 계정이에요. 로그인해 주세요.";
     case "weak_password":
       return "조금 더 안전한 비밀번호를 사용해 주세요.";
     case "over_email_send_rate_limit":
@@ -46,10 +46,9 @@ export type AuthField = "displayName" | "email" | "password";
 export type AuthFormState = FormActionState & {
   field?: AuthField;
   canResendConfirmation?: boolean;
+  showLogin?: boolean;
   values?: { displayName?: string; email?: string };
 };
-
-const invitationRequiredMessage = "가입 신청서에 적은 이름과 이메일이 일치해야 가입할 수 있어요. 승인 안내를 받지 못했다면 운영진에게 문의해 주세요.";
 
 function authFieldError(field: AuthField, message: string, extra: Omit<AuthFormState, "status" | "message" | "field"> = {}): AuthFormState {
   return { status: "error", field, message, ...extra };
@@ -150,19 +149,31 @@ export async function signupAction(
 
   const supabase = await createClient();
   const guideToken = textValue(formData, "guideToken");
-  const { data: isInvited, error: invitationError } = guideToken
+  const { data: signupStatus, error: invitationError } = guideToken
     ? await supabase.rpc("guide_invitation_valid", { p_token: guideToken })
-    : await supabase.rpc("is_member_invited", {
-    p_email: email,
-    p_name: displayName
-  });
+    : await supabase.rpc("member_signup_status", { p_email: email, p_name: displayName });
 
   if (invitationError) {
     return { status: "error", message: "가입 허용 명단을 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", values };
   }
 
-  if (!isInvited) {
-    return { status: "error", message: guideToken ? "사용할 수 없는 가이드 초대입니다. 운영자에게 새 링크를 요청해 주세요." : invitationRequiredMessage, values };
+  if (guideToken) {
+    if (!signupStatus) return { status: "error", message: "사용할 수 없는 가이드 초대입니다. 운영자에게 새 링크를 요청해 주세요.", values };
+  } else {
+    switch (signupStatus) {
+      case "invited":
+        break;
+      case "pending":
+        return { status: "error", message: "아직 가입 신청을 검토하고 있어요. 승인 안내를 받은 후 회원가입을 진행해 주세요.", values };
+      case "mismatch":
+        return { status: "error", message: "가입 신청서에 적은 이름과 이메일을 다시 확인해 주세요.", values };
+      case "unconfirmed":
+        return { status: "error", message: "이미 회원가입을 진행하셨어요.\n가입할 때 입력한 이메일과 비밀번호로 로그인을 시도하면 ‘인증 메일 다시 보내기’가 나타나요.", showLogin: true, values };
+      case "registered":
+        return { status: "error", message: authErrorMessage("user_already_exists"), showLogin: true, values };
+      default:
+        return { status: "error", message: "가입 상태를 확인할 수 없어요. 운영진에게 문의해 주세요.", values };
+    }
   }
 
   const { data, error } = await supabase.auth.signUp({
@@ -175,11 +186,8 @@ export async function signupAction(
   });
 
   if (error) {
-    if (error.code === "unexpected_failure") {
-      return { status: "error", message: invitationRequiredMessage, values };
-    }
     const message = authErrorMessage(error.code);
-    if (error.code === "user_already_exists" || error.code === "email_exists") return authFieldError("email", message, { values });
+    if (error.code === "user_already_exists" || error.code === "email_exists") return { status: "error", message, showLogin: true, values };
     if (error.code === "weak_password") return authFieldError("password", message, { values });
     return { status: "error", message, values };
   }

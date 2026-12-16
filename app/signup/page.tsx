@@ -18,7 +18,6 @@ export default function SignupPage() {
         <h1 className="mt-4 text-3xl font-semibold">함께 읽을 준비</h1>
         <p className="mt-3 text-sm leading-6 text-[var(--muted)]">가입 신청서에 적은 이름과 이메일 그대로 계정을 만들어 주세요.</p>
         <AuthForm mode="signup" configured={isSupabaseConfigured()} />
-        <p className="mt-6 text-center text-sm text-[var(--muted)]">이미 회원이신가요? <Link href="/login" className="font-medium text-[var(--forest)]">로그인</Link></p>
         <p className="mt-2 text-center text-sm text-[var(--muted)]">아직 인터뷰 전이라면 <Link href={currentMeeting.applyHref} className="font-medium text-[var(--forest)]">{currentMeeting.applyLabel}</Link></p>
       </div>
     </main>
