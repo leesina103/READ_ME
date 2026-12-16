@@ -56,10 +56,14 @@ export async function testChecklist(db, uid, modulePath) {
     await guide.getByText("오후 1:40 · 시작 20분 전").waitFor();
     await guide.getByText("오후 4:40 · 마무리").waitFor();
     await water(guide).check();
-    await guide.getByText(/오늘 · 1\/20 완료/).waitFor();
+    await guide.getByText(/오늘 · 1\/24 완료/).waitFor();
+    const added = [/^간식/, /^장소 입실 시간/, /^참여자 사전 답변/, /^아이스브레이킹 질문 정하기/];
+    for (const name of added) await guide.getByRole("checkbox",{name}).check();
+    await guide.getByText(/오늘 · 5\/24 완료/).waitFor();
     await guide.reload();
     assert(await water(guide).isChecked());
-    assert.equal(await guide.getByRole("checkbox").count(),20);
+    for (const name of added) assert(await guide.getByRole("checkbox",{name}).isChecked());
+    assert.equal(await guide.getByRole("checkbox").count(),24);
     for (const width of [390,430,820,1280]) {
       await guide.setViewportSize({width,height:844});
       assert(await guide.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -68,15 +72,18 @@ export async function testChecklist(db, uid, modulePath) {
     for (const number of [2,3]) {
       await round(guide,number).click();
       await guide.getByText("지난 모임 이후 시도해 본 일 나누기").waitFor();
+      for (const name of added) assert(!await guide.getByRole("checkbox",{name}).isChecked());
       assert(!await water(guide).isChecked());
     }
     await round(guide,4).click();
+    for (const name of added) assert(!await guide.getByRole("checkbox",{name}).isChecked());
     assert(!await water(guide).isChecked());
     await guide.getByText(/감사 인사 전하기/).waitFor();
     assert.equal(await guide.getByText(/다음 모임 날짜/).count(),0);
     const admin = await enter("admin",1280);
     await round(admin,1).click();
     assert(await water(admin).isDisabled() && await water(admin).isChecked());
+    for (const name of added) assert(await admin.getByRole("checkbox",{name}).isChecked());
     await admin.locator("label small").filter({hasText:/완료/}).first().waitFor();
     await round(guide,1).click();
     await water(guide).uncheck();

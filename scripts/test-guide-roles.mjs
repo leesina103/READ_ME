@@ -154,6 +154,9 @@ try {
   await fail(`select public.set_guide_check('${gid(2)}',1,'water',true)`,/guide_required/);
   await fail(`select public.set_guide_check('${gid(1)}',7,'next',true)`,/invalid_check/);
   await db.query(check);
+  await db.exec("reset role");
+  await db.exec(await readFile(new URL("../supabase/migrations/20261216023329_guide_preparation_items.sql",import.meta.url),"utf8"));
+  await login(3);
   await equal(waterSaved,true);
   await equal("select public.guide_checklists()->0->'meetings'->1->'checks'",{});
   await login(1);

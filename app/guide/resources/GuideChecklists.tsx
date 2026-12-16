@@ -11,14 +11,19 @@ type Group = { id: string; cohort: string; name: string; guide: string | null; e
 function stages(round: number, duration: number) {
   return [
     { title: "출발 전 준비물", items: {
-      water: "물", tags: "닉네임 이름표", papers: "인원수에 맞춘 발제문",
-      pens: "자리마다 놓을 필기구와 여분", notes: "질문과 시간표를 적은 진행 메모", audio: "음악을 틀 기기 확인하기"
+      water: "물", snacks: "간식(사탕, 초콜릿)",
+      tags: "가로형 집게 명찰 준비 · 닉네임 속지 인쇄",
+      papers: "인원수에 맞춰 발제문 인쇄하고 여분 챙기기",
+      pens: "펜 챙기기(여분 포함)", notes: "질문과 시간표를 적은 진행 메모", audio: "음악을 틀 기기 확인하기",
+      entry_time: "장소 입실 시간 확인하기",
+      follow_up: "참여자 사전 답변 읽고 꼬리질문 메모하기",
+      ice_prep: "아이스브레이킹 질문 정하기"
     } },
     { title: "시작 20분 전", offset: -20, items: {
       arrival: "도착 메시지 보내기", room: "테이블과 의자 정돈하기", seats: "자리마다 이름표, 발제문, 필기구 놓기"
     } },
     { title: "시작 10분 전", offset: -10, items: {
-      lighting: "물과 여분의 펜 확인하고 조명과 음악 맞추기"
+      lighting: "물, 간식, 여분의 펜 확인하고 조명과 음악 맞추기"
     } },
     { title: "모임 시작", offset: 0, items: {
       welcome: "환영 인사와 쉬는 시간, 종료 시각 안내하기",
