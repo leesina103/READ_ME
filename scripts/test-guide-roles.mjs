@@ -80,6 +80,21 @@ try {
   await login(2);
   await equal("select array_agg(to_char(opens_at at time zone 'Asia/Seoul','MM-DD HH24:MI') order by week_number) from public.my_talk_schedule('1기')",
     ["12-05 00:00","12-20 00:00","12-20 00:00","01-10 00:00","01-10 00:00","01-24 00:00","01-24 00:00","02-07 00:00"]);
+  await db.exec(`reset role;
+    update public.talk_groups set name=case when id='${gid(1)}' then '토요일 오후 1' else '금요일 오후 1' end;
+    update public.talk_meetings set starts_at='2026-12-18T19:30:00+09' where group_id='${gid(2)}' and week_number=1;`);
+  for (const file of [
+    "20261204041741_first_cohort_december_question_release",
+    "20261216074158_first_cohort_week_two_output_release",
+    "20261216090040_sync_output_and_next_question_release"
+  ]) {
+    await db.exec(await readFile(new URL(`../supabase/migrations/${file}.sql`, import.meta.url), "utf8"));
+  }
+  await equal(`select array_agg(to_char(private.group_talk_week_opens_at('${gid(2)}',w) at time zone 'Asia/Seoul','MM-DD HH24:MI') order by w) from generate_series(1,3) w`,
+    ["12-07 00:00","12-23 00:00","12-23 00:00"]);
+  await login(2);
+  await equal("select array_agg(to_char(opens_at at time zone 'Asia/Seoul','MM-DD HH24:MI') order by week_number) from public.my_talk_schedule('1기')",
+    ["12-07 00:00","12-23 00:00","12-23 00:00","01-10 00:00","01-10 00:00","01-24 00:00","01-24 00:00","02-07 00:00"]);
   await db.exec("rollback");
   await db.exec(await readFile(new URL("../supabase/migrations/20261022090131_guide_group_first_meeting.sql",import.meta.url),"utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261023010142_guide_invitation_history.sql",import.meta.url),"utf8"));
