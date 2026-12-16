@@ -51,6 +51,11 @@ export default async function ZelokEventPage() {
                 <p>다음에 누가 자기 얘기를 해줄 때 “나도 겪어봐서 알아”라는 말이 나오려고 하면, 내 경험으로 온전히 안다고 판단하지 않고, 잠깐 멈추고 그 뒷얘기를 조금 더 들어봐야겠다.</p>
               </div>
             </details>
+            <p className="mt-6 break-keep leading-7">
+              젤록에 독서 기록을 남긴 뒤 <strong>기록 화면을 캡처해 운영자에게 보내주세요.</strong>
+              <br />
+              캡처를 확인한 뒤 참여 횟수에 반영해 드려요. 책마다 한 번씩, 최대 4회까지 참여할 수 있어요.
+            </p>
             <a href="https://www.zelok.social/explore" className="button button--primary mt-5 w-full min-[821px]:w-auto">젤록에 글 쓰러 가기</a>
           </section>
         </div>
