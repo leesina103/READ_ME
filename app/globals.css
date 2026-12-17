@@ -1311,6 +1311,11 @@ textarea.introduction-form__input { resize: vertical; min-height: 120px; }
   .membership-scope__role { padding: 4px 8px; }
   .membership-scope .button { padding-inline: 10px; gap: 5px; font-size: inherit; }
   .membership-scope select { padding: 4px 8px; font-size: inherit; }
+  /* 세로 중앙에 배치하는 인증 화면은 기존 여백을 유지합니다. */
+  .hero { padding-top: 32px; }
+  main.mx-auto.py-16,main.section,main.activity-page,
+  .about-hero,.themes-hero,.theme-detail-hero,.meeting-hero,.stories-hero,
+  .interview-hero,.interview-apply-hero,
   .membership-nav ~ main:not(.party-page),.party-page .party-cover,.my-page { padding-top: 24px; }
   .talk-room > a,.talk-room header a { font-size: .75rem; }
 }

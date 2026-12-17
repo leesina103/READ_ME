@@ -69,7 +69,7 @@
   .payment h3 { font-size: 1.5rem; }
   .lead { font-size: 1rem; }
   .program :global(.step-grid) { grid-template-columns: 1fr; }
-  .hero { padding: 48px 0; }
+  .hero { padding: 24px 0 48px; }
   .heroGrid, .paymentGrid { grid-template-columns: 1fr; gap: 32px; }
   .art { width: min(100%, 480px); justify-self: center; }
   .sectionHead { display: block; }
