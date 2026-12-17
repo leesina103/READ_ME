@@ -1,6 +1,7 @@
 import { bookingMessages, needsConfirmation, renderMessage } from './message-templates.mjs';
 
 export const TASKS = '09d2add2-4718-4b06-9c8e-29a3f0a85b7a';
+export const BOARD = '42baf476-cad5-816a-82f1-000b4b524d7e';
 export const LEDGER = '401a0af7-5fb6-4731-8df8-be933ef50ff2';
 export const MEMBERS = '1c730ca8-2d4a-45ff-bc4e-5f332bd86ff7';
 export const isDailyRecipient = name => name?.trim() !== '이신아';
@@ -12,7 +13,7 @@ export const when = value => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/
 export const text = value => ({ rich_text: [{ text: { content: String(value).slice(0, 1900) } }] });
 export const title = value => ({ title: [{ text: { content: String(value).slice(0, 1900) } }] });
 export const readText = prop => (prop?.rich_text || prop?.title || []).map(x => x.plain_text ?? x.text?.content ?? '').join('');
-export const done = page => page.in_trash || page.archived || ['완료', '취소'].includes(page.properties?.['상태']?.status?.name);
+export const done = page => page.in_trash || page.archived || ['완료', '취소'].includes(page.properties?.['상태']?.status?.name ?? page.properties?.['상태']?.select?.name);
 export const interviewStages = new Set(['예약 안내', '전날 확인', '30분 전 안내', '인터뷰 기록', '결과 안내']);
 const numbered = {
   '예약 안내': '예약 안내 (1번)', '30분 전 안내': '30분 전 안내 (2번)',
@@ -82,8 +83,7 @@ export function payment(member) {
   const issues = [];
   if (missing.length) issues.push(`${missing.join('·')} 입력 필요`);
   if (amount != null && (!Number.isSafeInteger(amount) || amount <= 0)) issues.push('실제 입금액 확인 필요');
-  if (issues.length) return { issues };
-  return { key: `member:${member.id}:cohort:1:payment`, payer, amount, date, name: readText(p['이름']), memberId: member.id };
+  return { key: `member:${member.id}:cohort:1:payment`, payer, amount, date, name: readText(p['이름']), memberId: member.id, issues: issues.length ? issues : undefined };
 }
 
 export const statusLabel = value => ({ passed: '정상', failed: '실패', waiting: '확인 대기', skipped_recent_success: '최근 성공으로 생략' }[value] || value);

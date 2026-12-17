@@ -1,6 +1,6 @@
 import { MEMBERS, SITE, emailBody, isDailyRecipient, koreanDay, readText, text, title, when } from './domain.mjs';
 import { MESSAGE_DOCUMENT_URL, MIDPOINT_REVIEW_PATH, renderMessage } from './message-templates.mjs';
-import { meetingAgenda } from './meeting-agenda.mjs';
+import { meetingAgenda, publishedVenue } from './meeting-agenda.mjs';
 import { admissionReminders } from './admission-reminders.mjs';
 import { compareMeeting, watchMeetingChanges } from './meeting-changes.mjs';
 
@@ -13,6 +13,7 @@ const DAY = 86400000;
 const BOOKS = ['관계의 언어', '미움받을 용기', '말센스', '사랑의 기술'];
 const KEY = '중복 방지 키';
 const PARTY_KEY = PREFIX + 'party';
+const MESSAGE_KEYS = ['8', '8-1', '8-2', '10', '9', '9-1', '11', '12', '13'];
 const DUE = ['사전 질문 안내', '사전 질문 마감 알림', '모임 전날 안내', '회차 후기 요청', '실천과 기록 안내', '실천·기록 마감 알림', '파티 초대', '전체 후기 요청', '파티 후기 요청'];
 const MIDPOINT_REVIEW = 3;
 const SELECT = value => ({ select: { name: value } });
@@ -80,33 +81,36 @@ function different(page, properties) {
   }));
 }
 
-async function readWebsite(db, members, cases) {
-  const cohort = encodeURIComponent(COHORT);
-  const [groups, memberships, profiles, answers] = await Promise.all([
-    db(`talk_groups?select=id,name,venue,talk_meetings(week_number,starts_at,venue)&cohort=eq.${cohort}`),
-    db(`talk_group_members?select=user_id,group_id&cohort=eq.${cohort}`),
-    db(`profiles?select=id,full_name,introduction_word,bio&cohort=eq.${cohort}&onboarding_completed_at=not.is.null`),
-    db(`completed_talk_weeks?select=user_id,week_number&cohort=eq.${cohort}`)
-  ]);
-  const active = new Set(memberships.map(m => m.user_id));
+function scheduledGroup(groups, label, schedule, round) {
+  const matches = groups.filter(g => (team(g.name) || g.name) === (team(label) || label) &&
+    g.talk_meetings.some(m => m.week_number === 2 * round - 1 && Date.parse(m.starts_at) === schedule.start));
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function readWebsite(groups, profiles, members, cases) {
   const matches = new Map();
   const normalized = value => value?.normalize('NFC').replace(/\s+/g, '');
+  const aliases = row => {
+    const name = normalized(readText(row.properties['이름']));
+    const nick = normalized(readText(row.properties['닉네임']));
+    return [name, nick, nick && name && nick + '(' + name + ')'].filter(Boolean);
+  };
   for (const { member, schedule, round, group } of cases) {
     if (!schedule || matches.has(`${member.id}:${round}`)) continue;
     const week = 2 * round - 1;
-    const matchingGroups = groups.filter(g => (team(g.name) || g.name) === (team(group) || group) && g.talk_meetings.some(m => m.week_number === week && Date.parse(m.starts_at) === schedule.start));
-    const name = normalized(readText(member.properties['이름']));
-    const profilesWithName = profiles.filter(p => normalized(p.full_name) === name && active.has(p.id));
-    const uniqueMember = members.filter(m => normalized(readText(m.properties['이름'])) === name).length === 1;
-    const candidate = name && uniqueMember && profilesWithName.length === 1 ? profilesWithName[0] : null;
-    const profile = matchingGroups.length === 1 && memberships.some(m => m.user_id === candidate?.id && m.group_id === matchingGroups[0].id) ? candidate : null;
+    const matched = scheduledGroup(groups, group, schedule, round);
+    const names = aliases(member);
+    const candidates = profiles.filter(p => names.includes(normalized(p.full_name)));
+    const candidate = candidates.length === 1 ? candidates[0] : null;
+    const profile = candidate && matched && candidate.group_id === matched.id &&
+      members.filter(m => aliases(m).includes(normalized(candidate.full_name))).length === 1 ? candidate : null;
     matches.set(`${member.id}:${round}`, {
-      venue: matchingGroups.length === 1 ? matchingGroups[0].talk_meetings.find(m => m.week_number === week)?.venue : undefined,
-      questionOpens: matchingGroups.length === 1 ? (round === 1 ? at(schedule.start, -14, '00:00') : schedule.start - 7 * DAY) : NaN,
-      recordOpens: matchingGroups.length === 1 ? at(schedule.start, 1, '00:00') : NaN,
-      question: profile ? answers.some(a => a.user_id === profile.id && a.week_number === week) : undefined,
-      record: profile ? answers.some(a => a.user_id === profile.id && a.week_number === week + 1) : undefined,
-      introduction: profile ? Boolean(profile.introduction_word?.trim() && profile.bio?.trim()) : undefined
+      venue: matched?.talk_meetings.find(m => m.week_number === week)?.venue?.trim(),
+      questionOpens: matched ? (round === 1 ? at(schedule.start, -14, '00:00') : schedule.start - 7 * DAY) : NaN,
+      recordOpens: matched ? at(schedule.start, 1, '00:00') : NaN,
+      question: profile?.completed_weeks.includes(week),
+      record: profile?.completed_weeks.includes(week + 1),
+      introduction: profile?.introduced
     });
   }
   return matches;
@@ -123,9 +127,9 @@ function draftFor(entry, templates, now, website, party) {
   const values = { '이름': name, '기수': COHORT, '책 제목': BOOKS[round - 1], '중간 후기 링크': midpointLink, '회차 후기 링크': midpointLink,
     '전체 기수 후기 링크': `${SITE}/membership/review?event=cohort`, '파티 후기 링크': `${SITE}/membership/review?event=party` };
   let reason;
-  let followUp;
+  let followUp, audience;
   if (schedule) Object.assign(values, {
-    '날짜·요일·시간': meetingLabel(schedule.start), '장소': schedule.place, '장소·주소': web.venue,
+    '날짜·요일·시간': meetingLabel(schedule.start), '장소': web.venue, '장소·주소': web.venue,
     '책 제목·준비물': `${BOOKS[round - 1]}${schedule.supplies === '없음' ? '' : ` · ${schedule.supplies || '[확인 필요: 준비물]'}`}`,
     '날짜': dateLabel(at(schedule.start, -2)), '날짜·일요일': dateLabel(schedule.recordDue),
     '주차': week, '마감 날짜': dateLabel(at(schedule.start, -2)),
@@ -144,6 +148,7 @@ function draftFor(entry, templates, now, website, party) {
     const needsIntro = round === 1 && index === 1 && web.introduction === false && !introDone;
     if (index === 5 && complete === true) return null;
     if (index === 1) {
+      audience = [complete === undefined ? '질문 작성 여부 확인' : complete ? '장소 안내' : '장소 안내 + 사전 질문 마감', needsIntro && '자기소개'].filter(Boolean).join(' + ');
       const reminder = templates.templates?.['8-1']?.match(/\[(사전 질문 미작성인 경우:[^\]]+)\]/)?.[1];
       if (reminder) values[reminder] = complete === false ? `오늘 밤 11시 59분까지 사전 질문을 작성해 주세요.\n${talk(week)}` : '\u200B';
 
@@ -153,7 +158,7 @@ function draftFor(entry, templates, now, website, party) {
     const intro = templates.templates?.['8-1']?.match(/\[(첫 모임이며[^\]]+)\]/)?.[1];
     if (intro) values[intro] = needsIntro ? `자기소개도 함께 부탁드려요. 자기소개는 현재 기수 동료들에게만 보여요.\n${talk(0)}` : '\u200B';
   }
-  if ((index === 1 || index === 2) && !web.venue?.split('\n').slice(1).some(line => line.trim())) reason = '내 모임에 확정 장소와 주소를 게시한 뒤 안내하세요.';
+  if ((index === 1 || index === 2) && !publishedVenue(web.venue)) reason = '내 모임에 확정 장소와 주소를 게시한 뒤 안내하세요.';
   if (index === 6) {
     if (select(p, '파티 초대 대상') === '제외') return null;
     if (!party.ready || !Number.isFinite(party.deadline) || party.deadline <= now) reason = '파티 일정·장소·신청 기한을 확정하세요. 미확정이면 참석 의향을 먼저 확인하세요.';
@@ -167,10 +172,10 @@ function draftFor(entry, templates, now, website, party) {
     if (attendance === '결석' || (attendance !== '참석' && select(p, '파티 초대 대상') === '제외')) return null;
     if (attendance !== '참석') reason = '파티 출석을 기록하고 실제 참석자에게만 보내세요.';
   }
-  const draft = renderMessage(templates, ['8', '8-1', '8-2', '10', '9', '9-1', '11', '12', '13'][index], values).replaceAll('\u200B', '').trim();
+  const draft = renderMessage(templates, MESSAGE_KEYS[index], values).replaceAll('\u200B', '').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n').trim();
   if (index === 6 && reason) return { reason, draft: '파티 정보와 대상이 확인되면 초대 문자 초안을 보내드립니다.' };
   if (!reason && /확인 필요:/.test(draft)) reason = '문자 초안에 표시된 빈 정보와 기준 문서를 확인하세요.';
-  return { draft, reason, followUp };
+  return { draft, reason, followUp, audience };
 }
 
 export async function runCohortOperations({ now, dryRun, query, db, ensurePage, notion, state, save, send, templates, checkTime, dailyAgenda, dailySent = false }) {
@@ -278,13 +283,20 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
     }
   }
   const result = { confirmed: members.length, waiting, rows: byKey.size, missing, changes, due: dueEntries.length, mails: 0 };
+  let agendaData;
   let website = new Map();
   if ([...agendaEntries, ...(dryRun ? [] : dueEntries)].some(e => [0, 1, 2, 4, 5].includes(e.index))) {
-    try { website = await readWebsite(db, members, cases); } catch { result.website = '확인 필요'; }
+    try {
+      agendaData = await db('rpc/first_cohort_agenda_data', 'POST', {});
+      let profiles = [];
+      try { profiles = await db('rpc/first_cohort_meeting_progress', 'POST', {}); }
+      catch { result.progress = '확인 필요'; }
+      website = readWebsite(agendaData.groups, profiles, members, cases);
+    } catch { result.website = '확인 필요'; }
   }
   async function checkMeetingAgenda() {
     let allMembers;
-    const { applications, groups: webGroups } = await db('rpc/first_cohort_agenda_data', 'POST', {});
+    const { applications, groups: webGroups } = agendaData ?? await db('rpc/first_cohort_agenda_data', 'POST', {});
     if (dailyAgenda) {
       allMembers = await query(MEMBERS);
       const { notices, unmatched } = admissionReminders(allMembers, applications.filter(a => isDailyRecipient(a.name)), webGroups, now);
@@ -320,44 +332,65 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
         }).map(m => readText(m.properties['이름'])).filter(isDailyRecipient).sort();
         const web = webGroup && { group: webGroup, meeting: webGroup.talk_meetings.find(m => m.week_number === 2 * round - 1) };
         const names = participants.filter(m => select(m.properties, '역할') !== '가이드').map(m => readText(m.properties['이름'])).sort();
-        const group = { schedule, round, guide, web, announced, names, heading: heading(groupLabel(g), round, schedule) };
+        const venue = scheduledGroup(webGroups, groupLabel(g), schedule, round)?.talk_meetings.find(m => m.week_number === 2 * round - 1)?.venue?.trim();
+        const group = { schedule, round, guide, web, venue, announced, names, heading: heading(groupLabel(g), round, schedule) };
         const key = schedule.teamId + ':' + round;
         if (dailyAgenda) snapshots[key] = compareMeeting(group, previous[key], now);
         groups.push({ ...group, change: snapshots[key]?.change });
       }
     }
     if (!dryRun) await watchMeetingChanges({ groups, now, dailySent, state, save, send });
+    if (!dailyAgenda && !dryRun) {
+      const published = groups.filter(g => g.schedule.end >= now && publishedVenue(g.venue));
+      const keys = published.map(g => g.schedule.teamId + ':' + g.schedule.start).sort().join(',');
+      if (keys && keys !== (await state('cohort:1:published-venues'))?.keys) {
+        await meetingAgenda({ day, groups: published, query, ensurePage, notion, venuesOnly: true });
+        await save('cohort:1:published-venues', { keys });
+      }
+    }
     if (dailyAgenda) {
       if (!dryRun && JSON.stringify(previous) !== JSON.stringify(snapshots)) await save(snapshotKey, snapshots);
       if (!groups.length) warnings.push('모임 일정표에서 회차 날짜와 시간을 확인하세요.');
       const messages = [];
       const notices = new Map();
+      const covered = new Set();
       for (const e of agendaEntries) {
         const name = readText(e.member.properties['이름']);
         if (!isDailyRecipient(name)) continue;
+        covered.add(e.page.id + ':' + DUE[e.index]);
         const output = draftFor(e, templates, now, website, party);
         if (!output) continue;
         const label = e.index === 1 ? '전원 장소 안내 · 미작성자 마감 알림' : e.index === MIDPOINT_REVIEW ? '중간 후기 요청' : DUE[e.index];
-        const action = now >= e.end ? '발송 기한이 지났습니다. 발송 이력과 후속 조치 필요 여부를 확인하세요.' :
+        const expired = now >= e.end;
+        const action = expired ? '발송 이력을 확인하세요. 이미 보냈다면 체크만 하고, 기한이 지난 문자는 다시 보내지 마세요.' :
           [output.reason, output.followUp, output.draft].filter(Boolean).join('\n');
         const group = heading(e.group, e.round, e.schedule);
         const key = JSON.stringify([e.due, group, e.index]);
-        if (!notices.has(key)) notices.set(key, { day: koreanDay(e.due), heading: group, label: timeLabel(e.due) + ' ' + label, entries: [] });
-        notices.get(key).entries.push({ name, action, url: e.page.url });
+        if (!notices.has(key)) notices.set(key, { day: koreanDay(e.due), heading: group, expired, index: e.index, start: e.schedule?.start ?? e.due, group: e.group, time: timeLabel(e.due),
+          venue: e.index === 1 ? website.get(e.member.id + ':' + e.round)?.venue : null, label, entries: [] });
+        notices.get(key).entries.push({ name, action, audience: output.audience, url: e.page.url });
       }
-      for (const { day, heading, label, entries } of notices.values()) {
+      for (const { day, heading, label, entries, expired, index, group, start, time, venue } of notices.values()) {
         const names = entries.map(e => e.name).sort((a, b) => a.localeCompare(b, 'ko'));
         const drafts = new Map();
         for (const e of entries) {
           const draft = entries.length > 1 && e.name ? e.action.replaceAll(e.name + '님', '[이름]님') : e.action;
-          if (!drafts.has(draft)) drafts.set(draft, []);
-          drafts.get(draft).push(e.name);
+          if (!drafts.has(draft)) drafts.set(draft, { recipients: [], audience: e.audience });
+          drafts.get(draft).recipients.push(e.name);
         }
-        const details = [...drafts].map(([draft, recipients]) => (drafts.size > 1 ? '(' + recipients.join(', ') + ')\n' : '') + draft);
+        const details = [...drafts].sort(([a], [b]) => a.length - b.length).map(([draft, { recipients, audience: kind }], i) => {
+          const audience = drafts.size > 1 ? (i + 1) + '. ' + recipients.sort((a, b) => a.localeCompare(b, 'ko')).join(', ') + (kind ? ' · ' + kind : '') + '\n\n' : '';
+          return audience + draft;
+        });
         const link = entries.length === 1 ? entries[0].url : 'https://app.notion.com/p/41caf476cad58120aed2fb765fd3881a';
-        messages.push({ day, heading, body: label + ' (' + names.join(', ') + ')\n' + details.join('\n') + '\n처리 확인 · ' + link });
-    }
-    await dailyAgenda(await meetingAgenda({ day, groups, messages, warnings, query, ensurePage, preview: dryRun }), allMembers);
+        const title = MESSAGE_KEYS[index] + '번 · ' + time + ' ' + label + ' (' + names.join(', ') + ')';
+        const summary = time + ' · ' + MESSAGE_KEYS[index] + '번 · ' + group + ' ' + label + ' (' + names.length + '명)';
+        const body = expired ? group + ' ' + title + '\n' + entries[0].action + '\n' + link :
+          title + (venue ? '\n' + venue : '') + '\n\n' + details.join('\n\n') + '\n\n발송 확인 · ' + link;
+        messages.push({ day, heading, start, expired, index, summary, body });
+      }
+      const sections = await meetingAgenda({ day, groups, messages, warnings, query, ensurePage, notion, preview: dryRun });
+      await dailyAgenda(sections.text, allMembers, { ...sections, covered });
     }
   }
   if (dailyAgenda || dailySent) {

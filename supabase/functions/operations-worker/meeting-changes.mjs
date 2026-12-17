@@ -1,4 +1,5 @@
 import { koreanDay, when } from './domain.mjs';
+import { publishedVenue } from './meeting-agenda.mjs';
 
 const watchKey = 'cohort:1:intraday-meetings';
 const sourceFields = {
@@ -74,7 +75,8 @@ export async function watchMeetingChanges({ groups, now, dailySent, state, save,
       webPlace: (web?.meeting?.venue || web?.group.venue || '').trim() };
     next.meetings[key] = current;
     if (!old || !dailySent || ![old.start, current.start, old.webStart, current.webStart].some(t => t != null && koreanDay(t) === day)) continue;
-    const changed = Object.keys(sourceFields).filter(field => current[field] !== old[field]);
+    const firstVenue = !publishedVenue(old.webPlace) && publishedVenue(current.webPlace);
+    const changed = Object.keys(sourceFields).filter(field => current[field] !== old[field] && !(firstVenue && field === 'webPlace'));
     const sync = { ...old.sync };
     const copied = new Set();
     const mismatches = [];
@@ -115,7 +117,9 @@ export function compareMeeting(group, previous, now) {
     '가이드': guide || '배정 확인',
     '웹 가이드 배정': web?.group.guide_assignments?.map(g => g.user_id).sort().join(',') || ''
   };
-  const changed = previous ? Object.keys(details).filter(k => previous.details[k] !== details[k]) : [];
+  // 지역만 표시되다가 처음 주소가 게시되면 8-1번과 8-2번에서 안내합니다.
+  const firstVenue = !publishedVenue(previous?.details['회원 화면 장소']) && publishedVenue(details['회원 화면 장소']);
+  const changed = previous ? Object.keys(details).filter(k => previous.details[k] !== details[k] && !(firstVenue && k === '회원 화면 장소')) : [];
   let change = previous?.change ?? null;
   if (changed.length && (announced.length || previous.announced.length) && Math.max(schedule.end, previous.end) >= now) {
     const targets = [...new Set([...previous.announced, ...announced])].join(', ');

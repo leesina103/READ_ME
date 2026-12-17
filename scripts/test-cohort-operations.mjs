@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { COHORT_TASKS, runCohortOperations, sessionSchedule } from '../supabase/functions/operations-worker/cohort-operations.mjs';
-import { MEMBERS, TASKS, readText, text, title } from '../supabase/functions/operations-worker/domain.mjs';
+import { MEMBERS, BOARD, readText, text, title } from '../supabase/functions/operations-worker/domain.mjs';
 
 const date = start => ({ date: { start } });
 const option = name => ({ select: { name } });
@@ -28,27 +28,27 @@ const members = [person('a', '가 회원', '금요일 15:00–18:00'), person('b
 const rows = [], notices = [], states = new Map();
 const applicants = [], staffTasks = [];
 const cutoff = '2027-01-06T19:00:00+09:00';
+members[0].properties['닉네임'] = text('별');
+let venue = '모임 공간\n테스트 주소', introduced = true;
 let answered = true, failMail = false;
 const match = () => schedules.flatMap((s, group) => [1, 2, 3, 4].map(round => ({ group, round, at: new Date(sessionSchedule(s, round).start).toISOString() })));
-const run = (at, dryRun = false, dailyAgenda) => runCohortOperations({ now: Date.parse(at), dryRun, dailyAgenda, templates: { templates: template }, checkTime() {},
-  query: async source => source === MEMBERS ? members : source === COHORT_TASKS ? rows : source === TASKS ? staffTasks : schedules,
+const run = (at, dryRun = false, dailyAgenda, dailySent = false) => runCohortOperations({ now: Date.parse(at), dryRun, dailyAgenda, dailySent, templates: { templates: template }, checkTime() {},
+  query: async source => source === MEMBERS ? members : source === COHORT_TASKS ? rows : source === BOARD ? staffTasks : schedules,
   db: async path => {
-    if (path.endsWith('first_cohort_agenda_data')) return { applications: applicants, groups: [{ id: 1, name: '금요일', talk_meetings: [] }] };
-    if (path.startsWith('cohorts?')) return [{ starts_at: '2026-12-14T00:00:00+09:00' }];
-    if (path.startsWith('talk_groups?')) return ['금요일', '토요일'].map((name, i) => ({ id: i + 1, name, venue: '테스트 주소', talk_meetings: match().filter(m => m.group === i).map(m => ({ week_number: 2 * m.round - 1, starts_at: m.at, venue: "모임 공간\n테스트 주소" })) }));
-    if (path.startsWith('talk_group_members?')) return [{ user_id: 'a', group_id: 1 }];
-    if (path.startsWith('profiles?')) return [{ id: 'a', full_name: '가 회원', introduction_word: '리미', bio: '소개' }];
-    if (path.startsWith('completed_talk_weeks?')) return answered ? [{ user_id: 'a', week_number: 3 }] : [];
+    if (path.endsWith('first_cohort_agenda_data')) return { applications: applicants, groups: ['금요일', '토요일'].map((name, i) => ({
+      id: i + 1, name, talk_meetings: match().filter(m => m.group === i).map(m => ({ week_number: 2 * m.round - 1, starts_at: m.at, venue }))
+    })) };
+    if (path.endsWith('first_cohort_meeting_progress')) return [{ group_id: 1, full_name: '별', introduced, completed_weeks: answered ? [1, 3] : [] }];
     throw new Error('예상하지 않은 웹 조회');
   },
   ensurePage: async (source, keyProperty, key, properties) => {
     const page = { id: key, url: 'https://notion.invalid/' + key, properties: { ...properties, [keyProperty]: text(key) } };
-    (source === TASKS ? staffTasks : rows).push(page);
+    (source === BOARD ? staffTasks : rows).push(page);
     return page;
   },
   notion: async (path, method, { properties }) => {
     assert.equal(method, 'PATCH');
-    const page = rows.find(r => 'pages/' + r.id === path);
+    const page = [...rows, ...staffTasks].find(r => 'pages/' + r.id === path);
     Object.assign(page.properties, properties);
     return page;
   },
@@ -179,17 +179,47 @@ assert.match(await daily('2026-12-05'), /미입금인 경우에만/);
 applicant.properties['회비 납부'] = option('납부');
 assert.doesNotMatch(await daily('2026-12-05'), /미입금인 경우에만/);
 row('a', 1).properties['사전 질문 안내'] = { checkbox: true };
+venue = '장소 이름만';
 await daily('2026-12-11', false);
 assert.match(agenda, /가이드 접근 확인 · 나 회원/);
 assert.match(agenda, /인쇄 담당 확정/);
 const prep = staffTasks.find(t => t.id.includes('발제문 초안 확인'));
-prep.properties['상태'] = { status: { name: '완료' } };
+prep.properties['상태'] = { select: { name: '완료' } };
 schedules[0].properties['장소'] = text('새 금요 장소');
 await daily('2026-12-12', false);
 assert.match(agenda, /변경 안내 확인 · 운영 장소 · 모임 장소 → 새 금요 장소[\s\S]*기존 안내 대상\(가 회원\)/);
 assert.doesNotMatch(agenda.split('토요일 모임')[0], /발제문 초안 확인/);
 const change = staffTasks.find(t => t.id.includes(':change:'));
-change.properties['상태'] = { status: { name: '완료' } };
+change.properties['상태'] = { select: { name: '완료' } };
 await daily('2026-12-13', false);
 assert.ok(!agenda.includes(change.url), '완료한 회차의 변경 안내만 제외');
+await daily('2026-12-16', false);
+const post = staffTasks.find(t => t.id.includes('금요일:1:') && t.id.endsWith('장소 게시'));
+assert.equal(post.properties['상태'].select.name, '대기');
+assert.match(agenda, /확정 장소와 주소를 게시/);
+venue = '모임 공간\n테스트 주소';
+answered = true;
+await run('2026-12-16T10:00:00+09:00', false, undefined, true);
+assert.equal(post.properties['상태'].select.name, '완료', '오전 메일 이후 주소를 등록해도 다음 점검에서 완료');
+const complete = await daily('2026-12-16', false);
+assert.match(complete, /대상별 문자 초안[\s\S]*오늘 · 8-1번[\s\S]*가 회원 · 장소 안내/);
+assert.doesNotMatch(complete, /변경 안내 확인 · 회원 화면 장소/, '처음 주소를 게시할 때 변경 안내를 만들지 않음');
+assert.match(complete, /변경 안내 확인 · 운영 장소/, '다른 회차에 남은 변경 안내는 보존');
+venue = '다른 모임 공간\n다른 주소';
+assert.match(await daily('2026-12-16'), /변경 안내 확인 · 회원 화면 장소 · 모임 공간\n테스트 주소 → 다른 모임 공간\n다른 주소/);
+venue = '모임 공간\n테스트 주소';
+assert.equal(post.properties['상태'].select.name, '완료');
+assert.doesNotMatch(complete.split('토요일 모임')[0], /장소 게시|오늘 밤 11시 59분|자기소개도 함께|\n{3}/);
+answered = false;
+introduced = false;
+assert.match(await daily('2026-12-16'), /오늘 밤 11시 59분[\s\S]*자기소개도 함께/);
+members[1].properties['닉네임'] = text('별');
+assert.doesNotMatch(await daily('2026-12-16'), /자기소개도 함께/, '닉네임이 겹치면 작성 상태를 추정하지 않음');
+delete members[1].properties['닉네임'];
+const tomorrow = await daily('2026-12-17');
+assert.match(tomorrow, /발송 이력을 확인하세요[\s\S]*대상별 문자 초안[\s\S]*오늘 · 8-2번/);
+assert.doesNotMatch(tomorrow.split('대상별 문자 초안')[1], /이전 미확인/);
+assert.doesNotMatch(tomorrow, /전날 준비|등록 장소 ·/);
+assert.match(tomorrow, /모임 공간\n테스트 주소 관계의 언어/);
+assert.doesNotMatch(tomorrow, /확인 필요: 장소·주소/);
 console.log('회원별 기한·승인, 모임 연결 사유, 준비 완료 제외, 변경 안내와 완료 저장 재조회 통과');

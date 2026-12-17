@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createWorker } from '../supabase/functions/operations-worker/worker.mjs';
 import { notionAgenda } from '../supabase/functions/operations-worker/notion-agenda.mjs';
-import { TASKS, MEMBERS, LEDGER, text, title } from '../supabase/functions/operations-worker/domain.mjs';
+import { BOARD, TASKS, MEMBERS, LEDGER, text, title } from '../supabase/functions/operations-worker/domain.mjs';
 import { manualMessageDocument } from './fixtures/manual-message-document.mjs';
 import { interviewDocumentId, interviewDocumentChange } from '../supabase/functions/operations-worker/interview-document.mjs';
 
@@ -60,6 +60,23 @@ const interviewDoc = { revisionId: 'revision', body: { content: [templateTitle, 
 }
 
 const states = new Map(), pages = new Map(), emails = [];
+// 현황판과 회원별 발송 기록이 겹쳐도 한 번만 안내하고, 다른 모임의 업무는 남깁니다.
+{
+  const day = '2026-12-17';
+  const member = { id: 'one', properties: { '이름': title('테스트'), '참여 상태': { select: { name: '확정' } } } };
+  const session = { id: 'session', properties: {
+    '회원': { relation: [{ id: member.id }] }, '모임': text('토요일'), '회차': { number: 1 },
+    '사전 질문 마감 알림 예정': { date: { start: day } }, '실천과 기록 안내 예정': { date: { start: '2026-12-21' } }
+  } };
+  const board = [['[8-1번] 토요일 마감 문자', day], ['[8-1번] 금요일 마감 문자', day],
+    ['[9번] 공통 안내', '2026-12-21'], ['1회차 아웃풋 질문 작성', '2026-12-22']].map(([task, start], i) => ({
+    id: 'task' + i, url: 'https://notion.invalid/task' + i, properties: { '할 일': title(task), '목표 마감일': { date: { start } } }
+  }));
+  const meetings = { tasks: ['오늘 문자 1건'], drafts: ['대상별 문자 초안', '테스트님 안녕하세요'], coveredSteps: new Set(), covered: new Set(['session:사전 질문 마감 알림']) };
+  const report = await notionAgenda({ day, meetings, query: async id => id === MEMBERS ? [member] : id === BOARD ? board : id.startsWith('41caf476') ? [session] : [], notion: async () => ({ markdown: '' }) });
+  assert.match(report.text, /지금 할 일[\s\S]*일정 확인[\s\S]*금요일 마감 문자[\s\S]*대상별 문자 초안[\s\S]*task0[\s\S]*다음 7일 일정[\s\S]*실천과 기록 안내/);
+  assert.doesNotMatch(report.text, /토요일 마감 문자|사전 질문 마감 알림|공통 안내|기한 미정/);
+}
 const paidMembers = [], ledgerRows = [];
 const meetingSchedules = [];
 const webGroups = [];
@@ -90,6 +107,7 @@ async function mock(url, options = {}) {
   const ok = data => new Response(JSON.stringify(data), { status: 200 });
   if (u.hostname === 'db.invalid') {
     if (u.pathname.endsWith('first_cohort_agenda_data')) return ok({ applications: [], groups: webGroups });
+    if (u.pathname.endsWith('first_cohort_meeting_progress')) return ok([]);
     if (u.pathname.endsWith('first_cohort_member_progress')) return ok([progressProfile]);
     if (u.pathname.endsWith('first_cohort_confirmations')) return ok(confirmations);
     if (u.pathname.endsWith('interview_applications')) return ok([structuredClone(booking)]);
@@ -107,22 +125,23 @@ async function mock(url, options = {}) {
   if (failNotion) return new Response('{}', { status: 503 });
   if (u.pathname.endsWith('/markdown')) return ok({ markdown: u.pathname.includes('/6/') ? '- [ ] 현황판 하위 체크' : '<toggle>\n공통 준비\n- [ ] 본문 미완료\n- [x] 본문 완료\n</toggle>', truncated: false });
   if (u.pathname.includes('/query')) {
-    if (u.pathname.includes('42baf476-cad5-816a-82f1-000b4b524d7e')) return ok({ results: [6, 20, 21].map(d => ({ id: String(d), properties: { '할 일': title('현황판 업무 ' + d), '목표 마감일': { date: { start: '2026-11-' + String(d).padStart(2, '0') } } } })), has_more: false });
+    const board = u.pathname.includes(BOARD);
     if (u.pathname.includes('f0ecf5eb-e1d2-4ee3-9307-cf054eb988b6')) return ok({ results: meetingSchedules, has_more: false });
     if (u.pathname.includes(MEMBERS) && !body.filter) return ok({ results: [progressMember, ...createdMembers], has_more: false });
     if (u.pathname.includes(MEMBERS) && body.filter?.property === '회비 납부') return ok({ results: paidMembers, has_more: false });
     if (u.pathname.includes(LEDGER)) {
       assert.equal(body.filter?.property, '입금 기록 키');
-      return ok({ results: ledgerRows, has_more: false });
+      return ok({ results: ledgerRows.filter(r => body.filter.rich_text.equals === `member:${r.member}:cohort:1:payment`), has_more: false });
     }
-    if (!u.pathname.includes(TASKS)) return ok({ results: [], has_more: false });
+    if (!board && !u.pathname.includes(TASKS)) return ok({ results: [], has_more: false });
     const f = body.filter;
     const rows = [...pages.values()].filter(p => {
-      if (p.in_trash) return false;
+      if (p.in_trash || board !== Boolean(p.properties['할 일'])) return false;
       if (f?.rich_text?.starts_with) return p.properties[f.property]?.rich_text?.[0]?.text?.content.startsWith(f.rich_text.starts_with);
       if (f?.rich_text) return p.properties[f.property]?.rich_text?.[0]?.text?.content === f.rich_text.equals;
       return true;
     });
+    if (board && !f) rows.push(...[6, 20, 21].map(d => ({ id: String(d), properties: { '할 일': title('현황판 업무 ' + d), '목표 마감일': { date: { start: '2026-11-' + String(d).padStart(2, '0') } } } })));
     return ok({ results: rows, has_more: false });
   }
   if (u.pathname.endsWith('/pages')) {
@@ -131,7 +150,7 @@ async function mock(url, options = {}) {
       createdMembers.push(member);
       return ok(member);
     }
-    assert.equal(body.parent.data_source_id, TASKS);
+    assert.equal(body.parent.data_source_id, body.properties['할 일'] ? BOARD : TASKS);
     const id = String(pages.size + 1), page = { id, url: `https://notion.invalid/${id}`, properties: body.properties };
     pages.set(id, page); return ok(page);
   }
@@ -221,7 +240,8 @@ try {
   assert.equal(progressMember.properties['멤버 소개 작성 완료'].checkbox, true, '다음 대조 때 작성 완료를 반영함');
   const daily = emails.find(email => email.body.subject.includes('운영 할 일'));
   assert.ok(daily, '오전 9시 집계 메일을 생성함');
-  assert.match(daily.body.text, /대상: 테스트[\s\S]*1기 납부 자료[\s\S]*가계부와 회원 명단이 일치합니다[\s\S]*서비스 점검:/);
+  assert.match(daily.body.text, /지금 할 일[\s\S]*서비스 점검[\s\S]*대상: 테스트[\s\S]*다음 7일 일정/);
+  assert.doesNotMatch(daily.body.text, /해당 없음\(운영 점검\)|추가로 확인할 납부|기한 미정/);
   assert.match(daily.body.text, /오늘 오전 9:10/);
   assert.match(daily.body.text, /https:\/\/meet\.google\.com\/test/);
   assert.doesNotMatch(daily.body.text, /30분 후|시작 30분 전에 문자로/);
@@ -237,18 +257,27 @@ try {
   const paid = { '이름': title('가계부테스트'), '회비 납부': { select: { name: '납부' } }, '입금자명': text('입금자'), '실제 입금액': { number: 60000 }, '입금일': { date: { start: '2026-11-12' } } };
   paidMembers.push({ id: 'paid', properties: paid }, { id: 'missing', properties: { ...paid, '이름': title('누락테스트'), '입금자명': text('') } });
   paidMembers.push({ id: 'other-day', properties: { ...paid, '이름': title('다른날테스트'), '입금일': { date: { start: '2026-11-11' } } } });
-  ledgerRows.push({ properties: { '금액': { number: 50000 }, '입금자명': paid['입금자명'], '거래일': { date: { start: '2026-11-11T15:00:00Z' } } } });
+  for (const member of ['paid', 'other-day']) ledgerRows.push({ member, properties: { '금액': { number: 50000 }, '입금자명': paid['입금자명'], '거래일': { date: { start: '2026-11-11T15:00:00Z' } } } });
+  for (const id of ['confirmed', 'wrong-link', 'conflict', 'pending']) {
+    paidMembers.push({ id, properties: { '이름': title(id + '회원'), '회비 납부': paid['회비 납부'], '실제 입금액': { number: id === 'conflict' ? 50000 : null } } });
+    ledgerRows.push({ member: id, properties: {
+      '회원': { relation: [{ id: id === 'wrong-link' ? 'other' : id }] }, '기수': { number: 1 }, '구분': { select: { name: '수입' } },
+      '확인 상태': { select: { name: id === 'pending' ? '대기' : '확인 완료' } }, '금액': { number: 40000 }, '거래일': { date: { start: '2026-11-12' } }
+    } });
+  }
   states.delete('daily:2026-11-13'); states.delete('mail:daily:2026-11-13');
   emails.length = 0;
   assert.equal((await run(dailyNow)).status, 'passed');
   const reminderDaily = emails.find(email => email.body.subject.includes('운영 할 일'));
-  assert.match(reminderDaily.body.text, /D\+7 기한 지남[\s\S]*현황판 업무 6[\s\S]*D-7[\s\S]*현황판 업무 20[\s\S]*기한 미정 \d+건\n\n────────/);
+  assert.match(reminderDaily.body.text, /2026-11-06 처리 확인 · 현황판 업무 6[\s\S]*다음 7일 일정[\s\S]*현황판 업무 20/);
   assert.doesNotMatch(reminderDaily.body.text, /현황판 업무 21|본문 완료/);
-  assert.match(reminderDaily.body.text, /현황판 하위 체크 — 현황판 업무 6/);
+  assert.match(reminderDaily.body.text, /현황판 하위 체크 · 현황판 업무 6/);
   assert.match(reminderDaily.body.text, /가계부테스트 · 회원 명단과 기존 가계부의 금액 대조 필요/);
   assert.match(reminderDaily.body.text, /다른날테스트 · 회원 명단과 기존 가계부의 금액·입금일 대조 필요/);
   assert.match(reminderDaily.body.text, /누락테스트 · 회원 명단에서 입금자명 입력 필요/);
-  assert.doesNotMatch(reminderDaily.body.text, /가계부와 회원 명단이 일치합니다/);
+  assert.doesNotMatch(reminderDaily.body.text, /confirmed회원|추가로 확인할 납부 건이 없습니다/);
+  assert.match(reminderDaily.body.text, /conflict회원 · 회원 명단과 기존 가계부의 금액 대조 필요/);
+  for (const id of ['wrong-link', 'pending']) assert.ok(reminderDaily.body.text.includes(id + '회원 · 가계부 수입과 회원 연결 확인 필요'));
   assert.match(draft(reminderDaily, '30분 전 안내'), /오늘 오전 9:10/);
   assert.doesNotMatch(reminderDaily.body.text, /30분 후|시작 30분 전에 문자로/);
   assert.match(reminderDaily.body.text, /⑤ 다음 메시지 초안\n테스트님, 고맙습니다/);
@@ -261,16 +290,25 @@ try {
     return emails.find(mail => mail.body.subject.includes(day + ' 운영 할 일')).body;
   };
   const wed = await morning('2026-12-16');
-  assert.doesNotMatch(wed.text.split('토요일 모임')[1] || '', /오늘 · 가이드 사전 답변 준비/);
-  const guide = [...pages.values()].find(p => p.properties['참여자 이름'].title[0].text.content.includes('가이드 사전 답변 준비'));
-  guide.properties['상태'] = { status: { name: '완료' } };
+  assert.doesNotMatch(wed.text, /가이드 사전 답변 준비/);
+  const venueTask = [...pages.values()].find(p => p.properties['할 일']?.title[0].text.content.includes('장소 게시'));
+  assert.equal(venueTask.properties['상태'].select.name, '대기');
+  assert.equal(venueTask.properties['기수'].select.name, '1기');
+  assert.equal(venueTask.properties['목표 마감일'].date.start, '2026-12-16');
+  assert.ok(wed.text.includes(venueTask.url));
+  venueTask.properties['상태'].select.name = '완료';
   const thurs = await morning('2026-12-17');
+  assert.ok(!thurs.text.includes(venueTask.url));
+  const keys = [...pages.values()].filter(p => p.properties['할 일']).map(p => p.properties['중복 방지 키'].rich_text[0].text.content);
+  assert.equal(new Set(keys).size, keys.length);
   assert.doesNotMatch(thurs.text, /가이드 사전 답변 준비 — 금요일 · 1회차/);
-  const friday = thurs.text.split('오늘 모임별로 할 일')[1].split('토요일 모임')[0];
-  assert.match(friday, /오늘 · 전날 준비/);
-  assert.match(friday, /이전 미확인 .*장소 게시/);
-  assert.doesNotMatch(friday, /가이드 사전 답변 준비/);
-  assert.match(thurs.html, /토요일 모임[\s\S]*가이드 사전 답변 준비[\s\S]*온라인 사전 질문[\s\S]*\/guide/);
+  const friday = thurs.text.split('지금 할 일')[1].split('토요일 모임')[0];
+  assert.doesNotMatch(thurs.text + thurs.html, /전날 준비/);
+  assert.ok(!keys.some(k => k.endsWith(':전날 준비')));
+  assert.doesNotMatch(friday, /장소 게시|가이드에게 최종 발제문/);
+  assert.doesNotMatch(thurs.html, /가이드 사전 답변 준비/);
+  assert.ok(!keys.some(k => k.includes('가이드 사전 답변 준비')));
+  assert.match(thurs.text, /토요일 모임[\s\S]*오늘 · 장소 게시/);
   const count = emails.length;
   await morning('2026-12-17');
   assert.equal(emails.length, count);

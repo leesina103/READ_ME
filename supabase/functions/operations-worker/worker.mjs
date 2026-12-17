@@ -5,7 +5,7 @@ import { loadMessageTemplates, stageMessages, bookingMessages, needsConfirmation
 import { runCohortOperations } from './cohort-operations.mjs';
 import { syncConfirmedMembers, syncMemberProgress } from './member-progress.mjs';
 import { taskField } from './domain.mjs';
-import { notionAgenda } from './notion-agenda.mjs';
+import { dailySummary, notionAgenda } from './notion-agenda.mjs';
 import { interviewDocumentChange, interviewDocumentId } from './interview-document.mjs';
 
 function interviewCheckNotice(name, start, url) {
@@ -202,16 +202,25 @@ export function createWorker(env, fetcher = fetch) {
     const notes = [];
     for (const member of await query(MEMBERS, { property: '회비 납부', select: { equals: '납부' } })) {
       const value = payment(member);
+      let row;
       if (value.issues) {
-        notes.push(`${readText(member.properties['이름'])} · 회원 명단에서 ${value.issues.join(', ')}`);
-        continue;
+        const found = await query(LEDGER, { property: '입금 기록 키', rich_text: { equals: value.key } });
+        const p = found.length === 1 && found[0].properties;
+        const amount = p?.['금액']?.number;
+        if (p?.['회원']?.relation?.length !== 1 || p['회원'].relation[0].id !== member.id ||
+            p['기수']?.number !== 1 || p['구분']?.select?.name !== '수입' || p['확인 상태']?.select?.name !== '확인 완료' ||
+            !Number.isSafeInteger(amount) || amount <= 0 || !Number.isFinite(Date.parse(p['거래일']?.date?.start))) {
+          notes.push(found.length ? `${value.name} · 가계부 수입과 회원 연결 확인 필요` : `${value.name} · 회원 명단에서 ${value.issues.join(', ')}`);
+          continue;
+        }
+        row = found[0];
       }
-      const row = await ensurePage(LEDGER, '입금 기록 키', value.key, { '내역': title(`1기 회비 · ${value.name}`), '거래일': { date: { start: value.date } }, '구분': { select: { name: '수입' } }, '금액': { number: value.amount }, '입금자명': text(value.payer), '기수': { number: 1 }, '회원': { relation: [{ id: member.id }] }, '잔액 요약': { relation: [{ id: '428af476-cad5-817c-8180-efcddbfed368' }] }, '확인 상태': { select: { name: '확인 완료' } }, '근거 링크': { url: member.url } });
+      row ??= await ensurePage(LEDGER, '입금 기록 키', value.key, { '내역': title(`1기 회비 · ${value.name}`), '거래일': { date: { start: value.date } }, '구분': { select: { name: '수입' } }, '금액': { number: value.amount }, '입금자명': text(value.payer), '기수': { number: 1 }, '회원': { relation: [{ id: member.id }] }, '잔액 요약': { relation: [{ id: '428af476-cad5-817c-8180-efcddbfed368' }] }, '확인 상태': { select: { name: '확인 완료' } }, '근거 링크': { url: member.url } });
       const differences = [];
-      if (row.properties['금액']?.number !== value.amount) differences.push('금액');
-      if (readText(row.properties['입금자명']).trim() !== value.payer) differences.push('입금자명');
+      if (value.amount != null && row.properties['금액']?.number !== value.amount) differences.push('금액');
+      if (value.payer && readText(row.properties['입금자명']).trim() !== value.payer) differences.push('입금자명');
       const transactionDate = row.properties['거래일']?.date?.start;
-      if (!transactionDate || koreanDay(transactionDate) !== koreanDay(value.date)) differences.push('입금일');
+      if (value.date && (!transactionDate || koreanDay(transactionDate) !== koreanDay(value.date))) differences.push('입금일');
       if (differences.length) notes.push(`${value.name} · 회원 명단과 기존 가계부의 ${differences.join('·')} 대조 필요`);
     }
     return notes;
@@ -231,8 +240,11 @@ export function createWorker(env, fetcher = fetch) {
     }
     const day = koreanDay(now);
     if (dailyReport && dryRun) {
-      const report = await notionAgenda({ day, notion, query, bookings });
-      return { status: 'preview', ...report };
+      let meetings;
+      await runCohortOperations({ now, dryRun, query, db, state, templates: await loadMessageTemplates(env, fetcher), checkTime,
+        dailyAgenda: (_, members, sections) => { meetings = sections; } });
+      const { text, dated, undated } = await notionAgenda({ day, notion, query, bookings, meetings });
+      return { status: 'preview', text, dated, undated };
     }
     if (dryRun) {
       const pages = await query(TASKS, { property: '상태', status: { does_not_equal: '완료' } });
@@ -258,7 +270,7 @@ export function createWorker(env, fetcher = fetch) {
       const afterNine = dailyReport || now >= Date.parse(`${day}T09:00:00+09:00`);
       const dailyState = afterNine && await state(`daily:${day}`);
       const dailyDue = afterNine && (!dailyState || (dailyReport && !dailyState.groupedNotices));
-      let agenda;
+      let agenda, meetings;
       let admissionMembers = [];
       try {
         await syncConfirmedMembers({ db, query, notion, state, save });
@@ -268,16 +280,10 @@ export function createWorker(env, fetcher = fetch) {
       } catch (error) { errors.push(`회원 진행 체크: ${error.message}`); }
       try {
         cohort = await runCohortOperations({ now, dryRun, query, db, ensurePage, notion, state, save, send, templates, checkTime, dailySent: dailyState?.status === 'accepted',
-          dailyAgenda: dailyDue || dailyState?.agendaPending ? (value, members) => { agenda = value; admissionMembers = members; } : undefined });
+          dailyAgenda: dailyDue || dailyState?.agendaPending ? (value, members, sections) => { agenda = value; meetings = sections; admissionMembers = members; } : undefined });
         if (cohort.agendaError) errors.push('모임 일정 확인: ' + cohort.agendaError);
       } catch (error) { errors.push(`기수 운영 체크: ${error.message}`); }
       if (dailyDue) {
-        let report;
-        try { report = await notionAgenda({ day, notion, query, bookings }); }
-        catch (error) {
-          if (dailyReport) throw error;
-          errors.push('노션 미완료 업무 조회 지연 · ' + error.message);
-        }
         const health = await checkServiceHealth({ site: SITE, api: env.SUPABASE_URL, key: env.SUPABASE_ANON_KEY });
         await save(`health:${day}`, health);
         const paymentNotes = await ledger();
@@ -309,16 +315,26 @@ export function createWorker(env, fetcher = fetch) {
           return emailBody('현재 단계의 실제 처리 여부를 확인하세요. 미처리라면 아래 초안을 확인한 뒤 처리하고 노션에 완료 체크하세요.', messages.draft, planned?.next || readText(p.properties['다음 행동']) || '완료 여부 확인', messages.nextDraft, p.url, '대상: '+readText(p.properties['참여자 이름'])+' · '+stage+'\n기한이 지났고 노션에 완료 표시가 없는 업무입니다.\n완료 표시가 없다는 이유만으로 실제 미발송을 단정하지는 않습니다.');
         });
         const browser = await state('monitor:latest');
-        const unavailable = '오늘 모임별로 할 일\n모임 업무를 불러오지 못했습니다. 조회가 복구되면 오늘 목록을 별도로 보내드립니다.';
-        chunks.unshift(agenda || unavailable, ...results.values());
-        chunks.push(emailBody(paymentNotes.length ? paymentNotes.join('\n') : '별도로 처리할 일이 없습니다.', '해당 없음(운영 점검)', paymentNotes.length ? '위에 표시된 항목만 확인해 주세요. 수정한 내용은 다음 오전 9시 대조에 반영됩니다.' : '가계부와 회원 명단이 일치합니다. 별도로 처리할 일이 없습니다.', '해당 없음(운영 점검)', 'https://www.notion.so/c368c6b5ed514ad79f684f086ed2ee9b', '1기 납부 자료와 가계부 대조를 마쳤습니다.\n정보가 갖춰진 납부 건은 중복 없이 장부에 반영합니다.\n은행 입금 내역을 자동 조회한 결과는 아닙니다.'));
-        chunks.push(emailBody(health.status === 'passed' ? '서비스 점검 항목은 정상입니다. 지금 별도로 처리할 일은 없습니다.' : '아래 점검 결과에서 실패·대기 항목을 확인하고 해당 화면을 점검하세요.', '해당 없음(운영 점검)', '09:10 이후 별도로 오는 웹페이지 기능 점검 결과를 확인하세요.', '해당 없음(운영 점검)', `${SITE}/admin/interviews`, `서비스 점검: ${statusLabel(health.status)}\n${health.checks.map(c => `- ${c.name}: ${statusLabel(c.status)}`).join('\n')}\n브라우저 최근 기록: ${browser ? `${statusLabel(browser.status)} (${when(browser.checkedAt)})` : '실행 기록 없음'}\n기한이 지난 미완료 업무: ${due.length}건`));
-        if (errors.length) chunks.push(`자동화 확인 필요: ${errors.join(', ')}`);
+        let report;
+        const detailed = new Set([...due.map(p => p.id), ...Array.from(results.keys(), id => id + ':result')]);
+        try { report = await notionAgenda({ day, notion, query, bookings, meetings, detailed }); }
+        catch (error) {
+          if (dailyReport) throw error;
+          errors.push('노션 미완료 업무 조회 지연 · ' + error.message);
+        }
+        const unavailable = '모임 업무를 불러오지 못했습니다. 조회가 복구되면 오늘 목록을 별도로 보내드립니다.';
+        const summary = report || { tasks: [...(meetings?.tasks || []), '노션 미완료 업무는 복구 후 별도 메일로 보내드립니다.'], drafts: meetings?.drafts || [], future: [] };
+        if (!agenda) summary.tasks.push(unavailable);
+        if (paymentNotes.length) summary.tasks.push('□ 납부 내역 확인\n' + paymentNotes.join('\n') + '\nhttps://www.notion.so/c368c6b5ed514ad79f684f086ed2ee9b');
+        if (health.status !== 'passed') summary.tasks.push('□ 서비스 점검\n' + health.checks.filter(c => c.status !== 'passed').map(c => c.name + ' · ' + statusLabel(c.status)).join('\n') + '\n' + SITE + '/admin/interviews');
+        if (!browser || !['passed', 'skipped_recent_success'].includes(browser.status)) summary.tasks.push('□ 브라우저 점검 확인 · ' + (browser ? statusLabel(browser.status) + ' (' + when(browser.checkedAt) + ')' : '실행 기록 없음'));
+        if (errors.length) summary.tasks.push('자동화 확인 필요 · ' + errors.join(', '));
+        chunks.unshift(...results.values());
         const key = (dailyState ? 'daily-grouped:' : 'daily:') + day;
         const pending = await state('mail:' + key);
-        const body = pending?.payload?.text ?? [report?.text || '노션 미완료 업무를 조회 중입니다. 복구 후 별도 메일로 보내드립니다.', ...chunks].join('\n\n────────\n\n');
+        const body = pending?.payload?.text ?? dailySummary(day, summary, chunks);
         await send(key, `[READ ME] ${day} 운영 할 일`, body);
-        await save(`daily:${day}`, { status: 'accepted', tasks: due.length, agendaPending: body.includes(unavailable), notionWindow: body.startsWith('노션 미완료 업무 · '), groupedNotices: /^기한 미정 \d+건$/m.test(body), retryNotionAt: report ? null : now + 600000, dated: report?.dated, undated: report?.undated });
+        await save(`daily:${day}`, { status: 'accepted', tasks: due.length, agendaPending: body.includes(unavailable), notionWindow: Boolean(report), groupedNotices: true, retryNotionAt: report ? null : now + 600000, dated: report?.dated, undated: report?.undated });
       } else if (dailyState?.agendaPending && agenda) {
         const key = 'daily-agenda:' + day;
         const prior = await state('mail:' + key);
