@@ -16,6 +16,23 @@ try {
 
   for (const width of [390, 1024]) {
     await page.setViewportSize({ width, height: 844 });
+    for (const week of [2, 4, 6, 8]) {
+      await page.goto(`${base}/membership/talk/1/${week}?preview=1`);
+      await page.getByRole("link", { name: /마음먹은 대로 되지 않았던 순간/ }).click();
+      await page.getByRole("heading", { name: /해보고 싶었지만 망설였던 일/ }).waitFor();
+      await page.getByRole("link", { name: "다음 질문" }).click();
+      await page.getByRole("heading", { name: /모임 전에 작성한 사전 질문의 답변/ }).waitFor();
+      await page.getByRole("textbox").fill("작성 중인 생각");
+      const [previous] = await Promise.all([
+        page.waitForEvent("popup"),
+        page.getByRole("link", { name: /지난 사전 질문 답변 다시 보기/ }).click()
+      ]);
+      await previous.waitForURL(`${base}/membership/talk/1/${week - 1}`);
+      await previous.getByRole("region", { name: "주차별 질문" }).getByRole("link").first().waitFor();
+      await previous.close();
+      assert.equal(await page.getByRole("textbox").inputValue(), "작성 중인 생각");
+    }
+
     await page.goto(base + "/membership/talk/1/1?question=1&preview=1");
     await page.getByRole("button", { name: "예시 초기화" }).waitFor();
     const button = name => page.getByRole("button", { name, exact: true });

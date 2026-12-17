@@ -1,7 +1,7 @@
 import { themeForCohort } from "@/data/cohortThemes";
 import type { Theme } from "@/data/themes";
 
-export type QuestionNote = { title: string; quote?: string; intro?: string; hint?: string };
+export type QuestionNote = { title: string; quote?: string; intro?: string; hint?: string; prompt?: string };
 
 const firstWeekNotes: QuestionNote[] = [
   { title: "책에서 건진 생각" },
@@ -24,10 +24,12 @@ const outputNotes: QuestionNote[] = [
   },
   {
     title: "일상에서 실천해 본 일",
+    prompt: "이번 책에서 읽은 내용이나 모임에서 나눈 이야기를 내 일상에 적용해 본 경험이 있다면 공유해 주세요.\n\n마음먹은 대로 되지 않았던 순간이나, 해보고 싶었지만 망설였던 일도 좋습니다.",
     intro: "책을 덮을 무렵에는 다음번에 꼭 다르게 해볼 수 있을 것 같습니다. 막상 익숙한 사람 앞에 서면 익숙한 말이 먼저 나옵니다. 그 말이 내 입에서 얼마나 쉽게 나오는지도 그제야 알게 됩니다.\n\n어떤 날에는 하려던 말을 잠깐 미루고 상대의 다음 말을 기다려봅니다. 마음먹었던 일이 실제로는 얼마나 어색한지, 또 그 짧은 사이에 어떤 이야기를 더 듣게 되는지는 해보기 전에는 알기 어렵습니다."
   },
   {
     title: "지금 내 생각",
+    prompt: "모임 전에 작성한 사전 질문의 답변을 다시 읽어보면, 지금은 어떤 생각이 드나요?",
     intro: "지난번에 적어둔 문장은 그대로인데, 읽는 데 걸리는 시간은 그때와 다릅니다. 쉽게 썼던 말 앞에서 한참을 머뭇거리기도 하고, 망설이며 썼던 말이 이제는 꼭 내 생각처럼 느껴지기도 합니다."
   },
 ];
