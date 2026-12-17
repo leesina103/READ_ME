@@ -49,7 +49,7 @@ export function MembershipNav({ cohortNumber }: { cohortNumber: number | null })
   ];
 
   return (
-    <nav className="border-b border-[var(--line)] bg-[var(--paper)]" aria-label="멤버십 메뉴">
+    <nav className="membership-nav border-b border-[var(--line)] bg-[var(--paper)]" aria-label="멤버십 메뉴">
       <div className="membership-nav__shell">
         <button type="button" className="membership-nav__arrow membership-nav__arrow--left" aria-label="이전 멤버십 메뉴 보기" aria-controls="membership-menu-items" disabled={!directions.left} onClick={() => move(-1)}>
           <ChevronLeft size={20} aria-hidden="true" />

@@ -41,10 +41,10 @@ export default async function PartyInvitationPage({ params }: PartyInvitationPag
   ];
 
   return (
-    <main>
+    <main className="party-page">
       {/* 표지. 주제 상세 페이지처럼 어두운 바탕 위에 제목과 리미 그림을 크게 둔다. */}
       <section className="bg-[var(--ink)] text-[var(--cream)]">
-        <div className="mx-auto max-w-5xl px-6 pb-16 pt-12 md:pb-24 md:pt-16">
+        <div className="party-cover mx-auto max-w-5xl px-6 pb-16 pt-12 md:pb-24 md:pt-16">
           <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-6">
             <div>
               <p className="text-xs font-bold tracking-[.2em] text-[var(--sage)]">EPILOGUE · READ ME <CohortLabel light>{cohortName}</CohortLabel></p>
