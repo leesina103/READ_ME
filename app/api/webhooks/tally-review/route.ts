@@ -37,7 +37,9 @@ export async function POST(request: Request) {
   const cohortLabel = /^[1-9]\d{0,3}$/.test(cohort) ? `${cohort}기` : "기수 미확인";
   const session = hidden("session");
   const event = hidden("event");
-  const kind = event === "session" && /^[1-4]$/.test(session) ? `${session}회차`
+  const midpoint = event === "session" && session === "2" && hidden("period") === "midpoint";
+  const kind = midpoint ? "중간"
+    : event === "session" && /^[1-4]$/.test(session) ? `${session}회차`
     : event === "cohort" ? "기수 전체" : event === "party" ? "파티" : "종류 미확인";
   const submittedAt = new Intl.DateTimeFormat("ko-KR", {
     timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short"
@@ -55,7 +57,7 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         from: process.env.INTERVIEW_ADMIN_EMAIL_FROM?.trim() || "READ ME <onboarding@resend.dev>",
         to: [recipient], subject: `[READ ME] ${cohortLabel} · ${kind} 후기 접수`,
-        text: ["새 후기가 제출됐습니다.", `기수: ${cohortLabel}`, `후기: ${kind}`,
+        text: ["새 후기가 제출됐습니다.", `기수: ${cohortLabel}`, `후기: ${midpoint ? "중간 후기" : kind}`,
           `제출 시각: ${submittedAt} (한국 시간)`, "", "후기 확인:", destination, "",
           "이 메일은 Tally 제출 알림입니다. 구글 시트에 반영되기까지 시간이 걸릴 수 있습니다."].join("\n")
       }), signal: AbortSignal.timeout(5000)
