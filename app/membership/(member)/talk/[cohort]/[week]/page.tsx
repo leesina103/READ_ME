@@ -84,7 +84,7 @@ export default async function TalkPage({ params, searchParams }: TalkPageProps) 
   const listPath = roomPath + (isExample ? "?preview=1" : "");
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-14 md:py-20">
+    <main className="talk-room mx-auto max-w-3xl px-6 py-14 md:py-20">
       <Link href={selected ? listPath : "/membership/talk"} className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-[var(--muted)]"><ArrowLeft size={15} /> {selected ? `${week}주차 ${weekInfo.type === "input" ? "사전 질문" : "질문"} 목록` : "온라인 대화 목록으로"}</Link>
       <TalkExampleFrame enabled={isExample}>
         <header className={`bg-[var(--paper)] px-6 pt-5 ${selected !== null ? "pb-2" : "border-b border-[var(--line)] pb-5"}`}>
