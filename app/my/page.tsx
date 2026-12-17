@@ -27,7 +27,7 @@ export default async function MyPage({ searchParams }: MyPageProps) {
   const membershipRequired = (await searchParams).membership === "required";
   if (!isSupabaseConfigured()) {
     return (
-      <main className="mx-auto max-w-5xl px-6 py-16 md:py-24">
+      <main className="my-page mx-auto max-w-5xl px-6 py-16 md:py-24">
         <p className="eyebrow">MY READ ME</p>
         <h1 className="mt-5 font-serif text-4xl font-medium tracking-[-0.04em] sm:text-5xl">나의 서재</h1>
         <div className="mt-10 rounded-[28px] border border-[var(--line)] bg-[var(--paper)] p-8">
@@ -82,7 +82,7 @@ export default async function MyPage({ searchParams }: MyPageProps) {
   );
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-16 md:py-24">
+    <main className="my-page mx-auto max-w-5xl px-6 py-16 md:py-24">
       <div className="flex flex-wrap items-start justify-between gap-6">
         <div>
           <p className="eyebrow">MY READ ME</p>
