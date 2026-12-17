@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
+import remi from "@/app/icon.png";
 import { questionNotes } from "@/data/seasonWeeks";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check } from "lucide-react";
@@ -91,15 +93,22 @@ export function TalkQuestions({ cohortNumber, week, questions, answers, previewN
         </div>
       </div>}
       <div className="space-y-4 bg-[var(--sage)]/35 p-6 max-[430px]:p-4">
-        <div><span className="text-xs text-[var(--muted)]">리미</span>
-          <h2 className={`mt-1 w-fit max-w-[520px] whitespace-pre-line rounded-2xl rounded-tl-sm bg-[var(--paper)] px-4 py-3 font-semibold ${note?.intro ? "text-balance" : ""}`}>{note?.prompt ?? question.prompt}</h2>
+        <div className="pb-2">
+          <div className="flex items-start gap-2.5">
+            <Image src={remi} alt="" width={40} height={40} className="shrink-0 rounded-full bg-[var(--paper)]" />
+            <div className="min-w-0">
+              <span className="text-sm font-semibold text-[var(--ink)]">리미</span>
+              <h2 className="mt-1 w-fit max-w-[520px] rounded-2xl rounded-tl-sm bg-[var(--forest)] px-4 py-3 text-[17px] leading-7 font-semibold text-balance break-words whitespace-pre-line text-[var(--paper)]">{note?.prompt ?? question.prompt}</h2>
+            </div>
+          </div>
           {cohortNumber === 1 && week % 2 === 0 && selected === 3 && (
             <Link href={`/membership/talk/${cohortNumber}/${week - 1}`} target="_blank" rel="noopener noreferrer"
               className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[var(--forest)] underline underline-offset-4">
               <ArrowUpRight size={16} aria-hidden="true" />지난 사전 질문 답변 다시 보기<span className="sr-only"> (새 탭)</span>
             </Link>
           )}
-          {note?.hint && <p className="mt-2 max-w-[520px] text-sm leading-6 text-[var(--muted)]">{note.hint}</p>}</div>
+          {note?.hint && <p className="mt-2 max-w-[520px] text-sm leading-6 text-[var(--muted)]">{note.hint}</p>}
+        </div>
         {cohortNumber === 1 && week === 2 && selected === 4 && <p className="text-sm leading-6">1월 8·9일 모임을 시작할 때, 나누고 싶은 장면을 짧게 소개해요.</p>}
         {(!own || example) && composer}
         {canRead && responses.map((answer, i) => answer.mine && composer ? composer : <TalkAnswer key={i} {...answer} />)}
