@@ -36,9 +36,9 @@ export function ProfileField({ name, label, value, minLength, maxLength, multili
       <div className="rounded-2xl border border-[var(--line)] px-5 py-5">
         <span className="text-xs text-[var(--muted)]">{label}</span>
         {value ? (
-          <p className="mt-2 whitespace-pre-line text-[15px] leading-7">{value}</p>
+          <p className="profile-value mt-2 whitespace-pre-line text-[15px] leading-7">{value}</p>
         ) : (
-          <p className="mt-2 text-[15px] leading-7 text-[var(--muted)]">아직 작성하지 않았어요.</p>
+          <p className="profile-value mt-2 text-[15px] leading-7 text-[var(--muted)]">아직 작성하지 않았어요.</p>
         )}
         <div className="mt-3 flex items-center justify-between gap-3">
           <span className="text-xs text-[var(--muted)]">

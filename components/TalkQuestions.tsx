@@ -98,7 +98,7 @@ export function TalkQuestions({ cohortNumber, week, questions, answers, previewN
             <Image src={remi} alt="" width={40} height={40} className="shrink-0 rounded-full bg-[var(--paper)]" />
             <div className="min-w-0">
               <span className="text-sm font-semibold text-[var(--ink)]">리미</span>
-              <h2 className="mt-1 w-fit max-w-[520px] rounded-2xl rounded-tl-sm bg-[var(--forest)] px-4 py-3 text-[17px] leading-7 font-semibold text-balance break-words whitespace-pre-line text-[var(--paper)]">{note?.prompt ?? question.prompt}</h2>
+              <h2 className="talk-question mt-1 w-fit max-w-[520px] rounded-2xl rounded-tl-sm bg-[var(--forest)] px-4 py-3 text-[17px] leading-7 font-semibold text-balance break-words whitespace-pre-line text-[var(--paper)]">{note?.prompt ?? question.prompt}</h2>
             </div>
           </div>
           {cohortNumber === 1 && week % 2 === 0 && selected === 3 && (
