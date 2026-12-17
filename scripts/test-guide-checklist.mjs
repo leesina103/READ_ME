@@ -25,7 +25,12 @@ export async function testChecklist(db, uid, modulePath) {
     try {
       const result = await db.transaction(async tx => {
         await tx.query("select set_config('request.user',$1,true)",[uid(id)]);
-        if (path === "guide_resource_links") return (await tx.query("select * from public.guide_resource_links")).rows;
+        if (path === "guide_resource_links") return [
+          ...(await tx.query("select * from public.guide_resource_links")).rows,
+          {id:"soft",title:"배경음악 · Soft Felt Piano",url:"https://www.youtube.com/watch?v=-TS1Nennero"},
+          {id:"linger",title:"배경음악 · LINGER",url:"https://www.youtube.com/watch?v=uTCXpYhOLGU"},
+          {id:"slow",title:"배경음악 · Let Your Mind Slow",url:"https://www.youtube.com/watch?v=7U2TXjUFzxs"},
+        ];
         if (path === "rpc/set_guide_check") return (await tx.query("select public.set_guide_check($1,$2,$3,$4) stamp",
           [body.p_group,body.p_week,body.p_item,body.p_checked])).rows[0].stamp;
         if (/^rpc\/(guide_groups|my_guide_status|has_active_membership|guide_checklists)$/.test(path))
@@ -48,8 +53,9 @@ export async function testChecklist(db, uid, modulePath) {
       await page.locator('a[href="/guide/resources"]').click();
       await page.getByRole("heading",{name:/당일 체크리스트/}).waitFor();
       const music = page.locator("section").filter({has:page.getByRole("heading",{name:"배경음악",exact:true})});
-      assert.deepEqual(await music.locator("a").allTextContents(),["공통 자료Late-Night Piano Trio at a Manhattan Hotel Bar (3시간)"]);
-      assert.equal(await music.locator("a").getAttribute("href"),"https://example.com/music");
+      assert.deepEqual(await music.locator("strong").allTextContents(),
+        ["LINGER","Let Your Mind Slow","Soft Felt Piano","Late-Night Piano Trio at a Manhattan Hotel Bar (3시간)"]);
+      assert.equal(await music.locator("a").last().getAttribute("href"),"https://example.com/music");
       assert.equal(await page.locator('a[href="https://example.com/music"]').count(),1);
       assert(await page.locator('a[href="https://example.com/guide"]').isVisible());
       return page;

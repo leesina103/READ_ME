@@ -8,6 +8,16 @@ import { seoulDateKey } from "@/lib/admin/format";
 export const metadata = { title: "가이드 자료", robots: { index: false, follow: false } };
 
 const musicPrefix = /^배경음악 · /;
+const featuredMusic = [
+  "https://www.youtube.com/watch?v=uTCXpYhOLGU",
+  "https://www.youtube.com/watch?v=7U2TXjUFzxs",
+  "https://www.youtube.com/watch?v=-TS1Nennero",
+];
+
+function musicOrder(url: string) {
+  const index = featuredMusic.indexOf(url);
+  return index < 0 ? featuredMusic.length : index;
+}
 
 export default async function ResourcesPage() {
   const { supabase, isAdmin } = await guideSession();
@@ -19,7 +29,8 @@ export default async function ResourcesPage() {
   ]);
 
   const links = resources.data ?? [];
-  const music = links.filter(link => musicPrefix.test(link.title));
+  const music = links.filter(link => musicPrefix.test(link.title))
+    .sort((a, b) => musicOrder(a.url) - musicOrder(b.url));
   const documents = links.filter(link => !musicPrefix.test(link.title));
 
   function resourceSection(title: string, items: typeof links) {
