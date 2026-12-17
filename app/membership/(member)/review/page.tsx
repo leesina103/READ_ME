@@ -37,21 +37,14 @@ export default async function ReviewPage({ searchParams }: ReviewPageProps) {
   const contextLabel = event === "session" && session
     ? `READ ME ${member.cohort ?? "현재 기수"} · ${midpoint ? "1~4주차" : `${session}회차 세션`}`
     : `READ ME ${member.cohort ?? "현재 기수"} · ${event === "party" ? "파티" : "기수 전체"}`;
-  const tallyParams = new URLSearchParams({
-    alignLeft: "1",
-    hideTitle: "1",
-    transparentBackground: "1",
-    dynamicHeight: "1",
+  const reviewParams = new URLSearchParams({
     event,
     cohort,
     session: session ? String(session) : ""
   });
-  const embedUrl = `https://tally.so/embed/pbQKJb?${tallyParams.toString()}`;
-  const externalUrl = `https://tally.so/r/pbQKJb?${new URLSearchParams({
-    event,
-    cohort,
-    session: session ? String(session) : ""
-  }).toString()}`;
+  if (midpoint) reviewParams.set("period", "midpoint");
+  const embedUrl = `https://tally.so/embed/pbQKJb?alignLeft=1&hideTitle=1&transparentBackground=1&dynamicHeight=1&${reviewParams}`;
+  const externalUrl = `https://tally.so/r/pbQKJb?${reviewParams}`;
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-12 sm:px-6 md:py-20">
