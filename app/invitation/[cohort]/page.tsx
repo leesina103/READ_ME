@@ -14,7 +14,14 @@ export const metadata: Metadata = {
   title: "당신을 READ ME에 초대합니다",
   description: "함께 읽고, 대화하고, 일상에 작은 변화를 남길 시간. READ ME의 초대장을 전합니다.",
   robots: { index: false, follow: false },
-  openGraph: { title: "당신을 READ ME에 초대합니다", description: "책에서 시작해, 우리의 이야기로 이어질 8주." }
+  openGraph: {
+    title: "당신을 READ ME에 초대합니다",
+    description: "책에서 시작해, 우리의 이야기로 이어질 8주.",
+    siteName: "READ ME",
+    locale: "ko_KR",
+    type: "website",
+    images: [{ url: "/invitation-share.jpg", width: 1200, height: 630, alt: "책을 사이에 두고 마주 앉아 대화하는 두 리미" }]
+  }
 };
 
 const journey = [
