@@ -1,4 +1,5 @@
-import { TASKS, LEDGER, MEMBERS, SITE, isDailyRecipient, isFormCheck, webJoined, koreanDay, when, text, title, readText, stepDone, plan, payment, emailBody, statusLabel, interviewResultReminder, interviewStages } from './domain.mjs';
+import { cohorts, first } from './cohorts.mjs';
+import { LEDGER, SITE, isDailyRecipient, isFormCheck, webJoined, koreanDay, when, text, title, readText, stepDone, plan, payment, emailBody, statusLabel, interviewResultReminder, interviewStages } from './domain.mjs';
 import { checkServiceHealth } from './health.mjs';
 import { emailHtml } from './email-html.mjs';
 import { loadMessageTemplates, stageMessages, bookingMessages } from './message-templates.mjs';
@@ -156,6 +157,10 @@ export function createWorker(env, fetcher = fetch) {
       const doc = await state('interview-document:' + booking.id);
       if (doc?.status === 'cancelled' && doc.version === booking.updated_at) return;
     }
+    const config = cohorts.find(c => c.label === booking.cohort);
+    if (!config) throw new Error('인터뷰 기수 확인 필요');
+    const TASKS = config.tasks;
+    const statusType = config === first ? 'status' : 'select';
     const existing = await query(TASKS, { property: '예약 ID', rich_text: { equals: booking.id } });
     if (existing.length > 1) throw new Error('예약별 노션 행 중복 확인 필요');
     let meetUrl = '';
@@ -184,7 +189,7 @@ export function createWorker(env, fetcher = fetch) {
     const page = existing[0] || await ensurePage(TASKS, '중복 방지 키', rowKey, {
       '참여자 이름': title(booking.name), '대상자': text(booking.name), '구분': { select: { name: '참여자' } },
       '인터뷰 날짜': interviewDate,
-      '상태': { status: { name: '할 일' } }, '예약 ID': text(booking.id), 'Meet 링크': { url: meetUrl || null }
+      '상태': { [statusType]: { name: '할 일' } }, '예약 ID': text(booking.id), 'Meet 링크': { url: meetUrl || null }
     });
     const version = await state('notion-version:'+booking.id);
     const savedStart = page.properties['인터뷰 날짜']?.date?.start;
@@ -192,7 +197,7 @@ export function createWorker(env, fetcher = fetch) {
       await notion('pages/'+page.id, 'PATCH', { properties: { '인터뷰 날짜': interviewDate } });
     }
     if (version && version.updatedAt !== booking.updated_at) {
-      const reset = { [taskField(page.properties, '예약 안내')]: { checkbox: false }, '전날 확인': { checkbox: false }, [taskField(page.properties, '30분 전 안내')]: { checkbox: false }, '상태': { status: { name: '할 일' } } };
+      const reset = { [taskField(page.properties, '예약 안내')]: { checkbox: false }, '전날 확인': { checkbox: false }, [taskField(page.properties, '30분 전 안내')]: { checkbox: false }, '상태': { [statusType]: { name: '할 일' } } };
       await notion('pages/'+page.id, 'PATCH', { properties: reset }); Object.assign(page.properties, reset);
     }
     if (!version?.seoulDate || version.updatedAt !== booking.updated_at) await save('notion-version:'+booking.id, { updatedAt: booking.updated_at, seoulDate: true });
@@ -221,25 +226,55 @@ export function createWorker(env, fetcher = fetch) {
     }
     if (documentError) throw new Error('인터뷰 진행 문서: ' + documentError.message);
   }
-  async function ledger() {
+  async function ledger(config) {
+    const { number, memberField } = config;
+    let income;
     const notes = [];
-    for (const member of await query(MEMBERS, { property: '회비 납부', select: { equals: '납부' } })) {
-      const value = payment(member);
-      let row;
+    for (const member of await query(config.members, { property: '회비 납부', select: { equals: '납부' } })) {
+      if (member.parent?.data_source_id && member.parent.data_source_id !== config.members) {
+        notes.push('명단과 기수가 일치하지 않아 회비 기록을 보류했습니다. ' + member.url);
+        continue;
+      }
+      const value = payment(member, number);
+      if (!value) continue;
+      const found = await query(LEDGER, { property: '입금 기록 키', rich_text: { equals: value.key } });
+      if (found.length > 1) {
+        notes.push(value.name + ' · 입금 기록 키 중복 확인 필요');
+        continue;
+      }
       if (value.issues) {
-        const found = await query(LEDGER, { property: '입금 기록 키', rich_text: { equals: value.key } });
         const p = found.length === 1 && found[0].properties;
         const amount = p?.['금액']?.number;
-        if (p?.['회원']?.relation?.length !== 1 || p['회원'].relation[0].id !== member.id ||
-            p['기수']?.number !== 1 || p['구분']?.select?.name !== '수입' || p['확인 상태']?.select?.name !== '확인 완료' ||
+        if (p?.[memberField]?.relation?.length !== 1 || p[memberField].relation[0].id !== member.id ||
+            p['기수']?.number !== number || p['구분']?.select?.name !== '수입' || p['확인 상태']?.select?.name !== '확인 완료' ||
             !Number.isSafeInteger(amount) || amount <= 0 || !Number.isFinite(Date.parse(p['거래일']?.date?.start))) {
           notes.push(found.length ? `${value.name} · 가계부 수입과 회원 연결 확인 필요` : `${value.name} · 회원 명단에서 ${value.issues.join(', ')}`);
           continue;
         }
-        row = found[0];
       }
-      row ??= await ensurePage(LEDGER, '입금 기록 키', value.key, { '내역': title(`1기 회비 · ${value.name}`), '거래일': { date: { start: value.date } }, '구분': { select: { name: '수입' } }, '금액': { number: value.amount }, '입금자명': text(value.payer), '기수': { number: 1 }, '회원': { relation: [{ id: member.id }] }, '잔액 요약': { relation: [{ id: '428af476-cad5-817c-8180-efcddbfed368' }] }, '확인 상태': { select: { name: '확인 완료' } }, '근거 링크': { url: member.url } });
+      let row = found[0];
+      if (!row) {
+        // 수동 기록에는 회원 연결이나 자동 기록 키가 없을 수 있습니다.
+        income ??= await query(LEDGER, { property: '구분', select: { equals: '수입' } });
+        const matches = income.filter(({ properties: p }) => {
+          const cohort = p['기수']?.number;
+          if (cohort != null && cohort !== number) return false;
+          if (p[memberField]?.relation?.some(ref => ref.id === member.id)) return true;
+          const date = p['거래일']?.date?.start;
+          if (!date || koreanDay(date) !== koreanDay(value.date) || p['금액']?.number !== value.amount) return false;
+          const payer = readText(p['입금자명']).trim();
+          return payer ? payer === value.payer : Boolean(value.name && readText(p['내역']).includes(value.name));
+        });
+        if (matches.length) {
+          notes.push(value.name + ' · 기존 수입과 중복 가능성이 있어 자동 기록 보류 · 회원 연결과 입금 기록 키를 확인하세요. ' +
+            matches.map(match => match.url).join(' '));
+          continue;
+        }
+      }
+      row ??= await ensurePage(LEDGER, '입금 기록 키', value.key, { '내역': title(`${config.label} 회비 · ${value.name}`), '거래일': { date: { start: value.date } }, '구분': { select: { name: '수입' } }, '금액': { number: value.amount }, '입금자명': text(value.payer), '기수': { number }, [memberField]: { relation: [{ id: member.id }] }, '잔액 요약': { relation: [{ id: '428af476-cad5-817c-8180-efcddbfed368' }] }, '확인 상태': { select: { name: '확인 완료' } }, '근거 링크': { url: member.url } });
+      if (!found.length) income.push(row);
       const differences = [];
+      if (row.properties['기수']?.number !== number || row.properties[memberField]?.relation?.[0]?.id !== member.id) differences.push('기수·회원');
       if (value.amount != null && row.properties['금액']?.number !== value.amount) differences.push('금액');
       if (value.payer && readText(row.properties['입금자명']).trim() !== value.payer) differences.push('입금자명');
       const transactionDate = row.properties['거래일']?.date?.start;
@@ -258,24 +293,62 @@ export function createWorker(env, fetcher = fetch) {
     if (!Number.isFinite(Date.parse(env.OPS_START_AT))) throw new Error('시작일 설정 오류');
     const bookings = [];
     for (let offset = 0; ; offset += 100) {
-      const rows = await db(`interview_applications?select=id,name,status,updated_at,management_token,interview_slots!inner(starts_at)&updated_at=gte.${encodeURIComponent(env.OPS_START_AT)}&order=id&limit=100&offset=${offset}`);
+      const rows = await db(`interview_applications?select=id,name,cohort,no_show,status,updated_at,management_token,interview_slots!inner(starts_at)&updated_at=gte.${encodeURIComponent(env.OPS_START_AT)}&order=id&limit=100&offset=${offset}`);
       bookings.push(...rows); if (rows.length < 100) break;
     }
     const day = koreanDay(now);
-    if (dailyReport && dryRun) {
-      let meetings;
-      await runCohortOperations({ now, dryRun, query, db, state, templates: await loadMessageTemplates(env, fetcher), checkTime,
-        dailyAgenda: (_, members, sections) => { meetings = sections; } });
-      const { text, dated, undated } = await notionAgenda({ day, notion, query, bookings, meetings });
-      return { status: 'preview', text, dated, undated };
+    const meetingsByCohort = new Map();
+    const admissionMembers = new Map();
+    const agendaParts = [];
+    let retryLabels;
+    const cohort = {};
+    const collect = config => (value, members, sections) => {
+      if (!retryLabels || retryLabels.includes(config.label)) agendaParts.push(config.label + '\n' + value);
+      meetingsByCohort.set(config, sections);
+      admissionMembers.set(config.label, members);
+    };
+    async function openTasks(config) {
+      const type = config === first ? 'status' : 'select';
+      const pages = await query(config.tasks, { and: ['완료', '취소'].map(name => ({ property: '상태', [type]: { does_not_equal: name } })) });
+      return pages.filter(page => {
+        const booking = bookings.find(b => b.id === readText(page.properties['예약 ID']));
+        return !booking || (!booking.no_show && booking.cohort === config.label);
+      }).map(page => ({ ...page, cohort: config.label, invitationReady: config.invitationReady }));
+    }
+    async function reportForDay(detailed, failures, selected = cohorts) {
+      const report = { tasks: [], drafts: [], future: [], dated: 0, undated: 0, boards: selected, missing: [] };
+      for (const config of selected) {
+        const meetings = meetingsByCohort.get(config);
+        let section;
+        try {
+          section = await notionAgenda({ config, day, query, notion, bookings, meetings, detailed });
+          report.dated += section.dated;
+          report.undated += section.undated;
+        } catch (error) {
+          if (!failures) throw error;
+          failures.push(config.label + ' 노션 미완료 업무 조회 지연 · ' + error.message);
+          report.missing.push(config.label);
+          section = meetings;
+        }
+        for (const key of ['tasks', 'drafts', 'future']) {
+          if (section?.[key]?.length) report[key].push('【' + config.label + '】', ...section[key]);
+        }
+      }
+      report.text = dailySummary(day, report);
+      return report;
     }
     if (dryRun) {
-      const pages = await query(TASKS, { property: '상태', status: { does_not_equal: '완료' } });
       const source = await loadMessageTemplates(env, fetcher);
-      let agendaLines = 0;
-      const cohort = await runCohortOperations({ now, dryRun, query, db, state, templates: source, checkTime, dailyAgenda: agenda => { agendaLines = agenda.split('\n').length; } });
-      cohort.agendaLines = agendaLines;
-      const interviewResults = pages.filter(p => interviewResultReminder(p, bookings.find(b => b.id === readText(p.properties['예약 ID'])), now, source)).length;
+      let interviewResults = 0;
+      for (const config of cohorts) {
+        const pages = await openTasks(config);
+        interviewResults += pages.filter(p => interviewResultReminder(p, bookings.find(b => b.id === readText(p.properties['예약 ID'])), now, source)).length;
+        cohort[config.label] = await runCohortOperations({ config, now, dryRun, query, db, state, templates: source, checkTime, dailyAgenda: collect(config) });
+      }
+      if (dailyReport) {
+        const { text, dated, undated } = await reportForDay();
+        return { status: 'preview', text, dated, undated };
+      }
       return { status: 'dry_run', bookings: bookings.length, interviewResults, due: bookings.flatMap(b => plan(b, now)).filter(s => s.actionable).length, googleConfigured: Boolean(env.OPS_GOOGLE_REFRESH_TOKEN), messageTemplates: source.error ? { status: '확인 필요', reason: source.error } : { status: 'passed', revisionId: source.revisionId, count: Object.keys(source.templates).length }, cohort, writes: 0 };
     }
     const workerId = crypto.randomUUID();
@@ -285,46 +358,57 @@ export function createWorker(env, fetcher = fetch) {
       templates = await loadMessageTemplates(env, fetcher);
       if (templates.error) errors.push(templates.error);
       for (const booking of bookings) {
+        if (booking.no_show) continue;
         if (Date.parse(booking.interview_slots.starts_at) + 86400000 < now && booking.status !== 'cancelled') continue;
         try { await syncBooking(booking, now); } catch (e) { errors.push(e.message); }
         checkTime();
       }
-      let cohort;
       const afterNine = dailyReport || now >= Date.parse(`${day}T09:00:00+09:00`);
       const dailyState = afterNine && await state(`daily:${day}`);
+      retryLabels = dailyState?.missingAgendas;
       const dailyDue = afterNine && (!dailyState || (dailyReport && !dailyState.groupedNotices));
-      let agenda, meetings;
-      let admissionMembers = [];
-      try {
-        await syncConfirmedMembers({ db, query, notion, state, save });
-      } catch (error) { errors.push(`확정 회원 추가: ${error.message}`); }
-      try {
-        await syncMemberProgress({ now, state, save, db, query, notion });
-      } catch (error) { errors.push(`회원 진행 체크: ${error.message}`); }
-      try {
-        cohort = await runCohortOperations({ now, dryRun, query, db, ensurePage, notion, state, save, send, templates, checkTime, dailySent: dailyState?.status === 'accepted',
-          dailyAgenda: dailyDue || dailyState?.agendaPending ? (value, members, sections) => { agenda = value; meetings = sections; admissionMembers = members; } : undefined });
-        if (cohort.agendaError) errors.push('모임 일정 확인: ' + cohort.agendaError);
-      } catch (error) { errors.push(`기수 운영 체크: ${error.message}`); }
+      const paymentNotes = [], openPages = [];
+      // 장시간 지연이 반복돼도 한 기수가 매번 뒤로 밀리지 않도록 순서를 바꿉니다.
+      const offset = Math.floor(now / 60000) % cohorts.length;
+      const order = dailyDue ? cohorts : [...cohorts.slice(offset), ...cohorts.slice(0, offset)];
+      for (const config of order) {
+        const context = { config, now, state, save, db, query, notion };
+        try { await syncConfirmedMembers(context); }
+        catch (error) { errors.push(config.label + ' 확정 회원 추가 · ' + error.message); }
+        try { await syncMemberProgress(context); }
+        catch (error) { errors.push(config.label + ' 회원 진행 체크 · ' + error.message); }
+        try {
+          const result = await runCohortOperations({ ...context, dryRun, ensurePage, send, templates, checkTime,
+            dailySent: dailyState?.status === 'accepted', dailyAgenda: dailyDue || dailyState?.agendaPending ? collect(config) : undefined });
+          cohort[config.label] = result;
+          if (result.agendaError) errors.push(config.label + ' 모임 일정 확인 · ' + result.agendaError);
+        } catch (error) { errors.push(config.label + ' 기수 운영 체크 · ' + error.message); }
+        if (dailyDue) {
+          try { paymentNotes.push(...(await ledger(config)).map(note => config.label + ' · ' + note)); }
+          catch (error) { errors.push(config.label + ' 회비 확인 · ' + error.message); }
+          try { openPages.push(...await openTasks(config)); }
+          catch (error) { errors.push(config.label + ' 참여자 업무 확인 · ' + error.message); }
+        }
+      }
+      const missingAgendas = cohorts.filter(c => !meetingsByCohort.has(c)).map(c => c.label);
+      const agenda = agendaParts.join('\n\n');
       if (dailyDue) {
         const health = await checkServiceHealth({ site: SITE, api: env.SUPABASE_URL, key: env.SUPABASE_ANON_KEY });
         await save(`health:${day}`, health);
-        const paymentNotes = await ledger();
-        const openPages = await query(TASKS, { and: [{ property: '상태', status: { does_not_equal: '완료' } }, { property: '상태', status: { does_not_equal: '취소' } }] });
         const pages = openPages.filter(p => isDailyRecipient(readText(p.properties['참여자 이름'])) && isDailyRecipient(readText(p.properties['대상자'])));
         const results = new Map();
         for (const p of pages) {
           const reminder = interviewResultReminder(p, bookings.find(b => b.id === readText(p.properties['예약 ID'])), now, templates);
-          if (reminder) results.set(p.id, reminder);
+          if (reminder) results.set(p.id, p.cohort + ' · ' + reminder);
         }
         const due = pages.filter(p => {
           const props = p.properties;
           const stage = props['단계']?.select?.name || readText(props['기존 할 일']);
           if (interviewStages.has(stage) && (results.has(p.id) || props[taskField(props, '결과 안내')]?.checkbox)) return false;
           if (stage === '결과 안내' && props['인터뷰 날짜']?.date?.start) return false;
-          const linked = admissionMembers.find(m => props['회원']?.relation?.some(ref => ref.id === m.id));
+          const linked = admissionMembers.get(p.cohort)?.find(m => props['회원']?.relation?.some(ref => ref.id === m.id));
           if (isFormCheck(stage) && webJoined(linked?.properties)) return false;
-          if (linked?.properties['신청서 제출 기한']?.date && readText(props['기존 할 일']) === '1기 가입 신청서 제출 여부 확인') return false;
+          if (linked?.properties['신청서 제출 기한']?.date && isFormCheck(readText(props['기존 할 일']))) return false;
           return !stepDone(p, stage) && props['기한']?.date?.start && Date.parse(props['기한'].date.start) <= now;
         });
         const chunks = due.map(p => {
@@ -333,21 +417,30 @@ export function createWorker(env, fetcher = fetch) {
           if (stage === '전날 확인') return interviewCheckNotice(readText(p.properties['참여자 이름']), booking?.interview_slots.starts_at || p.properties['인터뷰 날짜']?.date?.start, p.url);
           const meetUrl = p.properties['Meet 링크']?.url || '';
           const planned = booking && plan(booking, now, meetUrl, templates).find(step => step.stage === stage);
-          const messages = planned || stageMessages(templates, stage, booking ? bookingMessages(templates, { ...booking, meetUrl }, SITE, now).values : { '이름': readText(p.properties['참여자 이름']), '홈페이지 주소': SITE });
+          const messages = planned || stageMessages(templates, stage, booking ? bookingMessages(templates, { ...booking, meetUrl }, SITE, now).values : { '이름': readText(p.properties['참여자 이름']), '홈페이지 주소': SITE, '기수': p.cohort, '기수 번호': p.cohort.slice(0, -1) });
+          if (!p.invitationReady && stage === '인터뷰 통과·초대장 전달 + 입금 안내') {
+            messages.draft = p.cohort + ' 초대장 페이지 준비 전입니다. 입금 안내 전 확인하세요.';
+          }
           // 체크표에 저장된 과거 문구 대신 이번 실행에서 읽은 원문으로 다시 만듭니다.
-          return emailBody('현재 단계의 실제 처리 여부를 확인하세요. 미처리라면 아래 초안을 확인한 뒤 처리하고 노션에 완료 체크하세요.', messages.draft, planned?.next || readText(p.properties['다음 행동']) || '완료 여부 확인', messages.nextDraft, p.url, '대상: '+readText(p.properties['참여자 이름'])+' · '+stage+'\n기한이 지났고 노션에 완료 표시가 없는 업무입니다.\n완료 표시가 없다는 이유만으로 실제 미발송을 단정하지는 않습니다.');
+          return emailBody('현재 단계의 실제 처리 여부를 확인하세요. 미처리라면 아래 초안을 확인한 뒤 처리하고 노션에 완료 체크하세요.', messages.draft, planned?.next || readText(p.properties['다음 행동']) || '완료 여부 확인', messages.nextDraft, p.url, p.cohort + ' · 대상: '+readText(p.properties['참여자 이름'])+' · '+stage+'\n기한이 지났고 노션에 완료 표시가 없는 업무입니다.\n완료 표시가 없다는 이유만으로 실제 미발송을 단정하지는 않습니다.');
         });
         const browser = await state('monitor:latest');
-        let report;
         const detailed = new Set([...due.map(p => p.id), ...Array.from(results.keys(), id => id + ':result')]);
-        try { report = await notionAgenda({ day, notion, query, bookings, meetings, detailed }); }
-        catch (error) {
-          if (dailyReport) throw error;
-          errors.push('노션 미완료 업무 조회 지연 · ' + error.message);
-        }
+        const summary = await reportForDay(detailed, errors);
+        const report = summary.missing.length ? null : summary;
         const unavailable = '모임 업무를 불러오지 못했습니다. 조회가 복구되면 오늘 목록을 별도로 보내드립니다.';
-        const summary = report || { tasks: [...(meetings?.tasks || []), '노션 미완료 업무는 복구 후 별도 메일로 보내드립니다.'], drafts: meetings?.drafts || [], future: [] };
-        if (!agenda) summary.tasks.push(unavailable);
+        if (!report) summary.tasks.push('노션 미완료 업무는 복구 후 별도 메일로 보내드립니다.');
+        if (missingAgendas.length) summary.tasks.push(missingAgendas.join(', ') + ' · ' + unavailable);
+        if (new Date(day + 'T00:00:00Z').getUTCDay() === 1) {
+          const reviewUrl = SITE + '/admin/privacy';
+          try {
+            const count = await db('rpc/operations_disposal_count', 'POST', {});
+            if (!Number.isSafeInteger(count) || count < 0) throw new Error('invalid_count');
+            if (count) summary.tasks.push('□ 개인정보 파기 검토 · ' + count + '건\n관련 업무와 외부 기록 정리가 끝난 건만 선택해 주세요.\n' + reviewUrl);
+          } catch {
+            summary.tasks.push('□ 개인정보 파기 검토 건수를 불러오지 못했습니다. 관리자 화면에서 확인해 주세요.\n' + reviewUrl);
+          }
+        }
         if (paymentNotes.length) summary.tasks.push('□ 납부 내역 확인\n' + paymentNotes.join('\n') + '\nhttps://www.notion.so/c368c6b5ed514ad79f684f086ed2ee9b');
         if (health.status !== 'passed') summary.tasks.push('□ 서비스 점검\n' + health.checks.filter(c => c.status !== 'passed').map(c => c.name + ' · ' + statusLabel(c.status)).join('\n') + '\n' + SITE + '/admin/interviews');
         if (!browser || !['passed', 'skipped_recent_success'].includes(browser.status)) summary.tasks.push('□ 브라우저 점검 확인 · ' + (browser ? statusLabel(browser.status) + ' (' + when(browser.checkedAt) + ')' : '실행 기록 없음'));
@@ -357,15 +450,15 @@ export function createWorker(env, fetcher = fetch) {
         const pending = await state('mail:' + key);
         const body = pending?.payload?.text ?? dailySummary(day, summary, chunks);
         await send(key, `[READ ME] ${day} 운영 할 일`, body);
-        await save(`daily:${day}`, { status: 'accepted', tasks: due.length, agendaPending: body.includes(unavailable), notionWindow: Boolean(report), groupedNotices: true, retryNotionAt: report ? null : now + 600000, dated: report?.dated, undated: report?.undated });
-      } else if (dailyState?.agendaPending && agenda) {
+        await save(`daily:${day}`, { status: 'accepted', tasks: due.length, agendaPending: body.includes(unavailable), missingAgendas, missingBoards: summary.missing, notionWindow: Boolean(report), groupedNotices: true, retryNotionAt: report ? null : now + 600000, dated: report?.dated, undated: report?.undated });
+      } else if (dailyState?.agendaPending && !missingAgendas.length && agenda) {
         const key = 'daily-agenda:' + day;
         const prior = await state('mail:' + key);
         await send(key, `[READ ME] ${day} 모임별 할 일`, prior?.payload?.text ?? agenda);
         await save('daily:' + day, { ...dailyState, agendaPending: false });
       } else if (dailyState?.retryNotionAt && now >= dailyState.retryNotionAt) {
         await save('daily:' + day, { ...dailyState, retryNotionAt: now + 600000 });
-        const report = await notionAgenda({ day, notion, query, bookings });
+        const report = await reportForDay(undefined, undefined, cohorts.filter(c => !dailyState.missingBoards?.length || dailyState.missingBoards.includes(c.label)));
         const key = 'daily-notion:' + day;
         const prior = await state('mail:' + key);
         await send(key, `[READ ME] ${day} 노션 미완료 업무`, prior?.payload?.text ?? report.text);

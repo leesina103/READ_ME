@@ -1,4 +1,4 @@
-export function manualMessageDocument(suffix = '') {
+export function manualMessageDocument(suffix = '', venueLines = []) {
   const p = (text, style = 'NORMAL_TEXT') => ({ paragraph: { paragraphStyle: { namedStyleType: style }, elements: [{ textRun: { content: text + '\n' } }] } });
   return { revisionId: suffix || '원본', tabs: [{ tabProperties: { tabId: 't.0' }, documentTab: { body: { content: [
     p('수동 문자 메시지', 'HEADING_1'), p('1. 인터뷰 예약 확정', 'HEADING_3'), p('발송: 예약 확인 후'),
@@ -8,6 +8,7 @@ export function manualMessageDocument(suffix = '') {
     p('3. 인터뷰 직후', 'HEADING_3'), p('[이름]님, 고맙습니다 :)'),
     p('4. 인터뷰 통과·초대장 전달 + 입금 안내', 'HEADING_3'), p('[이름]님, READ ME [기수]에 초대합니다.'), p('[홈페이지 주소]/invitation/[기수 번호]'), p('입금 기한: [월 일 오전/오후 시]까지 (발송일로부터 2일 이내) (기한 메모: 해당일 23:59까지)'),
     p('5. 이번 기수에 함께하지 못하는 경우', 'HEADING_3'), p('[이름]님, 이번 기수에는 함께하기 어렵습니다.'),
+    ...venueLines.map(line => p(line)),
     p('작성·발송 참고', 'HEADING_3'), p('운영자 참고 문구'),
     p('10. 토의 후·후기 요청', 'HEADING_3'), p('발송: 모임 종료 후'), p(''),
     p('운영자 참고 · 회차 후기 링크 예시'),

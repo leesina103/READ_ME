@@ -1,18 +1,13 @@
-import { MEMBERS, SITE, emailBody, isDailyRecipient, koreanDay, readText, text, title, when } from './domain.mjs';
+import { first, cohortData, roundRows } from "./cohorts.mjs";
+import { SITE, emailBody, isDailyRecipient, koreanDay, readText, text, title, when } from './domain.mjs';
 import { MESSAGE_DOCUMENT_URL, MIDPOINT_REVIEW_PATH, renderMessage } from './message-templates.mjs';
 import { meetingAgenda, publishedVenue } from './meeting-agenda.mjs';
 import { admissionReminders } from './admission-reminders.mjs';
-import { compareMeeting, watchMeetingChanges } from './meeting-changes.mjs';
+import { compareMeeting, watchMeetingChanges, matchDocumentVenues, venueWarning } from './meeting-changes.mjs';
 
-export const COHORT_TASKS = '41caf476-cad5-819f-8cc7-000b2e2a4583';
-const SCHEDULE = 'f0ecf5eb-e1d2-4ee3-9307-cf054eb988b6';
-const COHORT = '1기';
-const PREFIX = 'cohort:1:';
+export const COHORT_TASKS = first.rounds[0];
 const DAY = 86400000;
-// 1기 초대장에 안내한 회차 순서입니다.
-const BOOKS = ['관계의 언어', '미움받을 용기', '말센스', '사랑의 기술'];
 const KEY = '중복 방지 키';
-const PARTY_KEY = PREFIX + 'party';
 const MESSAGE_KEYS = ['8', '8-1', '8-2', '10', '9', '9-1', '11', '12', '13'];
 const DUE = ['사전 질문 안내', '사전 질문 마감 알림', '모임 전날 안내', '회차 후기 요청', '실천과 기록 안내', '실천·기록 마감 알림', '파티 초대', '전체 후기 요청', '파티 후기 요청'];
 const MIDPOINT_REVIEW = 3;
@@ -38,13 +33,13 @@ export function sessionSchedule(page, round) {
   const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
   const recordDue = at(start, 7 + (7 - weekday) % 7, '23:59');
   const midpointDue = round === 2 ? at(recordDue, 1) : NaN;
-  const monday = (8 - weekday) % 7 || 7;
+  const sunday = (7 - weekday) % 7 || 7;
   return { teamId: page.id, start, end, recordDue, place: readText(p['장소']).trim(), supplies: readText(p['준비물']).trim(), stages: [
     [0, at(start, -7), at(start, -2)],
     [1, at(start, -2), at(start, -2, '23:59') + 60000],
     [2, at(start, -1), start],
     [MIDPOINT_REVIEW, midpointDue, midpointDue + 7 * DAY],
-    [4, at(start, monday), at(recordDue, 0)],
+    [4, at(start, sunday, '15:00'), at(recordDue, 0)],
     [5, at(recordDue, 0), recordDue + 60000]
   ] };
 }
@@ -116,20 +111,25 @@ function readWebsite(groups, profiles, members, cases) {
   return matches;
 }
 
-function draftFor(entry, templates, now, website, party) {
+function draftFor(entry, templates, now, website, party, config) {
+  const { label: COHORT, books: BOOKS, number } = config;
   const { index, member, round, schedule, page } = entry;
   const p = page.properties;
   const name = readText(member.properties['이름']);
   const web = website.get(`${member.id}:${round}`) || {};
   const week = 2 * round - 1;
-  const talk = w => `${SITE}/membership/talk/1/${w}`;
+  if (index === 1 || index === 2) {
+    const warning = venueWarning(schedule, web.venue);
+    if (warning) return { reason: warning, draft: '장소 확인 후 안내 문자를 준비해 주세요.' };
+  }
+  const talk = w => `${SITE}/membership/talk/${number}/${w}`;
   const midpointLink = SITE + MIDPOINT_REVIEW_PATH;
-  const values = { '이름': name, '기수': COHORT, '책 제목': BOOKS[round - 1], '중간 후기 링크': midpointLink, '회차 후기 링크': midpointLink,
+  const values = { '이름': name, '기수': COHORT, '기수 번호': String(number), '홈페이지 주소': SITE, '책 제목': BOOKS[round - 1], '중간 후기 링크': midpointLink, '회차 후기 링크': midpointLink,
     '전체 기수 후기 링크': `${SITE}/membership/review?event=cohort`, '파티 후기 링크': `${SITE}/membership/review?event=party` };
   let reason;
   let followUp, audience;
   if (schedule) Object.assign(values, {
-    '날짜·요일·시간': meetingLabel(schedule.start), '장소': web.venue, '장소·주소': web.venue,
+    '날짜·요일·시간': meetingLabel(schedule.start), '장소': schedule.confirmedVenue || web.venue, '장소·주소': schedule.confirmedVenue || web.venue,
     '책 제목·준비물': `${BOOKS[round - 1]}${schedule.supplies === '없음' ? '' : ` · ${schedule.supplies || '[확인 필요: 준비물]'}`}`,
     '날짜': dateLabel(at(schedule.start, -2)), '날짜·일요일': dateLabel(schedule.recordDue),
     '주차': week, '마감 날짜': dateLabel(at(schedule.start, -2)),
@@ -162,9 +162,10 @@ function draftFor(entry, templates, now, website, party) {
   if (index === 6) {
     if (select(p, '파티 초대 대상') === '제외') return null;
     if (!party.ready || !Number.isFinite(party.deadline) || party.deadline <= now) reason = '파티 일정·장소·신청 기한을 확정하세요. 미확정이면 참석 의향을 먼저 확인하세요.';
+    else if (!config.partyReady) reason = COHORT + ' 파티 초대장 페이지를 준비해 주세요.';
     else if (select(p, '파티 초대 대상') !== '대상') reason = '파티 초대 대상 여부를 확인하세요.';
     Object.assign(values, { '일시': party.ready ? meetingLabel(party.start) : undefined, '날짜·요일·시간': party.ready ? meetingLabel(party.start) : undefined,
-      '장소': party.place, '파티 초대장 링크': party.ready ? `${SITE}/membership/party/1` : undefined,
+      '장소': party.place, '파티 초대장 링크': party.ready ? `${SITE}/membership/party/${number}` : undefined,
       '신청 기한': Number.isFinite(party.deadline) ? when(party.deadline) : undefined });
   }
   if (index === 8) {
@@ -178,19 +179,26 @@ function draftFor(entry, templates, now, website, party) {
   return { draft, reason, followUp, audience };
 }
 
-export async function runCohortOperations({ now, dryRun, query, db, ensurePage, notion, state, save, send, templates, checkTime, dailyAgenda, dailySent = false }) {
+export async function runCohortOperations({ config = first, now, dryRun, query, db, ensurePage, notion, state, save, send, templates, checkTime, dailyAgenda, dailySent = false }) {
+  const { label: COHORT, books: BOOKS, members: MEMBERS, schedule: SCHEDULE, rounds } = config;
+  const PREFIX = 'cohort:' + config.number + ':';
+  const PARTY_KEY = PREFIX + 'party';
+  const split = rounds.length > 1;
   const [members, schedules, rows] = await Promise.all([
-    query(MEMBERS, { property: '참여 상태', select: { equals: '확정' } }), query(SCHEDULE), query(COHORT_TASKS)
+    query(MEMBERS, { property: '참여 상태', select: { equals: '확정' } }), query(SCHEDULE), roundRows(query, config)
   ]);
   const byKey = new Map();
   for (const row of rows) {
-    const key = readText(row.properties[KEY]);
+    const member = row.properties['회원']?.relation;
+    const savedKey = readText(row.properties[KEY]);
+    // 기존 체크가 있으면 회원 관계로 같은 회차 행을 찾아 그대로 이어 씁니다.
+    const key = savedKey || (row.sourceRound && member?.length === 1 ? PREFIX + member[0].id + ':' + row.sourceRound : '');
     if (!key.startsWith(PREFIX)) continue;
     if (byKey.has(key)) throw new Error('기수 운영 체크표 중복 행 확인 필요');
     byKey.set(key, row);
   }
   let partyPage = byKey.get(PARTY_KEY);
-  if (!partyPage && !dryRun && members.length) partyPage = await ensurePage(COHORT_TASKS, KEY, PARTY_KEY, { '멤버·회차': title('파티 일정 입력'), '구분': SELECT('파티 일정'), '운영 메모': text('파티 날짜·시각, 장소와 신청 기한을 입력하고 실제 초대장과 일치하면 일정 확정을 체크하세요.') });
+  if (!partyPage && !dryRun && members.length) partyPage = await ensurePage(rounds.at(-1), KEY, PARTY_KEY, { [split ? '이름' : '멤버·회차']: title('파티 일정 입력'), '구분': SELECT('파티 일정'), '운영 메모': text('파티 날짜·시각, 장소와 신청 기한을 입력하고 실제 초대장과 일치하면 일정 확정을 체크하세요.') });
   const partyProps = partyPage?.properties || {};
   const partyStart = Date.parse(partyProps['모임 날짜']?.date?.start);
   const partyPlace = readText(partyProps['파티 장소']).trim();
@@ -202,6 +210,7 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
   });
   const groupLabel = g => g.weekday && teams.filter(t => t.weekday === g.weekday).length === 1 ? g.weekday : [g.name, g.time].filter(Boolean).join(' ');
   const sessionSets = teams.map(g => g.sessions);
+  if (templates?.venues?.length) matchDocumentVenues(templates.venues, COHORT, sessionSets);
   const firstFifthWeek = Math.min(...sessionSets.map(s => s[2] ? at(s[2].start, -7) : Infinity));
   const lastRecordDue = Math.max(...sessionSets.map(s => s[3]?.recordDue ?? NaN));
   const expected = new Set([PARTY_KEY]);
@@ -237,7 +246,7 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
       const key = PREFIX + member.id + ':' + round;
       expected.add(key);
       const schedule = sessions[round - 1];
-      const note = !group ? '1기 회원 표의 모임 확정 및 일정 연결 확인 필요' : (round && !schedule ? '1기 모임 구성의 회차 날짜와 시간 확인 필요' : '');
+      const note = !group ? COHORT + ' 회원 표의 모임 확정 및 일정 연결 확인 필요' : (round && !schedule ? COHORT + ' 모임 구성의 회차 날짜와 시간 확인 필요' : '');
       const properties = trackedProperties(member, round, schedule, note);
       let stages = schedule?.stages || [];
       if (!round) {
@@ -247,15 +256,24 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
         stages = [[6, invite, party.ready && party.start > invite ? party.start : invite + 56 * DAY], [7, close, close + 7 * DAY], [8, followUp, followUp + 7 * DAY]];
         for (const [index, due] of stages) properties[DUE[index] + ' 예정'] = DATE(due);
       }
+      if (split) {
+        if (round !== 2) delete properties['회차 후기 요청 예정'];
+        properties['이름'] = properties['멤버·회차'];
+        delete properties['멤버·회차'];
+        properties['모임명'] = properties['모임'];
+        properties['모임'] = properties['모임 연결'] || { relation: [] };
+        delete properties['모임 연결'];
+      }
       let page = byKey.get(key);
       if (!page) {
         missing++;
         if (!dryRun && changes < 6) {
-          page = await ensurePage(COHORT_TASKS, KEY, key, properties);
+          page = await ensurePage(rounds[round - 1] ?? rounds.at(-1), KEY, key, properties);
           changes++;
         }
       } else {
         const patch = different(page, properties);
+        if (split && !readText(page.properties[KEY])) patch[KEY] = text(key);
         if (!dryRun && changes < 6 && Object.keys(patch).length) {
           page = await notion('pages/' + page.id, 'PATCH', { properties: patch });
           changes++;
@@ -287,19 +305,19 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
   let website = new Map();
   if ([...agendaEntries, ...(dryRun ? [] : dueEntries)].some(e => [0, 1, 2, 4, 5].includes(e.index))) {
     try {
-      agendaData = await db('rpc/first_cohort_agenda_data', 'POST', {});
+      agendaData = await cohortData(db, config, 'agenda_data');
       let profiles = [];
-      try { profiles = await db('rpc/first_cohort_meeting_progress', 'POST', {}); }
+      try { profiles = await cohortData(db, config, 'meeting_progress'); }
       catch { result.progress = '확인 필요'; }
       website = readWebsite(agendaData.groups, profiles, members, cases);
     } catch { result.website = '확인 필요'; }
   }
   async function checkMeetingAgenda() {
     let allMembers;
-    const { applications, groups: webGroups } = agendaData ?? await db('rpc/first_cohort_agenda_data', 'POST', {});
+    const { applications, groups: webGroups } = agendaData ?? await cohortData(db, config, 'agenda_data');
     if (dailyAgenda) {
       allMembers = await query(MEMBERS);
-      const { notices, unmatched } = admissionReminders(allMembers, applications.filter(a => isDailyRecipient(a.name)), webGroups, now);
+      const { notices, unmatched } = admissionReminders(allMembers, applications.filter(a => isDailyRecipient(a.name)), webGroups, now, COHORT);
       for (const member of allMembers) {
         const name = readText(member.properties['이름']);
         if (!isDailyRecipient(name)) continue;
@@ -313,7 +331,7 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
       }
       warnings.push(...unmatched);
     }
-    const snapshotKey = 'cohort:1:announced-schedules';
+    const snapshotKey = PREFIX + 'announced-schedules';
     const previous = dailyAgenda ? await state(snapshotKey) || {} : {};
     const snapshots = { ...previous };
     const groups = [];
@@ -333,24 +351,26 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
         const web = webGroup && { group: webGroup, meeting: webGroup.talk_meetings.find(m => m.week_number === 2 * round - 1) };
         const names = participants.filter(m => select(m.properties, '역할') !== '가이드').map(m => readText(m.properties['이름'])).sort();
         const venue = scheduledGroup(webGroups, groupLabel(g), schedule, round)?.talk_meetings.find(m => m.week_number === 2 * round - 1)?.venue?.trim();
-        const group = { schedule, round, guide, web, venue, announced, names, heading: heading(groupLabel(g), round, schedule) };
+        const warning = venueWarning(schedule, web?.meeting?.venue?.trim() || web?.group.venue?.trim());
+        const group = { schedule, round, guide, web, venue: warning ? undefined : venue, warning, announced, names, heading: heading(groupLabel(g), round, schedule) };
+        if (warning && schedule.end >= now) warnings.push('장소 확인 · ' + group.heading + '\n' + warning);
         const key = schedule.teamId + ':' + round;
         if (dailyAgenda) snapshots[key] = compareMeeting(group, previous[key], now);
         groups.push({ ...group, change: snapshots[key]?.change });
       }
     }
-    if (!dryRun) await watchMeetingChanges({ groups, now, dailySent, state, save, send });
+    if (!dryRun) await watchMeetingChanges({ config, groups, now, dailySent, state, save, send });
     if (!dailyAgenda && !dryRun) {
       const published = groups.filter(g => g.schedule.end >= now && publishedVenue(g.venue));
       const keys = published.map(g => g.schedule.teamId + ':' + g.schedule.start).sort().join(',');
-      if (keys && keys !== (await state('cohort:1:published-venues'))?.keys) {
-        await meetingAgenda({ day, groups: published, query, ensurePage, notion, venuesOnly: true });
-        await save('cohort:1:published-venues', { keys });
+      if (keys && keys !== (await state(PREFIX + 'published-venues'))?.keys) {
+        await meetingAgenda({ config, day, groups: published, query, ensurePage, notion, venuesOnly: true });
+        await save(PREFIX + 'published-venues', { keys });
       }
     }
     if (dailyAgenda) {
       if (!dryRun && JSON.stringify(previous) !== JSON.stringify(snapshots)) await save(snapshotKey, snapshots);
-      if (!groups.length) warnings.push('모임 일정표에서 회차 날짜와 시간을 확인하세요.');
+      if (!groups.length && (members.length || applications.length)) warnings.push('모임 일정표에서 회차 날짜와 시간을 확인하세요.');
       const messages = [];
       const notices = new Map();
       const covered = new Set();
@@ -358,7 +378,7 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
         const name = readText(e.member.properties['이름']);
         if (!isDailyRecipient(name)) continue;
         covered.add(e.page.id + ':' + DUE[e.index]);
-        const output = draftFor(e, templates, now, website, party);
+        const output = draftFor(e, templates, now, website, party, config);
         if (!output) continue;
         const label = e.index === 1 ? '전원 장소 안내 · 미작성자 마감 알림' : e.index === MIDPOINT_REVIEW ? '중간 후기 요청' : DUE[e.index];
         const expired = now >= e.end;
@@ -367,7 +387,7 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
         const group = heading(e.group, e.round, e.schedule);
         const key = JSON.stringify([e.due, group, e.index]);
         if (!notices.has(key)) notices.set(key, { day: koreanDay(e.due), heading: group, expired, index: e.index, start: e.schedule?.start ?? e.due, group: e.group, time: timeLabel(e.due),
-          venue: e.index === 1 ? website.get(e.member.id + ':' + e.round)?.venue : null, label, entries: [] });
+          venue: e.index === 1 && !output.reason ? website.get(e.member.id + ':' + e.round)?.venue : null, label, entries: [] });
         notices.get(key).entries.push({ name, action, audience: output.audience, url: e.page.url });
       }
       for (const { day, heading, label, entries, expired, index, group, start, time, venue } of notices.values()) {
@@ -382,14 +402,14 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
           const audience = drafts.size > 1 ? (i + 1) + '. ' + recipients.sort((a, b) => a.localeCompare(b, 'ko')).join(', ') + (kind ? ' · ' + kind : '') + '\n\n' : '';
           return audience + draft;
         });
-        const link = entries.length === 1 ? entries[0].url : 'https://app.notion.com/p/41caf476cad58120aed2fb765fd3881a';
+        const link = entries.length === 1 ? entries[0].url : 'https://app.notion.com/p/' + (split ? config.roots[0][0] : '41caf476cad58120aed2fb765fd3881a');
         const title = MESSAGE_KEYS[index] + '번 · ' + time + ' ' + label + ' (' + names.join(', ') + ')';
         const summary = time + ' · ' + MESSAGE_KEYS[index] + '번 · ' + group + ' ' + label + ' (' + names.length + '명)';
         const body = expired ? group + ' ' + title + '\n' + entries[0].action + '\n' + link :
           title + (venue ? '\n' + venue : '') + '\n\n' + details.join('\n\n') + '\n\n발송 확인 · ' + link;
         messages.push({ day, heading, start, expired, index, summary, body });
       }
-      const sections = await meetingAgenda({ day, groups, messages, warnings, query, ensurePage, notion, preview: dryRun });
+      const sections = await meetingAgenda({ config, day, groups, messages, warnings, query, ensurePage, notion, preview: dryRun });
       await dailyAgenda(sections.text, allMembers, { ...sections, covered });
     }
   }
@@ -402,7 +422,7 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
   if (dryRun || !dueEntries.length) return result;
   const batches = new Map();
   for (const entry of dueEntries) {
-    const output = draftFor(entry, templates, now, website, party);
+    const output = draftFor(entry, templates, now, website, party, config);
     if (!output) continue;
     const key = `${PREFIX}${entry.group}:${entry.round}:${entry.index}:${entry.due}:${entry.schedule?.start ?? ''}`;
     if (!batches.has(key)) batches.set(key, []);
@@ -423,7 +443,7 @@ export async function runCohortOperations({ now, dryRun, query, db, ensurePage, 
     const [{ index, due, round, group }] = entries;
     const stageLabel = index === MIDPOINT_REVIEW ? '중간 후기 요청' : index === 1 ? '전원 장소 안내 · 미작성자 마감 알림' : DUE[index];
     const timingLabel = index === MIDPOINT_REVIEW ? '4주차' : round ? `${round}회차` : '';
-    const subject = ['[READ ME] 1기', group, timingLabel, stageLabel].filter(Boolean).join(' ');
+    const subject = ['[READ ME] ' + COHORT, group, timingLabel, stageLabel].filter(Boolean).join(' ');
     const body = entries.map(e => emailBody(
       e.reason ? `확인 필요 · ${e.reason}${e.followUp ? ` ${e.followUp}` : ''}` : `아래 문자를 직접 보내고 노션의 ‘${DUE[index]}’에 체크하세요.${e.followUp ? ` ${e.followUp}` : ''}`,
       e.draft, `보낸 뒤 ‘${DUE[index]}’에 체크하세요.`, `문자 원문\n${MESSAGE_DOCUMENT_URL}`, e.page.url,

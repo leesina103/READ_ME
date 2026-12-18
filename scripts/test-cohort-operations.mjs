@@ -32,13 +32,14 @@ members[0].properties['닉네임'] = text('별');
 let venue = '모임 공간\n테스트 주소', introduced = true;
 let answered = true, failMail = false;
 const match = () => schedules.flatMap((s, group) => [1, 2, 3, 4].map(round => ({ group, round, at: new Date(sessionSchedule(s, round).start).toISOString() })));
-const run = (at, dryRun = false, dailyAgenda, dailySent = false) => runCohortOperations({ now: Date.parse(at), dryRun, dailyAgenda, dailySent, templates: { templates: template }, checkTime() {},
+const venues = [];
+const run = (at, dryRun = false, dailyAgenda, dailySent = false) => runCohortOperations({ now: Date.parse(at), dryRun, dailyAgenda, dailySent, templates: { templates: template, venues }, checkTime() {},
   query: async source => source === MEMBERS ? members : source === COHORT_TASKS ? rows : source === BOARD ? staffTasks : schedules,
   db: async path => {
-    if (path.endsWith('first_cohort_agenda_data')) return { applications: applicants, groups: ['금요일', '토요일'].map((name, i) => ({
+    if (path.endsWith('operations_agenda_data')) return { applications: applicants, groups: ['금요일', '토요일'].map((name, i) => ({
       id: i + 1, name, talk_meetings: match().filter(m => m.group === i).map(m => ({ week_number: 2 * m.round - 1, starts_at: m.at, venue }))
     })) };
-    if (path.endsWith('first_cohort_meeting_progress')) return [{ group_id: 1, full_name: '별', introduced, completed_weeks: answered ? [1, 3] : [] }];
+    if (path.endsWith('operations_meeting_progress')) return [{ group_id: 1, full_name: '별', introduced, completed_weeks: answered ? [1, 3] : [] }];
     throw new Error('예상하지 않은 웹 조회');
   },
   ensurePage: async (source, keyProperty, key, properties) => {
@@ -63,7 +64,11 @@ const row = (person, round) => rows.find(r => r.id === `cohort:1:${person}:${rou
 const round2 = sessionSchedule(schedules[0], 2);
 assert.equal(round2.stages[0][1], Date.parse('2027-01-01T19:00:00+09:00'));
 assert.equal(round2.stages[1][1], Date.parse(cutoff));
-assert.equal(round2.stages[4][1], Date.parse('2027-01-11T19:00:00+09:00'));
+for (const group of schedules) {
+  for (const [i, day] of ['2026-12-20','2027-01-10','2027-01-24','2027-02-07'].entries()) {
+    assert.equal(sessionSchedule(group, i + 1).stages[4][1], Date.parse(day + 'T15:00:00+09:00'));
+  }
+}
 assert.equal(round2.recordDue, Date.parse('2027-01-17T23:59:00+09:00'));
 assert.equal(sessionSchedule(schedules[0], 1).stages[0][1], Date.parse('2026-12-11T19:00:00+09:00'));
 assert.equal(sessionSchedule(schedules[1], 1).stages[0][1], Date.parse('2026-12-12T19:00:00+09:00'));
@@ -78,6 +83,13 @@ assert.equal(row('c', 2).properties['모임 날짜'].date, null, '미정 그룹�
 assert.equal(Date.parse(row('a', 2).properties['사전 질문 안내 예정'].date.start), Date.parse('2027-01-01T19:00:00+09:00'));
 row('a', 1).properties['회차 후기 요청'] = { checkbox: true };
 row('b', 1).properties['회차 후기 요청'] = { checkbox: true };
+await run('2026-12-20T14:59:59+09:00');
+assert.equal(notices.length, 0);
+await run('2026-12-20T15:00:00+09:00');
+await run('2026-12-21T19:00:00+09:00');
+assert.equal(notices.length, 1, '9번은 일요일 15시에만 알림');
+assert.match(notices[0].body, /12월 27일.*membership\/talk\/1\/2/);
+notices.length = 0;
 await run(cutoff);
 assert.equal(notices.length, 1);
 assert.match(notices[0].body, /가 회원님 내 모임 장소/);
@@ -221,5 +233,12 @@ assert.match(tomorrow, /발송 이력을 확인하세요[\s\S]*대상별 문자 
 assert.doesNotMatch(tomorrow.split('대상별 문자 초안')[1], /이전 미확인/);
 assert.doesNotMatch(tomorrow, /전날 준비|등록 장소 ·/);
 assert.match(tomorrow, /모임 공간\n테스트 주소 관계의 언어/);
+venues.push({ cohort: '1기', round: 1, month: 12, day: 18, weekday: '금', name: '새 공간', address: '새 주소' });
+const blocked = await daily('2026-12-17');
+assert.match(blocked, /장소 확인 후 안내 문자를 준비해 주세요/);
+assert.doesNotMatch(blocked, /모임 공간\n테스트 주소 관계의 언어/);
+venues.push({ ...venues[0], name: '다른 공간' });
+assert.match(await daily('2026-12-17'), /모임별 날짜·요일과 장소명·주소를 확인/);
+venues.length = 0;
 assert.doesNotMatch(tomorrow, /확인 필요: 장소·주소/);
 console.log('회원별 기한·승인, 모임 연결 사유, 준비 완료 제외, 변경 안내와 완료 저장 재조회 통과');

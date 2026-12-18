@@ -32,6 +32,8 @@ export function parseMessageTemplates(doc) {
   const content = tab?.documentTab?.body?.content;
   if (!content) throw new Error('기준 탭 없음');
   const templates = {};
+  const venues = [];
+  let venueSection, pendingVenue;
   let active = false, key, lines = [], operatorNote = false;
   const flush = () => {
     if (key) {
@@ -49,6 +51,27 @@ export function parseMessageTemplates(doc) {
     if (label === '수동 문자 메시지' && heading) { active = true; continue; }
     if (!active) continue;
     if (label.includes('이전 설계 문구')) { flush(); break; }
+    const section = label.match(/^운영자 참고\s*[·:：]\s*(\d+기)\s*(\d+)회차\s*장소/);
+    if (section) {
+      venueSection = { cohort: section[1], round: Number(section[2]) };
+      pendingVenue = undefined;
+      operatorNote = true;
+      continue;
+    }
+    if (heading || label.startsWith('운영자 참고')) venueSection = undefined;
+    if (venueSection) {
+      for (const line of label.split('\n').map(s => s.trim()).filter(Boolean)) {
+        const date = line.match(/^(\d{1,2})월\s*(\d{1,2})일\s*\(([일월화수목금토])(?:요일)?\)\s*(.+)$/);
+        if (date) {
+          pendingVenue = { ...venueSection, month: Number(date[1]), day: Number(date[2]), weekday: date[3], name: date[4] };
+          venues.push(pendingVenue);
+        } else if (pendingVenue) {
+          pendingVenue.address = line;
+          pendingVenue = undefined;
+        }
+      }
+      continue;
+    }
     if (heading) {
       flush();
       const match = label.match(/^(\d+(?:-\d+)?)\.\s/);
@@ -66,7 +89,7 @@ export function parseMessageTemplates(doc) {
   }
   flush();
   if (!active || !templates['1'] || !templates['2'] || !templates['3']) throw new Error('기준 문서 구조 확인 필요');
-  return { templates, revisionId: doc.revisionId, source: MESSAGE_DOCUMENT_URL };
+  return { templates, venues, revisionId: doc.revisionId, source: MESSAGE_DOCUMENT_URL };
 }
 
 export function renderMessage(source, key, values = {}) {
@@ -87,7 +110,7 @@ export function bookingMessages(source, booking, site, now = Date.now()) {
   const time = `${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}:${String(read('minute')).padStart(2, '0')}`;
   const weekday = ['일', '월', '화', '수', '목', '금', '토'][new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
   const values = {
-    '이름': booking.name,
+    '이름': booking.name, '기수': booking.cohort, '기수 번호': booking.cohort?.slice(0, -1),
     '날짜·요일·시간': `${year}년 ${month}월 ${day}일 (${weekday}) ${time}`,
     '시간': time,
     '홈페이지 주소': site.replace(/\/$/, ''),

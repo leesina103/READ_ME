@@ -1,4 +1,5 @@
-export type MessageSource = { templates: Record<string, string>; revisionId?: string; source?: string; error?: string };
+type Venue = { cohort: string; round: number; month: number; day: number; weekday: string; name: string; address?: string };
+export type MessageSource = { templates: Record<string, string>; venues?: Venue[]; revisionId?: string; source?: string; error?: string };
 export const MESSAGE_DOCUMENT_ID: string;
 export const MESSAGE_DOCUMENT_URL: string;
 export function needsConfirmation(reason: string): string;

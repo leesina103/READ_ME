@@ -3,6 +3,13 @@ import { parseMessageTemplates, renderMessage, bookingMessages, stageMessages, l
 import { manualMessageDocument } from './fixtures/manual-message-document.mjs';
 
 const source = parseMessageTemplates(manualMessageDocument());
+const venues = parseMessageTemplates(manualMessageDocument('', [
+  '운영자 참고 · 1기 1회차 장소 (별도 준비물 없음)', '', '12월 18일(금) 강남역 XYZ', '서울 803호',
+  '12월 19일(토) 서울대입구 스터디룸 와랑', '서울 1316호'
+]));
+assert.deepEqual(venues.templates, source.templates);
+assert.equal(venues.venues.length, 2);
+assert.deepEqual(venues.venues[1], { cohort: '1기', round: 1, month: 12, day: 19, weekday: '토', name: '서울대입구 스터디룸 와랑', address: '서울 1316호' });
 assert.match(source.templates['1'], /안녕하세요, \[이름\]님\.\n\nREAD ME/);
 assert.doesNotMatch(JSON.stringify(source.templates), /발송:|운영자 참고|사용하면 안 되는/);
 assert.doesNotMatch(JSON.stringify(source.templates), /example\.com\/review|참고 문구|session은|1회차|2회차/);

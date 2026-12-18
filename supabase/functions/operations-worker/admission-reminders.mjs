@@ -4,7 +4,7 @@ const admin = SITE + '/admin/applications';
 const memberName = value => value?.trim().normalize('NFC').replace(/^오월\(이서진\)$/, '이서진');
 const deadline = field => field?.date?.start ? koreanDay(field.date.start) : null;
 
-export function admissionReminders(members, applications, webGroups, now) {
+export function admissionReminders(members, applications, webGroups, now, label = '1기') {
   const today = koreanDay(now);
   const notices = new Map();
   const unmatched = [];
@@ -21,7 +21,7 @@ export function admissionReminders(members, applications, webGroups, now) {
     const paymentDue = deadline(p['입금 기한']);
     const formDue = deadline(p['신청서 제출 기한']);
     let action, waiting = false;
-    if (webJoined(p)) continue;
+    if (webJoined(p) && !matches.some(a => a.status === 'pending')) continue;
     if (duplicate || matches.length > 1) action = '동명이인 또는 복수 신청 기록 · 관리자에서 신청자와 회원 명단을 대조하세요. ' + admin;
     else if (matches[0]?.status === 'rejected') continue;
     else if (paid === '미납' && paymentDue) {
@@ -45,7 +45,7 @@ export function admissionReminders(members, applications, webGroups, now) {
     if (action) notices.set(member.id, { action, waiting });
   }
   for (const application of applications) {
-    if (application.status === 'pending' && !members.some(m => memberName(readText(m.properties['이름'])) === memberName(application.name))) unmatched.push(application.name + ' · 신청서 접수 · 1기 회원 명단 및 입금 내역과 대조하세요. ' + admin);
+    if (['pending', 'approved'].includes(application.status) && !members.some(m => memberName(readText(m.properties['이름'])) === memberName(application.name))) unmatched.push(application.name + (application.status === 'approved' ? ' · 승인 완료 · ' : ' · 신청서 접수 · ') + label + ' 회원 명단 및 입금 내역과 대조하세요. ' + admin);
   }
   return { notices, unmatched };
 }

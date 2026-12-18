@@ -6,7 +6,7 @@ export const LEDGER = '401a0af7-5fb6-4731-8df8-be933ef50ff2';
 export const MEMBERS = '1c730ca8-2d4a-45ff-bc4e-5f332bd86ff7';
 export const isDailyRecipient = name => name?.trim() !== '이신아';
 export const webJoined = props => (props?.['웹 가입 완료 (6번 후)'] ?? props?.['웹 가입 완료'])?.checkbox === true;
-export const isFormCheck = stage => /^(?:1기\s*)?가입 신청서 제출(?: 여부)? 확인$/.test(stage?.trim());
+export const isFormCheck = stage => /^(?:\d+기\s*)?가입 신청서 제출(?: 여부)? 확인$/.test(stage?.trim());
 export const SITE = 'https://read-me-two-black.vercel.app';
 export const koreanDay = value => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date(value));
 export const when = value => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
@@ -26,7 +26,7 @@ export const stepDone = (page, stage) => done(page)
 
 export function interviewResultReminder(page, booking, now, templates) {
   const p = page.properties;
-  if (stepDone(page, '결과 안내') || (readText(p['예약 ID']) && booking?.status !== 'booked')) return;
+  if (booking?.no_show || stepDone(page, '결과 안내') || (readText(p['예약 ID']) && booking?.status !== 'booked')) return;
   const recorded = p['인터뷰 날짜']?.date?.start;
   const start = booking?.interview_slots?.starts_at || recorded;
   if (!start || !Number.isFinite(Date.parse(start))) return;
@@ -37,8 +37,9 @@ export function interviewResultReminder(page, booking, now, templates) {
   const name = booking?.name || readText(p['참여자 이름']);
   const timing = days === 1 ? '인터뷰 다음 날' : days === 2 ? '결과 안내 마지막 날' : '기한 경과 · 인터뷰 후 ' + days + '일';
   const due = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' }).format(Date.parse(day) + 2 * 86400000) + ' 오후 11시 59분';
-  const values = { '이름': name, '기수': '1기', '기수 번호': '1', '홈페이지 주소': SITE, '월 일 오전/오후 시': due };
-  const invite = renderMessage(templates, '4', values).replace(/ \(발송일로부터 2일 이내\)| \(기한 메모:[^()\n]*\)/g, '');
+  const cohort = booking?.cohort ?? page.cohort ?? '1기';
+  const values = { '이름': name, '기수': cohort, '기수 번호': cohort.slice(0, -1), '홈페이지 주소': SITE, '월 일 오전/오후 시': due };
+  const invite = page.invitationReady === false ? cohort + ' 초대장 페이지 준비 전입니다. 입금 안내 문자는 페이지를 확인한 뒤 보내 주세요.' : renderMessage(templates, '4', values).replace(/ \(발송일로부터 2일 이내\)| \(기한 메모:[^()\n]*\)/g, '');
   return [
     name + '님 인터뷰 결과 안내 · ' + timing,
     '인터뷰 날짜 · ' + endDay,
@@ -70,7 +71,7 @@ export function plan(booking, now, meet = '', templates) {
   }));
 }
 
-export function payment(member) {
+export function payment(member, number = 1) {
   const p = member.properties;
   if (p['회비 납부']?.select?.name !== '납부') return null;
   const payer = readText(p['입금자명']).trim();
@@ -83,7 +84,7 @@ export function payment(member) {
   const issues = [];
   if (missing.length) issues.push(`${missing.join('·')} 입력 필요`);
   if (amount != null && (!Number.isSafeInteger(amount) || amount <= 0)) issues.push('실제 입금액 확인 필요');
-  return { key: `member:${member.id}:cohort:1:payment`, payer, amount, date, name: readText(p['이름']), memberId: member.id, issues: issues.length ? issues : undefined };
+  return { key: `member:${member.id}:cohort:${number}:payment`, payer, amount, date, name: readText(p['이름']), memberId: member.id, issues: issues.length ? issues : undefined };
 }
 
 export const statusLabel = value => ({ passed: '정상', failed: '실패', waiting: '확인 대기', skipped_recent_success: '최근 성공으로 생략' }[value] || value);
