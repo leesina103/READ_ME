@@ -19,7 +19,7 @@ export default async function testReviewForm(page) {
       if (embed.searchParams.get(key) !== link.searchParams.get(key)) throw new Error(query + " 새 창 링크 불일치 " + key);
     }
     if (await form.getByText(/READ ME 웹사이트/).isVisible() !== website ||
-        await form.getByText(/8주간 프로그램/).isVisible() !== price) {
+        await form.getByText(/어느 정도의 참가비가 적당하다고/).isVisible() !== price) {
       throw new Error(query + " 후기 문항 표시 오류");
     }
     results.push(query);
