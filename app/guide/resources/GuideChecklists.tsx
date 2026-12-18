@@ -12,19 +12,21 @@ function stages(round: number, duration: number) {
   return [
     { title: "출발 전 준비물", items: {
       water: "물", snacks: "간식(사탕, 초콜릿)",
-      trays: "우드 트레이(간식·펜용) 2개",
+      trays: "우드 트레이(간식·펜 올려놓는 용도) 2개",
       tags: "가로형 집게 명찰 준비 · 닉네임 속지 인쇄",
       papers: "인원수에 맞춰 발제문 인쇄하고 여분 챙기기",
-      pens: "펜 챙기기(여분 포함)", notes: "질문과 시간표를 적은 진행 메모", audio: "음악을 틀 기기 확인하기",
+      pens: "펜 챙기기(여분 포함)", notes: "진행 시간표와 질문을 적은 진행자용 메모",
+      charger: "휴대폰 충전기 또는 보조배터리",
       entry_time: "장소 입실 시간 확인하기",
       follow_up: "참여자 사전 답변 읽고 꼬리질문 메모하기",
       ice_prep: "아이스브레이킹 질문 정하기"
     } },
     { title: "시작 20분 전", offset: -20, items: {
-      arrival: "도착 메시지 보내기", room: "테이블과 의자 정돈하기", seats: "자리마다 이름표, 발제문, 필기구 놓기"
+      room: "테이블과 의자 정돈하기", seats: "자리마다 이름표, 발제문, 필기구 놓기",
+      audio: "블루투스 스피커 연결하고 배경음악 재생 확인하기"
     } },
     { title: "시작 10분 전", offset: -10, items: {
-      lighting: "물, 간식, 여분의 펜 확인하고 조명과 음악 맞추기",
+      lighting: "물, 간식, 여분의 펜 확인하고 조명과 음악 음량 맞추기",
       tray_setup: "간식과 여분의 펜을 트레이에 담아 테이블 양쪽에 하나씩 놓기"
     } },
     { title: "모임 시작", offset: 0, items: {
@@ -54,8 +56,8 @@ function GroupChecklist({ group, admin, today }: { group: Group; admin: boolean;
     const meeting = group.meetings?.find(m => m.week === number);
     const sections = stages(index + 1, group.duration);
     const checks = saved[number] ?? meeting?.checks ?? {};
-    const total = sections.reduce((sum, section) => sum + Object.keys(section.items).length, 0);
-    return { number, meeting, sections, checks, total, count: Object.values(checks).filter(Boolean).length, session: sessions[index] };
+    const items = sections.flatMap(section => Object.keys(section.items));
+    return { number, meeting, sections, checks, total: items.length, count: items.filter(item => checks[item]).length, session: sessions[index] };
   });
   const active = rounds.find(r => r.number === week);
   const start = active?.meeting?.start;

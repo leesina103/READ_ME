@@ -65,14 +65,20 @@ export async function testChecklist(db, uid, modulePath) {
     const water = page => page.getByRole("checkbox",{name:/^물(?: |$)/}).first();
     assert.equal(await round(guide,1).getAttribute("aria-expanded"),"true");
     await guide.getByText("오후 1:40 · 시작 20분 전").waitFor();
+    assert.equal(await guide.getByText("도착 메시지 보내기").count(),0);
     await guide.getByText("오후 4:40 · 마무리").waitFor();
     await water(guide).check();
     await guide.getByText(/오늘 · 1\/26 완료/).waitFor();
-    const added = [/^간식\(/, /^우드 트레이/, /^장소 입실 시간/, /^참여자 사전 답변/,
-      /^아이스브레이킹 질문 정하기/, /^간식과 여분의 펜을 트레이에/];
+    const speaker = /^블루투스 스피커 연결하고 배경음악 재생 확인하기/;
+    const added = [/^간식\(/, /^우드 트레이\(간식·펜 올려놓는 용도\) 2개/, /^장소 입실 시간/, /^참여자 사전 답변/,
+      speaker, /^물, 간식, 여분의 펜 확인하고 조명과 음악 음량 맞추기/,
+      /^아이스브레이킹 질문 정하기/, /^간식과 여분의 펜을 트레이에/,
+      /^휴대폰 충전기 또는 보조배터리/, /^진행 시간표와 질문을 적은 진행자용 메모/];
     for (const name of added) await guide.getByRole("checkbox",{name}).check();
-    await guide.getByText(/오늘 · 7\/26 완료/).waitFor();
+    await guide.getByText(/오늘 · 11\/26 완료/).waitFor();
     await guide.reload();
+    const beforeStart = guide.getByRole("heading",{name:/시작 20분 전/}).locator("..");
+    assert(await beforeStart.getByRole("checkbox",{name:speaker}).isChecked());
     assert(await water(guide).isChecked());
     for (const name of added) assert(await guide.getByRole("checkbox",{name}).isChecked());
     assert.equal(await guide.getByRole("checkbox").count(),26);
