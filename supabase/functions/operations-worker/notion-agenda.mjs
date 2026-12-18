@@ -74,7 +74,7 @@ export async function notionAgenda({ config = first, day, query, notion, booking
     for (const round of rounds) {
       const s = t.sessions[round - 1];
       if (!s) continue;
-      for (const step of staffSteps(s, round, guide, config)) {
+      for (const step of staffSteps(s, round, guide)) {
         if (meetings?.coveredSteps.has(step.key)) continue;
         const row = prep.get(step.key);
         if (row && done(row)) continue;

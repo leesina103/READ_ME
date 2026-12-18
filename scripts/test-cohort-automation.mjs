@@ -37,7 +37,9 @@ assert.match(reminder, /2기 초대장 페이지 준비 전/);
 assert.doesNotMatch(reminder, /invitation/);
 const apply = stageMessages(templates, '입금 확인·가입 신청서 안내', { '기수': '2기', '기수 번호': '2', '홈페이지 주소': 'https://test.invalid' });
 assert.match(apply.draft, /2기 .*membership\/apply\/2/);
-assert.match(JSON.stringify(staffSteps({ start: Date.parse('2027-01-15'), teamId: 'team' }, 1, '', second)), /membership\/talk\/2\/2/);
+const schedule = { start: Date.parse('2027-01-15'), teamId: 'team' };
+assert.deepEqual(staffSteps(schedule, 1, '').map(step => step.label), ['장소 예약 확인', '가이드 접근 확인', '장소 게시']);
+assert.deepEqual(staffSteps(schedule, 2, '').map(step => step.label), ['장소 예약 확인', '장소 게시']);
 
 const { PGlite } = await import(pathToFileURL(process.argv[2]).href);
 const db = new PGlite();

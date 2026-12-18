@@ -378,9 +378,9 @@ try {
   webGroups.push({ id: '금', name: '금요일', duration_minutes: 180, talk_meetings: [webMeeting] });
   meetingSchedules[0].properties['장소'] = text('첫 장소');
   const meetingDay = await morning('2026-12-18');
-  assert.doesNotMatch(thurs.text + meetingDay.text + meetingDay.html, /종료 직후 출석과 인사/);
-  assert.ok(![...pages.values()].some(p => p.properties['할 일']?.title[0].text.content.includes('종료 직후 출석과 인사')));
-  assert.match(emails.find(e => e.body.subject.includes('2026-12-18 운영 할 일')).body.text, /14:40 가이드 도착 연락 확인 · 14:50/);
+  const removedTasks = /인쇄 담당 확정|시작 전 현장 확인|종료 직후 출석과 인사|실천 기록 준비/;
+  assert.doesNotMatch(thurs.text + meetingDay.text + meetingDay.html, removedTasks);
+  assert.doesNotMatch(emails.find(e => e.body.subject.includes('2026-12-18 운영 할 일')).body.text, removedTasks);
   const tick = time => run(Date.parse('2026-12-18T' + time + ':00+09:00'));
   const changes = () => emails.filter(e => e.body.subject.startsWith('[READ ME] 오늘 '));
   meetingSchedules[1].properties['장소'] = text('다음 날 장소');
@@ -437,7 +437,8 @@ try {
   assert.match(venueMails()[1].body.text, /노션 모임 구성 · 이전 장소/);
   assert.doesNotMatch(venueMails()[1].body.text, /홈페이지 ·/);
   venueLines = [];
-  assert.match((await morning('2027-01-30')).text, /오늘 · 8주차 실천 기록 준비/);
+  assert.doesNotMatch((await morning('2027-01-30')).text, removedTasks);
+  assert.ok(![...pages.values()].some(p => removedTasks.test(p.properties['할 일']?.title[0].text.content)));
   const resultPage = pages.get('1');
   booking.interview_slots.starts_at = '2027-02-15T23:45:00+09:00';
   assert.doesNotMatch((await morning('2027-02-16')).text, /테스트님 인터뷰 결과 안내/);
