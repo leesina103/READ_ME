@@ -4,6 +4,18 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin, supabaseNotConfiguredMessage } from "@/lib/admin/access";
 import { bookingManagementPath, bookingTokenPattern } from "@/lib/interview/booking";
 
+export async function setInterviewNoShow(_previous: string, form: FormData) {
+  const supabase = await requireAdmin("/admin/interviews");
+  if (!supabase) return supabaseNotConfiguredMessage;
+  const id = String(form.get("id"));
+  const mode = form.get("mode");
+  if (!bookingTokenPattern.test(id) || (mode !== "mark" && mode !== "clear")) return "예약 정보를 확인해 주세요.";
+  const { error } = await supabase.rpc("admin_set_interview_no_show", { p_id: id, p_no_show: mode === "mark" });
+  if (error) return "무단 불참 표시를 변경하지 못했습니다. 예약 상태를 다시 확인해 주세요.";
+  revalidatePath("/admin/interviews");
+  return "";
+}
+
 export async function setInterviewSlotOpen(_previous: string, formData: FormData) {
   const supabase = await requireAdmin("/admin/interviews");
   if (!supabase) return supabaseNotConfiguredMessage;

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { WithdrawalForm } from "@/components/WithdrawalForm";
 import Link from "next/link";
 import { ArrowLeft, LockKeyhole } from "lucide-react";
 import { redirect } from "next/navigation";
@@ -20,6 +21,7 @@ export default async function SettingsPage() {
   const { data: profile } = await supabase.from("profiles").select("onboarding_completed_at").eq("id", user.id).maybeSingle();
   if (profile && !profile.onboarding_completed_at) redirect("/onboarding");
 
+  const withdrawal = user.app_metadata?.role === "admin" ? null : await supabase.rpc("my_withdrawal");
   return (
     <main className="mx-auto max-w-3xl px-6 py-16 md:py-24">
       <Link href="/my" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--muted)]"><ArrowLeft size={16} /> 나의 서재로</Link>
@@ -29,6 +31,7 @@ export default async function SettingsPage() {
         <div className="flex items-start gap-4"><LockKeyhole className="mt-1 shrink-0 text-[var(--forest)]" /><div><h2 className="text-xl font-semibold">비밀번호 변경</h2></div></div>
         <PasswordChangeForm />
       </section>
+      {withdrawal && <WithdrawalForm request={withdrawal.data} unavailable={!!withdrawal.error} />}
     </main>
   );
 }

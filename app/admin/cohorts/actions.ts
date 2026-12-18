@@ -3,6 +3,20 @@
 import { revalidatePath } from "next/cache";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/admin/access";
+import type { CohortSchedule } from "@/lib/admin/cohorts";
+
+export async function cancelCohortTransition(_previous: string, form: FormData) {
+  const supabase = await requireAdmin("/admin/cohorts?tab=roster");
+  if (!supabase) return "데이터베이스 연결을 확인해 주세요.";
+  const { error } = await supabase.rpc("cancel_cohort_transition", { p_id: textValue(form, "id") });
+  if (error) return "전환 예약을 취소하지 못했습니다. 명단을 새로고침해 주세요.";
+  revalidatePath("/admin/cohorts");
+  revalidatePath("/admin/applications");
+  revalidatePath("/admin/roles");
+  revalidatePath("/membership");
+  return "";
+}
 
 export type CohortScheduleState = {
   status: "idle" | "error" | "success";
@@ -27,10 +41,11 @@ function seoulDayEnd(dateKey: string) {
 }
 
 export async function saveCohortScheduleAction(
+  original: CohortSchedule | null,
   _previousState: CohortScheduleState,
   formData: FormData
 ): Promise<CohortScheduleState> {
-  const name = textValue(formData, "name").replace(/\s+/g, "");
+  const name = original?.name ?? textValue(formData, "name").replace(/\s+/g, "");
   const startDate = textValue(formData, "startDate");
   const endDate = textValue(formData, "endDate");
   const applicationOpen = formData.get("applicationOpen") === "on";
@@ -73,10 +88,21 @@ export async function saveCohortScheduleAction(
     p_name: name,
     p_starts_at: startsAt.toISOString(),
     p_ends_at: endsAt ? endsAt.toISOString() : null,
-    p_application_open: applicationOpen
+    p_application_open: applicationOpen,
+    p_original: original,
+    p_confirmed: formData.get("confirmed") === "yes"
   });
 
   if (error) {
+    if (error.message.includes("cohort_exists")) {
+      return { status: "error", message: `이미 등록된 ${name}입니다. 위의 ${name} 카드에서 수정해 주세요.` };
+    }
+    if (error.message.includes("cohort_changed")) {
+      return { status: "error", message: "일정이 변경됐습니다. 새로고침 후 최신 일정을 확인해 주세요." };
+    }
+    if (error.message.includes("confirmation_required")) {
+      return { status: "error", message: "변경 사항을 확인해야 저장할 수 있어요. 새로고침 후 다시 시도해 주세요." };
+    }
     const message = error.message.includes("invalid_cohort_name")
       ? "기수 이름은 2기처럼 숫자와 '기'로 입력해 주세요."
       : error.message.includes("invalid_cohort_schedule")

@@ -45,12 +45,18 @@ function AuditEntry({ entry }: { entry: GuideAudit }) {
 }
 function Person({ person, groups }: { person: GuideOverview["people"][number]; groups: GuideOverview["groups"] }) {
   const [state, action, pending] = useActionState(manageGuide, { message: "" });
+  const scheduled = groups.find(group => group.id === person.scheduled_group);
   return <article className="guide-card guide-person"><header className="guide-person__header"><h3>{person.name} · {person.nickname}</h3><span className="guide-person__status">{labels[person.status ?? ""] ?? "회원"}</span></header><p className="guide-person__email">{person.email}</p>
     {!person.ready && <p className="guide-person__notice">이메일 인증 또는 닉네임 설정 대기</p>}
     <form action={action}><input type="hidden" name="user" value={person.id} />
-      <fieldset disabled={pending || !person.ready}><legend>담당·참여 모임 하나 선택</legend><p className="guide-person__notice">저장하면 선택한 모임의 기수 회원으로도 자동 연결됩니다.</p><div className="guide-options">
+      {scheduled && <p className="guide-person__notice">{person.cohort} 종료 후 {scheduled.cohort} · {scheduled.name} 담당 예정</p>}
+      <fieldset disabled={pending || !person.ready}><legend>담당·참여 모임 하나 선택</legend><p className="guide-person__notice">다음 기수로 배정하면 현재 기수가 끝날 때까지 기존 담당 모임을 유지합니다.</p><div className="guide-options">
         {groups.filter(g => !g.ended).map(g => <label key={g.id}><input type="radio" name="groups" value={g.id} defaultChecked={person.groups.includes(g.id)} disabled={Boolean(g.guide_id && g.guide_id !== person.id)} />{g.cohort} · {g.name}{g.guide_id && g.guide_id !== person.id ? " (다른 가이드 담당)" : ""}</label>)}
-      </div><button className="button" name="action" value="approve">{person.status === "active" ? "담당 모임 저장" : person.status === "pending" ? "승인하고 배정" : "가이드로 지정"}</button></fieldset>
+      </div><button className="button" name="action" value="approve" onClick={event => {
+        const selected = new FormData(event.currentTarget.form!).get("groups");
+        const group = groups.find(item => item.id === selected);
+        if (group && !confirm(`${person.name}님을 ${group.cohort} · ${group.name}에 배정할까요?\n진행 중인 기수가 있으면 종료 후 다음 기수로 전환됩니다.`)) event.preventDefault();
+      }}>{person.status === "active" ? "담당 모임 저장" : person.status === "pending" ? "승인하고 배정" : "가이드로 지정"}</button></fieldset>
       {(person.status === "pending" || person.status === "active") && <div className="guide-actions">{person.status === "pending" && <button className="button button-secondary" name="action" value="reject" disabled={pending}>승인 거절</button>}
         {person.status === "active" && <button className="button button-secondary" name="action" value="revoke" disabled={pending} onClick={e => { if (!confirm("담당 모임 접근을 모두 해제할까요? 회원 자격과 기록은 유지됩니다.")) e.preventDefault(); }}>가이드 역할 해제</button>}</div>}
       {state.message && <p role="status">{state.message}</p>}

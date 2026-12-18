@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { safeNextPath } from "@/lib/auth/next-path";
+import { createHash, randomBytes, randomInt } from "node:crypto";
+import { createClient as createAdminClient } from "@supabase/supabase-js";
+import { getSupabaseConfig, isSupabaseConfigured } from "@/lib/supabase/config";
 import { cohortNumberFromName, findSeasonWeek } from "@/data/seasonWeeks";
 import { authCallbackUrl } from "@/lib/auth/site-url";
 import { sendGuideApprovalNotification } from "@/lib/guide/admin-notification";
@@ -16,10 +19,6 @@ export type FormActionState = {
 function textValue(formData: FormData, key: string) {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
-}
-
-function safeNextPath(value: string) {
-  return value.startsWith("/") && !value.startsWith("//") ? value : "/my";
 }
 
 function authErrorMessage(code?: string) {
@@ -47,6 +46,8 @@ export type AuthFormState = FormActionState & {
   field?: AuthField;
   canResendConfirmation?: boolean;
   showLogin?: boolean;
+  challenge?: string;
+  proof?: string;
   values?: { displayName?: string; email?: string };
 };
 
@@ -60,7 +61,7 @@ export async function loginAction(
 ): Promise<AuthFormState> {
   const loginId = textValue(formData, "email");
   const password = textValue(formData, "password");
-  const next = safeNextPath(textValue(formData, "next"));
+  const next = safeNextPath(textValue(formData, "next"), "/my");
   const values = { email: loginId };
 
   if (!loginId) return authFieldError("email", "이메일을 입력해 주세요.");
@@ -127,6 +128,10 @@ export async function resendConfirmationAction(
   return { status: "success", message: "인증 메일을 다시 보냈습니다. 메일함을 확인해 주세요.", values };
 }
 
+function digest(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
 export async function signupAction(
   _previousState: AuthFormState,
   formData: FormData
@@ -141,28 +146,66 @@ export async function signupAction(
   }
 
   if (!email) return authFieldError("email", "이메일을 입력해 주세요.", { values });
-  if (password.length < 8) return authFieldError("password", "비밀번호는 8자 이상 입력해 주세요.", { values });
-
-  if (!isSupabaseConfigured()) {
-    return { status: "error", message: "Supabase 환경변수 설정이 필요합니다.", values };
-  }
-
-  const supabase = await createClient();
   const guideToken = textValue(formData, "guideToken");
-  const { data: signupStatus, error: invitationError } = guideToken
-    ? await supabase.rpc("guide_invitation_valid", { p_token: guideToken })
-    : await supabase.rpc("member_signup_status", { p_email: email, p_name: displayName });
+  if (!guideToken) {
+    const config = getSupabaseConfig();
+    const key = process.env.SUPABASE_SECRET_KEY?.trim();
+    const mailKey = process.env.RESEND_API_KEY?.trim();
+    const from = process.env.MEMBER_SIGNUP_EMAIL_FROM?.trim();
+    const failure: AuthFormState = { status: "error", message: "가입 요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", values };
+    if (!config || !key || !mailKey || !from) return failure;
+    const admin = createAdminClient(config.url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    const identity = { p_email: email.toLowerCase(), p_name: displayName };
+    const proof = textValue(formData, "proof");
+    const challenge = textValue(formData, "challenge");
+    const expired: AuthFormState = { status: "error", message: "인증이 만료됐거나 시도 횟수를 초과했어요. 인증번호를 새로 받아 주세요.", values };
 
-  if (invitationError) {
-    return { status: "error", message: "가입 허용 명단을 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", values };
-  }
+    if (proof) {
+      const valid = await admin.rpc("member_proof_valid", { ...identity, p_hash: digest(proof) });
+      if (valid.error) return failure;
+      if (!valid.data) return expired;
+      if (password.length < 8) return authFieldError("password", "비밀번호는 8자 이상 입력해 주세요.", { values, proof });
+      const { error } = await admin.auth.admin.createUser({
+        email: identity.p_email, password, email_confirm: true,
+        user_metadata: { display_name: displayName, member_proof: proof }
+      });
+      if (error?.code === "weak_password") return authFieldError("password", authErrorMessage(error.code), { values, proof });
+      if (error) return { ...failure, message: authErrorMessage(error.code), showLogin: ["email_exists", "user_already_exists"].includes(error.code ?? "") };
+      redirect("/login?message=" + encodeURIComponent("회원가입을 마쳤어요. 설정한 비밀번호로 로그인해 주세요."));
+    }
 
-  if (guideToken) {
-    if (!signupStatus) return { status: "error", message: "사용할 수 없는 가이드 초대입니다. 운영자에게 새 링크를 요청해 주세요.", values };
-  } else {
+    if (challenge && !formData.has("resend")) {
+      const code = textValue(formData, "code");
+      const nextProof = randomBytes(32).toString("hex");
+      const result = await admin.rpc("verify_member_code", {
+        ...identity, p_challenge: digest(challenge), p_hash: digest(challenge + ":" + code), p_proof: digest(nextProof)
+      });
+      if (result.error) return { ...failure, challenge };
+      if (result.data === "invalid") return { ...failure, challenge, message: "인증번호가 맞지 않아요. 다시 확인해 주세요." };
+      if (result.data !== "verified") return expired;
+      return { status: "success", message: "이메일 인증을 마쳤어요. 10분 안에 비밀번호를 설정해 주세요.", values, proof: nextProof };
+    }
+
+    const nextChallenge = randomBytes(32).toString("hex");
+    const code = randomInt(1000000).toString().padStart(6, "0");
+    const { data: signupStatus, error } = await admin.rpc("request_member_code", {
+      ...identity, p_challenge: digest(nextChallenge), p_hash: digest(nextChallenge + ":" + code)
+    });
+    if (error) return failure;
     switch (signupStatus) {
-      case "invited":
-        break;
+      case "limited":
+        return { ...failure, challenge, message: "인증번호는 1분에 한 번, 1시간에 최대 5번 받을 수 있어요. 잠시 후 다시 시도해 주세요." };
+      case "sent": {
+        const response = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + mailKey, "Content-Type": "application/json" },
+          body: JSON.stringify({ from, to: [identity.p_email], subject: "READ ME 회원가입 인증번호",
+            text: "인증번호는 " + code + "입니다. 10분 안에 가입 화면에 입력해 주세요. 직접 요청하지 않았다면 이 메일을 무시해 주세요." }),
+          signal: AbortSignal.timeout(10000)
+        }).catch(() => null);
+        if (!response?.ok) return { ...failure, message: "인증번호를 보내지 못했어요. 1분 뒤 다시 시도해 주세요." };
+        return { status: "success", values, challenge: nextChallenge, message: "인증번호를 보냈어요. 이 화면에서 10분 안에 입력해 주세요." };
+      }
       case "pending":
         return { status: "error", message: "아직 가입 신청을 검토하고 있어요. 승인 안내를 받은 후 회원가입을 진행해 주세요.", values };
       case "mismatch":
@@ -176,11 +219,17 @@ export async function signupAction(
     }
   }
 
+  if (password.length < 8) return authFieldError("password", "비밀번호는 8자 이상 입력해 주세요.", { values });
+  const supabase = await createClient();
+  const invitation = await supabase.rpc("guide_invitation_valid", { p_token: guideToken });
+  if (invitation.error) return { status: "error", message: "가입 허용 명단을 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", values };
+  if (!invitation.data) return { status: "error", message: "사용할 수 없는 가이드 초대입니다. 운영자에게 새 링크를 요청해 주세요.", values };
+
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
-      data: { display_name: displayName, ...(guideToken ? { guide_token: guideToken } : {}) },
+      data: { display_name: displayName, guide_token: guideToken },
       emailRedirectTo: authCallbackUrl("/onboarding")
     }
   });
@@ -385,7 +434,9 @@ export async function saveSessionAnswerAction(
     if (error.message.includes("week_not_open")) {
       return { status: "error", message: "아직 열리지 않은 주차예요. 공개 날짜에 다시 찾아주세요." };
     }
-    return { status: "error", message: "답변을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요." };
+    return { status: "error", message: deleting
+      ? "답변을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요."
+      : "답변을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요." };
   }
 
   revalidatePath(`/membership/talk/${cohortNumber}/${week}`);

@@ -57,7 +57,7 @@ function GroupEditor({ group, meetings }: { group: TalkGroup; meetings: TalkMeet
           <input type="datetime-local" name={`week${week}`} required className={`${inputClassName()} min-w-0 max-w-full`} value={dates[index]}
             onChange={(event) => setDates((previous) => previous.map((value, i) => i === index ? event.target.value : value))} />
           <span className="mt-2 block text-xs font-normal leading-5 text-[var(--muted)]">{due ? `사전 질문: ${deadlineText(due)}` : "모임일을 정하면 작성 날짜가 표시됩니다."}</span>
-          {outputDue && <span className="mt-1 block text-xs font-normal leading-5 text-[var(--muted)]">{week + 1}주차 실천 기록: {deadlineText(outputDue)}</span>}
+          {outputDue && <span className="mt-1 block text-xs font-normal leading-5 text-[var(--muted)]">{week + 1}주차 실천 &amp; OUTPUT: {deadlineText(outputDue)}</span>}
         </label>;
       })}
     </div>
@@ -109,7 +109,7 @@ export function TalkGroupManager({ availableGuides, guideLoadError, cohort, grou
       return <div key={group.id} className="mt-5 border-t border-[var(--line)] pt-5">
         <div className="flex items-start justify-between gap-3">
           <button type="button" aria-expanded={expanded} aria-controls={`group-panel-${group.id}`} className="min-h-11 min-w-0 flex-1 break-words text-left font-semibold" onClick={() => setExpandedGroups((previous) => ({ ...previous, [group.id]: !previous[group.id] }))}>
-            <span aria-hidden="true">{expanded ? "▾" : "▸"} </span>{group.name} · {group.reserved_count}/6명 확정{group.reserved_count > memberCount ? ` · 가입 대기 ${group.reserved_count - memberCount}명` : ""}
+            <span aria-hidden="true">{expanded ? "▾" : "▸"} </span>{group.name} · {group.reserved_count}/6명 확정{group.reserved_count > memberCount ? ` · 가입·전환 대기 ${group.reserved_count - memberCount}명` : ""}
           </button>
           {!ended && <div className="max-w-[45%] shrink-0"><GroupForm cohort={cohort} operation="delete" groupId={group.id} label="삭제" compact disabled={group.reserved_count > 0} /></div>}
         </div>

@@ -91,7 +91,7 @@ export function ProfileField({ name, label, value, minLength, maxLength, multili
       )}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <span className="text-xs text-[var(--muted)]">
-          {state.status === "error" ? <em className="not-italic text-[#9c3d22]">{state.message}</em> : `${draft.length} / ${maxLength}`}
+          {state.status === "error" ? <em className="not-italic text-[var(--error)]">{state.message}</em> : `${draft.length} / ${maxLength}`}
         </span>
         <div className="flex items-center gap-2">
           <button

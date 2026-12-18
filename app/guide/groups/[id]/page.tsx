@@ -17,7 +17,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
   return <GuideShell title={`${g.cohort} · ${g.name}`}><section className="guide-card"><h2>모임 정보</h2><p>기본 지역: {g.venue || "미정"}</p>
     <div className="guide-divider"><h3>회차 정보</h3>{g.meetings.map((m,i) => <p key={m.week_number}>{i+1}회차 · {formatSeoulDateTime(m.starts_at)}<MeetingVenue venue={m.venue} pending="장소 확정 전" /></p>)}</div>
     <section className="guide-roster" aria-labelledby="guide-roster-title">
-      <header><h2 id="guide-roster-title">담당 모임 명단</h2><p>총 {g.members.length}명 · 가입 대기 {g.pending}명</p></header>
+      <header><h2 id="guide-roster-title">담당 모임 명단</h2><p>총 {g.members.length + g.pending + (g.scheduled ?? 0)}명 · 가입 대기 {g.pending}명 · 전환 예정 {g.scheduled ?? 0}명</p></header>
       {g.members.map((m,i) => <div className="guide-roster__member" key={i}><strong>{m.name}</strong><p>닉네임 · {m.nickname}</p></div>)}{!g.members.length && <p>가입을 마친 참여자가 없습니다.</p>}
       <Link className="button" href={`/guide/groups/${id}/answers`}>공개된 주차 답변 보기</Link>
     </section></section>

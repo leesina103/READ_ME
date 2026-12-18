@@ -48,3 +48,13 @@ export async function registerGuideResource(_state: { message: string }, form: F
   revalidatePath(resourcesPath);
   return { message: "자료 링크를 등록했습니다." };
 }
+
+export async function removeGuideResource(_previous: string, form: FormData) {
+  const admin = await requireAdmin(resourcesPath);
+  const id = String(form.get("id") ?? "");
+  if (!admin || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) return "자료 정보를 확인해 주세요.";
+  const { error } = await admin.from("guide_resource_links").delete().eq("id", id).select("id").single();
+  if (error) return "링크를 삭제하지 못했습니다. 새로고침 후 다시 확인해 주세요.";
+  revalidatePath(resourcesPath);
+  return "";
+}

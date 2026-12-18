@@ -24,6 +24,8 @@ export function AuthForm({ mode, configured, next = "/my", notice, guideToken }:
   const errorFor = (field: AuthField) => (errorField === field ? state.message : undefined);
   const generalMessage = errorField ? "" : state.message || notice || (configured ? "" : "Supabase 프로젝트 연결 후 로그인할 수 있습니다.");
   const values = resendState.values ?? state.values;
+  const memberSignup = !isLogin && !guideToken;
+  const locked = Boolean(state.challenge || state.proof);
   const showResend = isLogin && state.status === "error" && state.canResendConfirmation;
 
   return (
@@ -31,7 +33,7 @@ export function AuthForm({ mode, configured, next = "/my", notice, guideToken }:
       {guideToken && <input type="hidden" name="guideToken" value={guideToken} />}
       {!isLogin && (
         <FormField label="이름" error={errorFor("displayName")}>
-          <input className={inputClassName(errorField === "displayName")} name="displayName" autoComplete="name" minLength={2} maxLength={30} required placeholder={guideToken ? "운영자가 확인할 실명" : "가입 신청서에 적은 이름"} defaultValue={values?.displayName ?? ""} />
+          <input className={inputClassName(errorField === "displayName")} name="displayName" readOnly={locked} autoComplete="name" minLength={2} maxLength={30} required placeholder={guideToken ? "운영자가 확인할 실명" : "가입 신청서에 적은 이름"} defaultValue={values?.displayName ?? ""} />
         </FormField>
       )}
       <FormField label="이메일" error={errorFor("email")}>
@@ -39,6 +41,7 @@ export function AuthForm({ mode, configured, next = "/my", notice, guideToken }:
           className={inputClassName(errorField === "email")}
           type={isLogin ? "text" : "email"}
           name="email"
+          readOnly={locked}
           inputMode="email"
           autoCapitalize="none"
           autoCorrect="off"
@@ -64,12 +67,19 @@ export function AuthForm({ mode, configured, next = "/my", notice, guideToken }:
           >
             {resendPending ? "보내는 중..." : "인증 메일 다시 보내기"}
           </button>
-          {resendState.status === "error" && <span className="text-[#9c3d22]">{resendState.message}</span>}
+          {resendState.status === "error" && <span className="text-[var(--error)]">{resendState.message}</span>}
         </div>
       ))}
-      <FormField label="비밀번호" error={errorFor("password")}>
+      {state.challenge && (
+        <FormField label="이메일 인증번호">
+          <input type="hidden" name="challenge" value={state.challenge} />
+          <input className={inputClassName(false)} name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required placeholder="숫자 6자리" />
+        </FormField>
+      )}
+      {state.proof && <input type="hidden" name="proof" value={state.proof} />}
+      {(!memberSignup || state.proof) && <FormField label="비밀번호" error={errorFor("password")}>
         <PasswordInput invalid={errorField === "password"} name="password" autoComplete={isLogin ? "current-password" : "new-password"} minLength={8} required placeholder="8자 이상" />
-      </FormField>
+      </FormField>}
       {isLogin && <input type="hidden" name="next" value={next} />}
       {generalMessage && (
         <FormMessage tone={state.status === "success" ? "success" : "error"}>
@@ -79,10 +89,16 @@ export function AuthForm({ mode, configured, next = "/my", notice, guideToken }:
       <div className="flex gap-3">
         {state.showLogin && <Link href="/login" className="button button--primary flex-1">로그인하기</Link>}
         <button type="submit" disabled={pending || !configured} className={state.showLogin ? "button button--ghost flex-1" : "w-full rounded-2xl bg-[var(--ink)] px-4 py-3 font-medium text-[var(--cream)] disabled:cursor-not-allowed disabled:opacity-50"}>
-          {pending ? "처리 중..." : isLogin ? "로그인" : "회원가입"}
+          {pending ? "처리 중..." : isLogin ? "로그인" : state.challenge ? "인증번호 확인" : memberSignup && !state.proof ? "인증번호 받기" : "회원가입"}
         </button>
       </div>
-      {!isLogin && !guideToken && !state.showLogin && (
+      {locked && (
+        <div className="flex justify-center gap-4 text-sm text-[var(--forest)]">
+          {state.challenge && <button type="submit" name="resend" formNoValidate disabled={pending}>인증번호 다시 받기</button>}
+          <a href="/signup">처음부터 다시 하기</a>
+        </div>
+      )}
+      {memberSignup && !state.showLogin && (
         <p className="pt-2 text-center text-sm text-[var(--muted)]">이미 회원이신가요? <Link href="/login" className="font-medium text-[var(--forest)]">로그인</Link></p>
       )}
     </form>

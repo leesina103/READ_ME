@@ -14,12 +14,18 @@ export default async function AdminPage() {
   const supabase = await requireAdmin("/admin");
   let pendingApplications: number | null = null;
   let upcomingInterviews: number | null = null;
+  let withdrawalCount = 0;
+  let reviewCount: number | null = null;
 
   if (supabase) {
-    const [applications, interviews] = await Promise.all([
+    const [applications, interviews, disposal, withdrawals] = await Promise.all([
       supabase.rpc("admin_list_membership_applications"),
-      supabase.rpc("admin_list_interview_applications")
+      supabase.rpc("admin_list_interview_applications"),
+      supabase.rpc("admin_disposal_overview", { p_count_only: true }),
+      supabase.rpc("admin_withdrawals", { p_count_only: true })
     ]);
+    if (typeof withdrawals.data === "number") withdrawalCount = withdrawals.data;
+    if (!disposal.error && typeof disposal.data === "number") reviewCount = disposal.data;
     if (!applications.error) {
       pendingApplications = ((applications.data ?? []) as { status: string }[]).filter((item) => item.status === "pending").length;
     }
@@ -37,7 +43,8 @@ export default async function AdminPage() {
     { href: "/admin/members", icon: ClipboardList, title: "기수 회원 명단", description: "기수별 승인 명단과 가입 상태를 확인합니다.", badge: null },
     { href: "/admin/roles", icon: UsersRound, title: "가이드 권한 관리", description: "가이드 초대와 승인, 담당 모임 배정 및 권한 해제를 관리합니다.", badge: null },
     { href: "/guide", icon: UsersRound, title: "가이드 모임 관리", description: "전체 모임의 가이드 화면과 명단·안내를 확인합니다.", badge: null },
-    { href: "/admin/activities", icon: CalendarRange, title: "북토의·소모임 관리", description: "모임 등록과 신청자 입금 확인, 환불 처리, 회원 제안을 관리합니다.", badge: null }
+    { href: "/admin/activities", icon: CalendarRange, title: "북토의·소모임 관리", description: "모임 등록과 신청자 입금 확인, 환불 처리, 회원 제안을 관리합니다.", badge: null },
+    { href: "/admin/privacy", icon: LockKeyhole, title: "개인정보 관리", description: "회원 탈퇴 신청과 파기 후보, 처리 이력을 확인합니다.", badge: withdrawalCount ? `탈퇴 신청 ${withdrawalCount}건` : reviewCount === null ? null : `파기 검토 ${reviewCount}건` }
   ];
 
   return (

@@ -18,7 +18,9 @@ function load(file, imports, globals = {}) {
 
 const calls = [];
 let authError = null;
+const nextPath = load("lib/auth/next-path.ts", {});
 const callback = load("app/auth/callback/route.ts", {
+  "@/lib/auth/next-path": nextPath,
   "next/server": { NextResponse: { redirect: (url) => Response.redirect(url, 307) } },
   "@/lib/auth/reset-password": { resetLinkExpiredMessage: "만료" },
   "@/lib/supabase/config": { isSupabaseConfigured: () => true },
@@ -37,6 +39,14 @@ equal(calls.pop(), { token_hash: "reset-token", type: "recovery" });
 equal(await redirect("code=legacy&next=/my"), "https://readme.example/my");
 equal(calls.pop(), "legacy");
 equal(await redirect("code=legacy&next=/%5Cother.example"), "https://readme.example/onboarding");
+calls.pop();
+for (const value of ["https://other.example", "//other.example", "/\\other.example", "/\t/other.example", "/\r\n/other.example", "/a/..//other.example", "/%5cother.example", "/%2fother.example"]) {
+  equal(nextPath.safeNextPath(value, "/my"), "/my");
+  equal(await redirect("code=legacy&next=" + encodeURIComponent(value)), "https://readme.example/onboarding");
+  calls.pop();
+}
+const internal = "/membership/community?category=writing&query=a%2Fb#post";
+equal(await redirect("code=legacy&next=" + encodeURIComponent(internal)), "https://readme.example" + internal);
 calls.pop();
 authError = { message: "이미 사용한 토큰" };
 equal(new URL(await redirect("token_hash=used&type=recovery")).pathname, "/reset-password");
@@ -106,13 +116,19 @@ equal(guideRequests[1].body, guideRequests[0].body);
 claimed = null; await notifyGuide(client); equal(guideRequests.length, 2);
 delete env.RESEND_API_KEY; await notifyGuide(client); equal(guideRequests.length, 2);
 env.RESEND_API_KEY = 'test-key';
-let applicationError = null;
+let applicationError = null, applicant = null;
 const { submitMembershipApplicationAction } = load('app/membership/actions.ts', {
-  '@/data/currentMeeting': { currentMeeting: { cohort: '1기', recruiting: true } },
+  '@/data/currentMeeting': { currentMeeting: { cohort: '1기', recruiting: false, membershipApplicationsOpen: true } },
   '@/lib/admin-review-email': mail,
   '@/lib/supabase/config': { isSupabaseConfigured: () => true },
-  '@/lib/supabase/server': { createClient: async () => ({ rpc: async () => ({ error: applicationError }) }) },
-  '@/lib/membership/referral': { validateReferral: () => null }
+  '@/lib/supabase/server': { createClient: async () => ({
+    auth: { getUser: async () => ({ data: { user: applicant } }) }
+  }) },
+  '@/lib/supabase/application': {
+    applicationClient: () => ({ rpc: async () => ({ error: applicationError }) }),
+    takeQuota: async () => true
+  },
+  '@/lib/membership/referral': load('lib/membership/referral.ts', {})
 }, mailGlobals);
 const form = new FormData();
 for (const [key, value] of Object.entries({
@@ -120,7 +136,15 @@ for (const [key, value] of Object.entries({
   cohort: '1기', groupId: '12345678-1234-1234-1234-123456789abc', privacyConsent: 'on'
 })) form.set(key, value);
 sendOk = true;
+equal((await submitMembershipApplicationAction(null, form)).status, 'error');
+form.set('referralSources', '응답하지 않음');
+form.append('referralSources', '인스타그램');
+equal((await submitMembershipApplicationAction(null, form)).status, 'error');
+form.set('referralSources', '응답하지 않음');
 equal((await submitMembershipApplicationAction(null, form)).status, 'success');
+applicant = { email: 'other@example.test' };
+equal((await submitMembershipApplicationAction(null, form)).status, 'error');
+applicant.email = 'member@example.test';
 const applicationMail = JSON.parse(guideRequests.at(-1).body);
 equal(applicationMail.to, ['admin@example.test']);
 equal(applicationMail.html.includes('&lt;신청자&gt;'), true);

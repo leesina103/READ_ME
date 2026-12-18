@@ -1,7 +1,7 @@
 import { guideSession } from "@/lib/guide/access";
 import { GuideShell } from "@/components/GuideShell";
 import { ArrowUpRight } from "lucide-react";
-import { GuideResourceForm } from "./GuideResourceForm";
+import { GuideResourceForm, RemoveGuideResource } from "./GuideResourceForm";
 import { GuideChecklists } from "./GuideChecklists";
 import { seoulDateKey } from "@/lib/admin/format";
 
@@ -42,7 +42,8 @@ export default async function ResourcesPage() {
         ) : items.length ? (
           <div className="divide-y divide-[var(--line)]">
             {items.map(resource => (
-              <a key={resource.id} href={resource.url} target="_blank" rel="noreferrer"
+              <div key={resource.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+              <a href={resource.url} target="_blank" rel="noreferrer"
                 className="flex min-h-11 items-center justify-between gap-3 py-2 text-[var(--forest)] hover:underline">
                 <span className="min-w-0">
                   <span className="block text-sm text-[var(--muted)]">{resource.cohort ? `${resource.cohort} · ${resource.round}회차` : "공통 자료"}</span>
@@ -50,6 +51,8 @@ export default async function ResourcesPage() {
                 </span>
                 <ArrowUpRight size={18} aria-hidden="true" className="shrink-0" />
               </a>
+              {isAdmin && <RemoveGuideResource id={resource.id} title={resource.title} />}
+              </div>
             ))}
           </div>
         ) : <p>아직 등록된 자료가 없습니다.</p>}

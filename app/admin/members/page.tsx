@@ -42,7 +42,7 @@ const testMemberEmails = new Set([
 
 const toneClassName: Record<MemberState["tone"], string> = {
   forest: "bg-[var(--sage)]/50 text-[var(--forest)]",
-  sand: "bg-[var(--sand)]/50 text-[#8a6a2f]",
+  sand: "bg-[var(--sand)]/50 text-[var(--ink)]",
   muted: "border border-[var(--line)] text-[var(--muted)]"
 };
 

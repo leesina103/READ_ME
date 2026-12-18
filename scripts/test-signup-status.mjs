@@ -1,5 +1,5 @@
 // 3000번 포트가 비어 있을 때 node scripts/test-signup-status.mjs <PGlite의 dist/index.js> <Playwright의 index.mjs>
-// 로컬 PostgreSQL에서 상태를 판정하고 인증 서버 응답만 모의합니다. 실제 메일은 보내지 않습니다.
+// 로컬 PostgreSQL에서 상태를 판정하고 메일과 인증 서버 응답을 모의합니다. 실제 메일은 보내지 않습니다.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
@@ -11,6 +11,7 @@ const { PGlite } = await import(pathToFileURL(process.argv[2]).href);
 const { chromium } = await import(pathToFileURL(process.argv[3]).href);
 const db = new PGlite();
 const calls = [];
+let lastCode;
 const api = createServer(async (req, res) => {
   const path = req.url.split("?")[0];
   calls.push(path);
@@ -18,16 +19,43 @@ const api = createServer(async (req, res) => {
   for await (const chunk of req) body += chunk;
   const input = JSON.parse(body || "{}");
   res.setHeader("Content-Type", "application/json");
-  if (path === "/rest/v1/rpc/member_signup_status") {
-    const result = await db.query("select public.member_signup_status($1,$2) as status", [input.p_email, input.p_name]);
+  if (path === "/frame") {
+    res.setHeader("Content-Type", "text/html");
+    return res.end('<iframe src="http://127.0.0.1:3000/login"></iframe>');
+  }
+  if (path === "/mail") {
+    lastCode = input.text.match(/[0-9]{6}/)[0];
+    if (input.to[0] === "failure@example.test") res.statusCode = 500;
+    return res.end("{}");
+  }
+  const rpc = path.split("/").pop();
+  if (["request_member_code", "verify_member_code", "member_proof_valid"].includes(rpc)) {
+    const args = [input.p_email, input.p_name, input.p_hash];
+    if (rpc !== "member_proof_valid") args.splice(2, 0, input.p_challenge);
+    if (rpc === "verify_member_code") args.push(input.p_proof);
+    const result = await db.query("select public." + rpc + "(" + args.map((_, i) => "$" + (i+1)).join(",") + ") as status", args);
     return res.end(JSON.stringify(result.rows[0].status));
   }
-  if (path === "/auth/v1/token" || input.email === "failure@example.test") {
-    const code = path === "/auth/v1/token" ? "email_not_confirmed" : "unexpected_failure";
+  if (path === "/auth/v1/admin/users") {
+    assert.equal(input.email_confirm, true);
+    assert.equal(input.password, "LocalTest123!");
+    await db.query("insert into auth.users values (3,$1,now(),$2)", [input.email, input.user_metadata]);
+    return res.end(JSON.stringify({ id: "3", email: input.email }));
+  }
+  const user = { id: "3", email: "new@example.test" };
+  if (path === "/auth/v1/user") return res.end(JSON.stringify(user));
+  if (path === "/rest/v1/profiles") {
+    return res.end(JSON.stringify((await db.query("select full_name, display_name, cohort, onboarding_completed_at from profiles where id=3")).rows));
+  }
+  if (path === "/auth/v1/token") {
+    if (input.email === user.email && input.password === "LocalTest123!") {
+      return res.end(JSON.stringify({ access_token: "test", refresh_token: "test", expires_in: 3600, user }));
+    }
+    const code = "email_not_confirmed";
     res.writeHead(400, { "X-Sb-Error-Code": code });
     return res.end(JSON.stringify({ error_code: code, msg: code }));
   }
-  res.end("{}");
+  res.end("[]");
 });
 
 let next, browser;
@@ -43,11 +71,41 @@ try {
     insert into membership_applications values ('김리미','pending@example.test','pending',null),('김리미','old@example.test','pending',now());
   `);
   await db.exec(await readFile("supabase/migrations/20261216020810_member_signup_status.sql", "utf8"));
+  await db.exec(`
+    create schema private; create role service_role;
+    create function public.is_member_invited(text,text) returns boolean language sql as 'select false';
+    alter table auth.users add column raw_user_meta_data jsonb;
+    alter table member_invitations add column id bigint generated always as identity primary key;
+    alter table member_invitations add column cohort text default '2기';
+    create table profiles(id int primary key,full_name text,display_name text,cohort text);
+    alter table profiles add column onboarding_completed_at timestamptz;
+    create table guide_invitations(id int,token_hash text, expires_at timestamptz,claimed_by int,revoked_at timestamptz);
+    create table guide_accounts(user_id int,status text);
+  `);
+  const guide = await readFile("supabase/migrations/20261022082058_guide_roles.sql", "utf8");
+  await db.exec(guide.slice(guide.indexOf("create or replace function public.handle_new_user"), guide.indexOf("create function public.my_guide_status")));
+  await db.exec("create trigger signup after insert on auth.users for each row execute function public.handle_new_user()");
+  await db.exec(await readFile("supabase/migrations/20261217063939_verify_member_before_signup.sql", "utf8"));
   await db.exec("set role anon");
+  await assert.rejects(db.exec("select public.request_member_code('new@example.test','김리미','session','hash')"), /permission denied/);
+  await db.exec("reset role");
+  const bypass = "insert into auth.users values (4,'new@example.test',null,'{\"display_name\":\"김리미\"}')";
+  await assert.rejects(db.exec(bypass), /member_verification_required/);
+  await db.exec(`insert into guide_invitations values(1,encode(sha256(convert_to('guide','UTF8')),'hex'),now()+interval '1 hour',null,null);
+    insert into auth.users values(5,'guide@example.test',null,'{"display_name":"가이드","guide_token":"guide"}')`);
+  assert.equal((await db.query("select status from guide_accounts")).rows[0].status, "pending");
+
+  const attempt = "select public.verify_member_code('failure@example.test','김리미','session','bad','proof') as result";
+  await db.exec("begin; select public.request_member_code('failure@example.test','김리미','session','correct')");
+  for (let i = 1; i <= 5; i++) assert.equal((await db.query(attempt)).rows[0].result, i < 5 ? "invalid" : "expired");
+  assert.equal((await db.query(attempt.replace("bad", "correct"))).rows[0].result, "expired");
+  await db.exec("update private.member_signup_codes set attempts=0, sent_at=now()-interval '11 minutes'");
+  assert.equal((await db.query(attempt.replace("bad", "correct"))).rows[0].result, "expired");
+  await db.exec("rollback");
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
   next = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-H", "127.0.0.1", "-p", "3000"], {
-    env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:" + api.address().port, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local-test" },
+    env: { ...process.env, NODE_OPTIONS: "--require=./scripts/mock-signup-mail.cjs", RESEND_API_KEY: "local-test", SUPABASE_SECRET_KEY: "test-secret", MEMBER_SIGNUP_EMAIL_FROM: "test@example.test", NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:" + api.address().port, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local-test" },
     stdio: ["ignore", "pipe", "inherit"]
   });
   await new Promise((resolve, reject) => {
@@ -57,11 +115,12 @@ try {
   browser = await chromium.launch({ channel: "chrome" });
   const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
   await page.routeWebSocket("**/webpack-hmr*", () => {});
-  const submit = page.locator("main button[type=submit]");
+  const submit = page.locator("main button[type=submit]:not([name=resend])");
   const login = page.getByRole("link", { name: "로그인하기", exact: true });
   const fill = async email => {
     await page.locator("main [name=email]").fill(email);
-    await page.locator("main [name=password]").fill("LocalTest123!");
+    if (page.url().includes("/login")) await page.locator("main [name=password]").fill("LocalTest123!");
+    else assert.equal(await page.locator("main [name=password]").count(), 0);
     await submit.click();
   };
   for (const [id, message, name = "김리미"] of [
@@ -70,8 +129,8 @@ try {
     ["old", "가입 신청서에 적은 이름과 이메일을 다시 확인"],
     ["pending", "아직 가입 신청을 검토"],
     ["member", "이미 가입된 계정"],
-    ["failure", "요청을 처리하지 못했습니다"],
-    ["new", "가입 확인 메일을 보냈습니다"],
+    ["failure", "인증번호를 보내지 못했어요"],
+    ["new", "인증번호를 보냈어요"],
     ["verify", "인증 메일 다시 보내기"]
   ]) {
     calls.length = 0;
@@ -80,7 +139,34 @@ try {
     await fill(id + "@example.test");
     await page.locator("main [role=status]").filter({ hasText: message }).waitFor({ timeout: 10000 });
     assert.equal(await login.isVisible(), id === "verify" || (id === "member" && name === "김리미"));
-    assert.equal(calls.includes("/auth/v1/signup"), ["failure", "new"].includes(id));
+    assert.ok(!calls.includes("/auth/v1/signup") && !calls.includes("/auth/v1/admin/users"));
+    if (id === "new") {
+      const code = page.locator("main [name=code]");
+      await page.getByRole("button", { name: "인증번호 다시 받기" }).click();
+      await page.getByText("1분에 한 번", { exact: false }).waitFor();
+      await code.fill(lastCode === "000000" ? "999999" : "000000");
+      await submit.click();
+      await page.getByText("인증번호가 맞지", { exact: false }).waitFor();
+      assert.equal(await page.locator("main [name=password]").count(), 0);
+      await code.fill(lastCode);
+      await submit.click();
+      await page.locator("main [name=password]").fill("LocalTest123!");
+      assert.ok(!calls.includes("/auth/v1/admin/users"));
+      await assert.rejects(db.exec(bypass), /member_verification_required/);
+      await submit.click();
+      await page.waitForURL(url => url.pathname === "/login");
+      await page.getByText("회원가입을 마쳤어요", { exact: false }).waitFor();
+      assert.equal((await db.query("select claimed_by from member_invitations where email='new@example.test'")).rows[0].claimed_by, 3);
+      assert.equal((await db.query("select count(*)::int as n from private.member_signup_codes where email='new@example.test'")).rows[0].n, 0);
+      assert.deepEqual((await db.query("select raw_user_meta_data from auth.users where id=3")).rows[0].raw_user_meta_data, { display_name: "김리미" });
+      await fill("new@example.test");
+      await page.waitForURL("**/onboarding");
+      await page.getByText("김리미님,", { exact: false }).waitFor();
+      await page.reload();
+      await page.getByRole("heading", { name: "모임에서 사용할 닉네임을 정해 주세요" }).waitFor();
+      await page.context().clearCookies();
+      console.log("가입 후 로그인 및 닉네임 설정 화면 재진입 확인");
+    }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     console.log(id, message);
   }
@@ -91,6 +177,30 @@ try {
   await page.getByText("인증 메일을 다시 보냈습니다.", { exact: false }).waitFor();
   assert.ok(calls.includes("/auth/v1/resend"));
   console.log("로그인과 인증 메일 재발송 확인 완료");
+  const site = "http://127.0.0.1:3000";
+  await db.exec("update profiles set onboarding_completed_at=now() where id=3");
+  for (const [requested, expected] of [["/about?from=login", "/about?from=login"], ["/\\other.invalid", "/my"]]) {
+    await page.context().clearCookies();
+    await page.goto(site + "/login?next=" + encodeURIComponent(requested));
+    await fill("new@example.test");
+    await page.waitForURL(site + expected, { timeout: 15000 });
+    assert.equal(page.url(), site + expected);
+  }
+  await page.context().clearCookies();
+  for (const path of ["/login", "/admin/applications", "/interview/apply/manage/test"]) {
+    const result = await page.request.get(site + path, { maxRedirects: 0 });
+    assert.equal(result.headers()["content-security-policy"], "frame-ancestors 'none'");
+    assert.equal(result.headers()["x-frame-options"], "DENY");
+    if (path.includes("/manage/")) {
+      assert.equal(result.headers()["referrer-policy"], "no-referrer");
+      assert.equal(result.headers()["x-robots-tag"], "noindex, nofollow");
+    }
+  }
+  const blocked = page.waitForEvent("console", { predicate: msg => /frame-ancestors|X-Frame-Options/i.test(msg.text()), timeout: 10000 });
+  await page.goto("http://127.0.0.1:" + api.address().port + "/frame");
+  await blocked;
+  assert.equal(await page.frameLocator("iframe").locator("form").count(), 0);
+  console.log("로그인 이동, 관리자·예약 관리 응답, 외부 화면 삽입 차단 확인");
 } finally {
   await browser?.close();
   next?.kill();

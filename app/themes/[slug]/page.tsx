@@ -101,7 +101,7 @@ export default async function ThemePage({ params }: ThemePageProps) {
 
       <section className="section theme-detail-footer">
         <div className="section-shell">
-          <p>{isCurrentTheme ? `이 주제로 함께 읽고 싶다면, READ ME ${currentMeeting.cohort}에서 만나요.` : `지금은 ${currentMeeting.cohort}에서 ${currentTheme.name} 주제를 함께 읽습니다.`}</p>
+          <p>{isCurrentTheme && currentMeeting.recruiting ? `이 주제로 함께 읽고 싶다면, READ ME ${currentMeeting.cohort}에서 만나요.` : `지금은 ${currentMeeting.cohort}에서 ${currentTheme.name} 주제를 함께 읽습니다.`}</p>
           <div className="theme-detail-footer__actions">
             {isCurrentTheme ? (
               <>
@@ -110,7 +110,7 @@ export default async function ThemePage({ params }: ThemePageProps) {
               </>
             ) : (
               <>
-                <Link href={`/themes/${currentTheme.slug}`} className="button button--primary">현재 모집 주제 보기 <ArrowRight size={15} /></Link>
+                <Link href={`/themes/${currentTheme.slug}`} className="button button--primary">현재 주제 보기 <ArrowRight size={15} /></Link>
                 <Link href="/themes#themes" className="button button--ghost">여섯 주제 보기</Link>
               </>
             )}

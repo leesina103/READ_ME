@@ -6,7 +6,7 @@ import {
   type InterviewNotificationStatus
 } from "@/lib/interview/confirmation";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { createClient } from "@/lib/supabase/server";
+import { applicationClient, takeQuota } from "@/lib/supabase/application";
 import { bookingManagementPath } from "@/lib/interview/booking";
 import { sendInterviewAdminNotification } from "@/lib/interview/admin-notification";
 
@@ -52,8 +52,12 @@ export async function submitInterviewApplicationAction(
     return { status: "error", message: "예약 저장소 연결이 필요합니다." };
   }
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("book_interview_with_management", {
+  const admin = applicationClient();
+  if (!admin) return { status: "error", message: "지금은 요청을 처리할 수 없어요. 운영진에게 문의해 주세요." };
+  const allowed = await takeQuota(admin, "interview");
+  if (allowed === null) return { status: "error", message: "요청 횟수를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요." };
+  if (!allowed) return { status: "error", message: "인터뷰 예약은 10분에 3회까지 가능해요. 잠시 뒤 다시 시도해 주세요." };
+  const { data, error } = await admin.rpc("book_interview_with_management", {
     p_slot_id: slotId,
     p_name: name,
     p_phone: phone
@@ -65,7 +69,10 @@ export async function submitInterviewApplicationAction(
     }
 
     if (error.message.includes("already_applied")) {
-      return { status: "error", message: "이미 예약한 전화번호입니다. 일정 변경은 인스타그램 DM으로 문의해 주세요." };
+      return { status: "error", message: "이미 예정된 인터뷰가 있어요. 예약 완료 화면이나 문자로 받은 ‘예약 변경·취소’ 링크를 이용해 주세요." };
+    }
+    if (error.message.includes("interview_no_show_restricted")) {
+      return { status: "error", message: "무단 불참일로부터 3개월간 신청이 제한됩니다. 확인이 필요하면 인스타그램 DM으로 문의해 주세요." };
     }
 
     return { status: "error", message: "예약을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요." };

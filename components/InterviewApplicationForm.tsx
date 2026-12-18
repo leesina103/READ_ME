@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
+import { PrivacyNotice } from "@/components/PrivacyNotice";
+import { submitWithoutReset } from "@/lib/submitWithoutReset";
 import { CalendarCheck2, CheckCircle2, TriangleAlert } from "lucide-react";
 import {
   submitInterviewApplicationAction,
@@ -16,9 +18,10 @@ const initialState: InterviewApplicationState = { status: "idle", message: "" };
 type InterviewApplicationFormProps = {
   slots: InterviewSlot[];
   loadFailed?: boolean;
+  preview?: boolean;
 };
 
-export function InterviewApplicationForm({ slots, loadFailed = false }: InterviewApplicationFormProps) {
+export function InterviewApplicationForm({ slots, loadFailed = false, preview = false }: InterviewApplicationFormProps) {
   const [state, formAction, pending] = useActionState(submitInterviewApplicationAction, initialState);
 
   if (state.status === "success" && state.startsAt) {
@@ -31,7 +34,7 @@ export function InterviewApplicationForm({ slots, loadFailed = false }: Intervie
           <CalendarCheck2 size={20} aria-hidden="true" />
           <strong>{formatInterviewTime(state.startsAt)}</strong>
         </div>
-        <p>예약이 완료됐어요. 운영자가 문자로 일정과 안내 페이지를 보내드릴게요.</p>
+        <p>{state.notificationStatus === "limited" ? "오늘 알림톡 발송 한도에 도달했어요. 예약은 완료됐으니 아래 관리 링크를 보관해 주세요." : "예약이 완료됐어요. 운영자가 문자로 일정과 안내 페이지를 보내드릴게요."}</p>
         <div className="cta-actions">
           {state.managementPath && <Link href={state.managementPath} className="button button--primary">예약 변경·취소</Link>}
           <Link href="/interview" className="button button--primary">인터뷰 안내 다시 보기</Link>
@@ -65,7 +68,7 @@ export function InterviewApplicationForm({ slots, loadFailed = false }: Intervie
   }
 
   return (
-    <form action={formAction} className="interview-apply-form">
+    <form action={preview ? undefined : formAction} onSubmit={preview ? event => event.preventDefault() : submitWithoutReset(formAction)} className="interview-apply-form">
       <InterviewSchedulePicker slots={slots} disabled={pending} />
 
       <fieldset className="interview-apply-fieldset interview-contact-fields">
@@ -95,16 +98,13 @@ export function InterviewApplicationForm({ slots, loadFailed = false }: Intervie
         </label>
       </fieldset>
 
-      <label className="interview-privacy-consent">
-        <input type="checkbox" name="privacyConsent" required />
-        <span>입력한 이름과 전화번호를 인터뷰 예약 확인 및 문자 안내에 사용하는 것에 동의합니다.</span>
-      </label>
+      <PrivacyNotice kind="interview" />
 
       {state.message && state.status === "error" && (
         <p role="alert" className="interview-apply-status">{state.message}</p>
       )}
 
-      <button type="submit" className="button button--primary interview-apply-submit" disabled={pending || !slots.some((slot) => slot.available)}>
+      <button type="submit" className="button button--primary interview-apply-submit" disabled={preview || pending || !slots.some((slot) => slot.available)}>
         {pending ? "예약 중..." : "이 일정으로 예약하기"}
       </button>
     </form>

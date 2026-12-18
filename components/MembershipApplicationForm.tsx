@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { PrivacyNotice } from "@/components/PrivacyNotice";
+import { submitWithoutReset } from "@/lib/submitWithoutReset";
 import { MembershipGroupDetails } from "@/components/MembershipGroupDetails";
 import type { MembershipGroupOption } from "@/lib/membership/groupSelection";
 import { referralSources } from "@/lib/membership/referral";
@@ -13,24 +15,27 @@ const initialState: MembershipApplicationState = { status: "idle", message: "" }
 
 type MembershipApplicationFormProps = {
   cohort: string;
-  configured: boolean;
+  email?: string;
   groups: MembershipGroupOption[];
-  groupsError?: boolean;
+  preview?: boolean;
 };
 
-export function MembershipApplicationForm({ cohort, configured, groups, groupsError = false }: MembershipApplicationFormProps) {
+export function MembershipApplicationForm({ cohort, groups, email, preview = false }: MembershipApplicationFormProps) {
   const [state, formAction, pending] = useActionState(submitMembershipApplicationAction, initialState);
   const [groupId, setGroupId] = useState("");
   const [selectedSources, setSelectedSources] = useState<string[]>([]);
 
   return (
-    <form action={formAction} className="mt-10 space-y-5">
+    <form
+      key={state.status === "success" ? "submitted" : "application"}
+      action={preview ? undefined : formAction}
+      onSubmit={preview ? event => event.preventDefault() : submitWithoutReset(formAction)}
+      className="mt-10 space-y-5"
+    >
       <input type="hidden" name="cohort" value={cohort} />
       <fieldset disabled={pending || state.status === "success"} className="min-w-0 space-y-3">
         <legend className="text-lg font-semibold">참여할 일정 선택</legend>
         <p className="text-sm leading-7 text-[var(--muted)]">참여 가능한 일정을 하나 선택해 주세요. 운영자가 확인한 뒤 참여가 확정됩니다.</p>
-        {groupsError ? <p role="alert" className="text-sm leading-7">모임 정보를 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.</p>
-          : groups.length === 0 && <p className="text-sm leading-7">현재 신청할 수 있는 모임이 없습니다. 운영자의 다음 안내를 기다려 주세요.</p>}
         {groups.map((group) => <label key={group.id} className={`flex min-w-0 cursor-pointer items-start gap-3 rounded-2xl border p-5 max-[430px]:p-4 ${groupId === group.id ? "border-[var(--forest)] bg-[var(--cream)]" : "border-[var(--line)] bg-[var(--paper)]"}`}>
           <input type="radio" name="groupId" value={group.id} required checked={groupId === group.id} onChange={() => setGroupId(group.id)} className="mt-1 size-4 shrink-0 accent-[var(--forest)]"  />
           <MembershipGroupDetails hostName={group.host_name} hostStyle={group.host_style} venue={group.venue} durationMinutes={group.duration_minutes} meetings={group.meetings} application />
@@ -45,7 +50,7 @@ export function MembershipApplicationForm({ cohort, configured, groups, groupsEr
           minLength={2}
           maxLength={30}
           required
-          placeholder="인터뷰에서 사용한 이름"
+          placeholder="이름을 입력해 주세요"
         />
       </label>
       <label className="block text-sm font-medium">
@@ -54,10 +59,12 @@ export function MembershipApplicationForm({ cohort, configured, groups, groupsEr
           className="mt-2 w-full rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-3 outline-none focus:border-[var(--forest)]"
           type="email"
           name="email"
+          defaultValue={state.status === "success" ? "" : email}
+          readOnly={!!email}
           autoComplete="email"
           maxLength={320}
           required
-          placeholder="회원가입에 사용할 이메일"
+          placeholder="기존 계정 또는 가입에 사용할 이메일"
         />
       </label>
       <label className="block text-sm font-medium">
@@ -96,25 +103,28 @@ export function MembershipApplicationForm({ cohort, configured, groups, groupsEr
           readOnly
         />
       </label>
-      <fieldset disabled={pending || state.status === "success"} className="min-w-0 space-y-3" aria-describedby="referral-help">
+      <fieldset id="referral" disabled={pending || state.status === "success"} className="min-w-0 scroll-mt-28 space-y-3">
         <legend className="text-sm font-medium">READ ME를 어디서 알게 되셨나요?</legend>
-        <p id="referral-help" className="text-sm text-[var(--muted)]">하나 이상 선택해 주세요. 여러 개 선택할 수 있어요.</p>
         <div className="grid grid-cols-2 gap-3 max-[820px]:grid-cols-1 max-[430px]:gap-2">
-          {referralSources.map((source) => (
+          {referralSources.map((source, index) => (
             <label key={source} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-3 text-sm">
               <input type="checkbox" name="referralSources" value={source}
-                checked={selectedSources.includes(source)}
-                required={selectedSources.length === 0}
+                required={index === 0 && selectedSources.length === 0}
+                checked={state.status !== "success" && selectedSources.includes(source)}
                 onChange={(event) => {
                   const checked = event.target.checked;
-                  setSelectedSources((previous) => checked ? [...previous, source] : previous.filter((item) => item !== source));
+                  setSelectedSources(previous => {
+                    if (!checked) return previous.filter(item => item !== source);
+                    if (source === "응답하지 않음") return [source];
+                    return [...previous.filter(item => item !== "응답하지 않음"), source];
+                  });
                 }}
                 className="size-4 shrink-0 accent-[var(--forest)]" />
               {source}
             </label>
           ))}
         </div>
-        {selectedSources.includes("기타") && (
+        {state.status !== "success" && selectedSources.includes("기타") && (
           <label className="block text-sm font-medium">
             기타 경로
             <input name="referralOther" required maxLength={200} pattern=".*\S.*"
@@ -129,22 +139,19 @@ export function MembershipApplicationForm({ cohort, configured, groups, groupsEr
           className="mt-2 min-h-32 w-full resize-y rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-3 leading-7 outline-none focus:border-[var(--forest)]"
           name="message"
           maxLength={1000}
-          placeholder="운영자가 신청을 검토할 때 참고하면 좋은 내용을 남겨주세요."
+          placeholder="운영자에게 전할 내용을 적어 주세요."
         />
       </label>
-      <label className="flex items-start gap-3 rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-4 text-sm leading-6">
-        <input className="mt-1 accent-[var(--forest)]" type="checkbox" name="privacyConsent" required />
-        <span>입력한 이름, 이메일, 전화번호, 출생연도를 가입 신청 검토와 참여 안내에, 유입 경로를 홍보 경로 파악에 사용하는 것에 동의합니다.</span>
-      </label>
-      {(state.message || !configured) && (
+      <PrivacyNotice kind="application" />
+      {state.message && (
         <p role="status" className="rounded-2xl border border-[var(--line)] px-4 py-3 text-sm leading-6 text-[var(--ink)]">
           {state.status === "success" && <strong className="block">가입 신청서 제출이 완료됐어요.</strong>}
-          {state.message || "Supabase 프로젝트 연결 후 신청할 수 있습니다."}
+          {state.message}
         </p>
       )}
       <button
         type="submit"
-        disabled={pending || !configured || groupsError || !groupId || state.status === "success"}
+        disabled={preview || pending || !groupId || state.status === "success"}
         className="w-full rounded-2xl bg-[var(--ink)] px-4 py-3 font-medium text-[var(--cream)] disabled:cursor-not-allowed disabled:opacity-50"
       >
         {pending ? "신청 중..." : state.status === "success" ? "신청 완료" : "가입 신청서 보내기"}

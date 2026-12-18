@@ -44,7 +44,8 @@ export function CohortGroupRoster({ cohort, groups, meetings, members, guides = 
             <h4 className="break-words text-lg font-semibold">{group.name}</h4>
             <p className="mt-3 break-words text-sm leading-6"><span className="font-semibold">담당 가이드 :</span> {guideError ? "정보를 불러오지 못했습니다" : guide ? `${guide.name}${guide.nickname && guide.nickname !== guide.name ? ` (${guide.nickname})` : ""}` : "미배정"}</p>
             <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <strong className="text-[var(--forest)]">총 {joined}명</strong>
+              <strong className="text-[var(--forest)]">총 {group.reserved_count}명</strong>
+              {group.reserved_count > participants.length && <span>· 전환 예정 {group.reserved_count - participants.length}명</span>}
               <span className="text-[var(--muted)]">· 가입 대기 {pending}명</span>
             </p>
             <p className="mt-3 break-words text-sm"><span className="font-semibold">장소 :</span> {group.venue || "미정"}</p>

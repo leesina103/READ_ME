@@ -48,6 +48,8 @@ export async function reviewMembershipApplicationAction(
   });
 
   if (error) {
+    if (error.message.includes("transition_conflict")) return { status: "error", message: "이미 다른 모임에 전환 예약이 있습니다. 모임별 명단을 확인해 주세요." };
+    if (error.message.includes("invalid_cohort_transition")) return { status: "error", message: "현재 기수보다 늦게 시작하는 기수로만 전환할 수 있어요. 기수 일정을 확인해 주세요." };
     if (error.message.includes("talk_group_full")) return { status: "error", message: "선택한 모임의 정원 6명이 찼습니다. 신청자와 일정을 상의해 주세요." };
     if (error.message.includes("application_group_unavailable")) return { status: "error", message: "선택한 모임이 종료되었거나 더 이상 존재하지 않습니다." };
     const message = error.message.includes("application_already_reviewed")
@@ -67,7 +69,7 @@ export async function reviewMembershipApplicationAction(
   revalidatePath("/membership", "layout");
   return {
     status: "success",
-    message: decision === "approved" ? "승인했습니다. 선택한 모임이 있으면 회원 계정에 연결됩니다. 신청자에게 다음 단계를 안내해 주세요." : "신청을 거절 처리했습니다."
+    message: decision === "approved" ? "승인했습니다. 재참여 회원은 현재 기수가 끝나면 자동으로 전환됩니다." : "신청을 거절 처리했습니다."
   };
 }
 
@@ -92,18 +94,25 @@ export async function archiveMembershipApplicationAction(
     return { status: "error", message: "관리자 권한이 필요합니다." };
   }
 
-  const { error } = await supabase.rpc("archive_membership_application", {
-    p_application_id: applicationId
-  });
+  const archivedAt = textValue(formData, "archivedAt");
+  if (archivedAt) {
+    const { data, error } = await supabase.rpc("restore_membership_application", {
+      p_application_id: applicationId, p_archived_at: archivedAt
+    });
+    if (error || data !== true) return { status: "error", message: "복원하지 못했습니다. 새로고침 후 보관 상태를 확인해 주세요." };
+  } else {
+    const { error } = await supabase.rpc("archive_membership_application", {
+      p_application_id: applicationId
+    });
 
-  if (error) {
-    const message = error.message.includes("application_not_reviewed")
-      ? "검토를 마친 신청만 보관할 수 있습니다."
-      : "신청을 보관하지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
-    return { status: "error", message };
+    if (error) {
+      const message = error.message.includes("application_not_reviewed")
+        ? "검토를 마친 신청만 보관할 수 있습니다."
+        : "신청을 보관하지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
+      return { status: "error", message };
+    }
   }
-
   revalidatePath("/admin");
   revalidatePath("/admin/applications");
-  return { status: "success", message: "신청을 보관했습니다." };
+  return { status: "success", message: archivedAt ? "완료 목록으로 복원했습니다." : "신청을 보관했습니다." };
 }

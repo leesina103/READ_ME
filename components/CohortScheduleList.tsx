@@ -6,16 +6,39 @@ import { saveCohortScheduleAction, type CohortScheduleState } from "@/app/admin/
 import { FormField, FormMessage, inputClassName } from "@/components/FormField";
 import { cohortPhase, type CohortSchedule } from "@/lib/admin/cohorts";
 import { formatSeoulDate, seoulDateKey } from "@/lib/admin/format";
+import { submitWithoutReset } from "@/lib/submitWithoutReset";
 
 const initialState: CohortScheduleState = { status: "idle", message: "" };
 
-function CohortScheduleCard({ cohort, now }: { cohort?: CohortSchedule; now: number }) {
-  const [state, formAction, pending] = useActionState(saveCohortScheduleAction, initialState);
+function CohortScheduleCard({ cohort, now, count }: { cohort?: CohortSchedule; now: number; count?: number }) {
+  const [state, formAction, pending] = useActionState(saveCohortScheduleAction.bind(null, cohort ?? null), initialState);
   const isNew = !cohort;
   const phase = cohort ? cohortPhase(cohort, now) : null;
+  const submit = submitWithoutReset(data => {
+    const today = seoulDateKey(new Date().toISOString());
+    const start = String(data.get("startDate"));
+    const end = String(data.get("endDate"));
+    const open = data.has("applicationOpen");
+    const warnings = [];
+    if (cohort && seoulDateKey(cohort.starts_at) <= today && start !== seoulDateKey(cohort.starts_at)) {
+      warnings.push(`이미 시작한 기수의 시작일을 ${start}로 바꿉니다. 회원의 닉네임 변경 가능 기간에 영향을 줄 수 있어요.`);
+    }
+    if (end && end >= start && end <= today && end !== (cohort?.ends_at && seoulDateKey(cohort.ends_at))) {
+      warnings.push(`종료일은 ${end}입니다. ${end === today ? "오늘이 끝나면" : "저장 즉시"} 대화방이 읽기 전용으로 바뀝니다. 전환 예약이 있으면 다음 기수로 이동하며, 종료일을 되돌려도 이미 완료된 전환은 취소되지 않아요.`);
+      if (open) warnings.push("기수가 종료되면 유입 경로와 기타 설명은 삭제되고 기수별 통계만 남습니다. 원문은 복원되지 않습니다.");
+    }
+    if (open !== (cohort?.application_open ?? false)) {
+      warnings.push(open ? "이 기수의 가입 신청 접수를 엽니다." : "이 기수의 가입 신청 접수를 닫습니다. 신청서의 유입 경로와 기타 설명은 삭제되고 기수별 통계만 남습니다. 접수를 다시 열어도 원문은 복원되지 않습니다.");
+    }
+    if (warnings.length) {
+      if (!confirm([`READ ME ${data.get("name")} 일정을 저장할까요?`, ...warnings].join("\n\n"))) return;
+      data.set("confirmed", "yes");
+    }
+    formAction(data);
+  });
 
   return (
-    <form action={formAction} className={`rounded-[28px] border bg-[var(--paper)] p-6 sm:p-7 ${isNew ? "border-dashed border-[var(--forest)]/40" : "border-[var(--line)]"}`}>
+    <form key={count} action={formAction} onSubmit={submit} className={`rounded-[28px] border bg-[var(--paper)] p-6 sm:p-7 ${isNew ? "border-dashed border-[var(--forest)]/40" : "border-[var(--line)]"}`}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         {cohort ? (
           <div>
@@ -81,7 +104,7 @@ export function CohortScheduleList({ cohorts, now }: { cohorts: CohortSchedule[]
         </div>
       )}
       {cohorts.map((cohort) => <CohortScheduleCard key={cohort.name} cohort={cohort} now={now} />)}
-      <CohortScheduleCard now={now} />
+      <CohortScheduleCard count={cohorts.length} now={now} />
     </div>
   );
 }

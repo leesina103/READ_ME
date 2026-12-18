@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 
-const errorTextClassName = "text-[#9c3d22]";
+const errorTextClassName = "text-[var(--error)]";
 
 export function inputClassName(invalid = false, { margin = true } = {}) {
-  return `${margin ? "mt-2 " : ""}w-full rounded-2xl border bg-[var(--paper)] px-4 py-3 outline-none focus:border-[var(--forest)] ${invalid ? "border-[#9c3d22]" : "border-[var(--line)]"}`;
+  return `${margin ? "mt-2 " : ""}w-full rounded-2xl border bg-[var(--paper)] px-4 py-3 outline-none focus:border-[var(--forest)] ${invalid ? "border-[var(--error)]" : "border-[var(--line)]"}`;
 }
 
 type FormFieldProps = { label: string; error?: string; hint?: string; counter?: string; children: ReactNode };

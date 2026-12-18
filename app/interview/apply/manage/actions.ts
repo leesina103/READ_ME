@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { applicationClient } from "@/lib/supabase/application";
 import { bookingManagementPath, bookingTokenPattern } from "@/lib/interview/booking";
 import { sendInterviewUpdate, type InterviewNotificationStatus } from "@/lib/interview/confirmation";
 import { sendInterviewAdminNotification } from "@/lib/interview/admin-notification";
@@ -25,13 +25,15 @@ export async function manageInterviewAction(token: string, _previous: ManageBook
   if (action === "reschedule" && (!Number.isSafeInteger(slotId) || slotId <= 0)) {
     return { status: "error", message: "변경할 날짜와 시간을 선택해 주세요." };
   }
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("manage_interview_booking", {
+  const admin = applicationClient();
+  if (!admin) return { status: "error", message: "지금은 요청을 처리할 수 없어요. 운영진에게 문의해 주세요." };
+  const { data, error } = await admin.rpc("manage_interview_booking", {
     p_token: token, p_action: action, p_slot_id: action === "reschedule" ? slotId : null
   });
   if (error) {
     revalidatePath(bookingManagementPath(token));
     const messages: Record<string, string> = {
+      interview_no_show_restricted: "무단 불참일로부터 3개월간 일정을 변경할 수 없어요. 인스타그램 DM으로 문의해 주세요.",
       slot_unavailable: "선택한 시간이 마감됐어요. 기존 예약은 유지됩니다. 다른 시간을 선택해 주세요.",
       booking_started: "인터뷰 시작 시간이 지나 직접 변경·취소할 수 없어요. 인스타그램 DM으로 문의해 주세요.",
       booking_cancelled: "이미 취소된 예약이에요.",

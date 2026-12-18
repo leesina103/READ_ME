@@ -6,7 +6,7 @@ export async function sendAdminReviewEmail(options: {
   subject: string;
   message: string;
   details: string[];
-  path: "/admin/roles" | "/admin/applications";
+  path: "/admin/roles" | "/admin/applications" | "/admin/privacy";
   linkLabel: string;
   idempotencyKey?: string;
 }) {

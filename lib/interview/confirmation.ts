@@ -1,7 +1,18 @@
 import "server-only";
+import { applicationClient, takeQuota } from "@/lib/supabase/application";
 import { bookingManagementPath, formatInterviewTime } from "@/lib/interview/booking";
 
-export type InterviewNotificationStatus = "sent" | "not_configured" | "failed";
+export type InterviewNotificationStatus = "sent" | "not_configured" | "failed" | "limited";
+
+async function sendWithinLimit(phone: string, webhookUrl: string, options: RequestInit): Promise<InterviewNotificationStatus> {
+  const client = applicationClient();
+  if (!client) return "failed";
+  const allowed = await takeQuota(client, "alimtalk", phone);
+  if (allowed === null) return "failed";
+  if (!allowed) return "limited";
+  const response = await fetch(webhookUrl, { ...options, signal: AbortSignal.timeout(5000) });
+  return response.ok ? "sent" : "failed";
+}
 
 type SendInterviewConfirmationOptions = {
   name: string;
@@ -52,7 +63,7 @@ export async function sendInterviewConfirmation(
   const baseUrl = siteUrl();
 
   try {
-    const response = await fetch(webhookUrl, {
+    return await sendWithinLimit(options.phone, webhookUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -71,11 +82,9 @@ export async function sendInterviewConfirmation(
             { label: "READ ME 홈페이지", url: baseUrl }
           ]
         }
-      }),
-      signal: AbortSignal.timeout(5000)
+      })
     });
 
-    return response.ok ? "sent" : "failed";
   } catch {
     return "failed";
   }
@@ -91,7 +100,7 @@ export async function sendInterviewUpdate(options: SendInterviewConfirmationOpti
   const cancelled = options.event === "cancelled";
   const managementUrl = `${siteUrl()}${bookingManagementPath(options.managementToken)}`;
   try {
-    const response = await fetch(webhookUrl, {
+    return await sendWithinLimit(options.phone, webhookUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({
@@ -104,10 +113,8 @@ export async function sendInterviewUpdate(options: SendInterviewConfirmationOpti
           text: `${options.name}님, 인터뷰 예약을 ${cancelled ? "취소" : "변경"}했어요.\n${cancelled ? "취소한 일정" : "변경된 일정"}: ${formatInterviewTime(options.startsAt)}\n\n예약 확인: ${managementUrl}`,
           links: [{ label: "예약 확인", url: managementUrl }]
         }
-      }),
-      signal: AbortSignal.timeout(5000)
+      })
     });
-    return response.ok ? "sent" : "failed";
   } catch {
     return "failed";
   }

@@ -1,7 +1,9 @@
 import { currentTheme } from "@/data/themes";
 
 const cohort = "1기";
-const recruiting: boolean = true;
+const recruiting: boolean = false;
+const nextCohort = `${Number.parseInt(cohort, 10) + 1}기`;
+export const instagramUrl = "https://www.instagram.com/readmebook_kr/";
 
 const schedule = {
   duration: "8주",
@@ -28,11 +30,14 @@ export const currentMeeting = {
   schedule,
   interview,
   recruiting,
+  membershipApplicationsOpen: true,
+  nextCohort,
+  newsMessage: `${nextCohort} 모집 소식은 인스타그램에서 전해드릴게요.`,
   recruitingLabel: "모집중",
   meetingTitle,
   meetingLabel: `${meetingTitle} 보기`,
-  applyHref: "/interview/apply",
-  applyLabel: "인터뷰 예약하기",
+  applyHref: recruiting ? "/interview/apply" : instagramUrl,
+  applyLabel: recruiting ? "인터뷰 예약하기" : `${nextCohort} 소식 받기`,
   facts: [
     { label: "진행 기간", value: `${schedule.duration} · ${schedule.start}` },
     { label: "진행 주기", value: schedule.cadence },

@@ -11,8 +11,8 @@ import { isInvitationPath } from "@/lib/invitationPath";
 
 const publicMenuItems = [
   { href: "/about", label: "READ ME 소개", description: "우리가 책을 읽고 대화하는 방식", live: false },
-  { href: "/themes", label: "주제별 소개", description: `현재 ${currentMeeting.cohort} · ${currentTheme.name}, 여섯 기수의 질문`, live: false },
-  { href: "/meeting", label: currentMeeting.meetingTitle, description: "이번 기수 일정과 신청 안내", live: currentMeeting.recruiting },
+  { href: "/themes", label: "주제별 소개", description: `현재 ${currentMeeting.cohort} · ${currentTheme.name}, 여섯 주제의 질문`, live: false },
+  { href: "/meeting", label: currentMeeting.meetingTitle, description: "이번 기수 일정과 진행 방식", live: currentMeeting.recruiting },
   { href: "/interview", label: "인터뷰 안내", description: "인터뷰 진행 방식과 준비 안내", live: false },
   { href: "/story", label: "독서모임을 해보고 느낀 것", description: "독서모임을 해본 사람들이 느낀 것", live: false }
 ] as const;
@@ -73,6 +73,9 @@ function MembershipMenuContent({ enabled, onNavigate }: MembershipMenuContentPro
 
 export function Header({ isAuthenticated = false, isMember = false, isAdmin = false, accountLabel = "로그인" }: HeaderProps) {
   const pathname = usePathname();
+  const reapply = isMember && currentMeeting.recruiting;
+  const applyHref = reapply ? "/membership" : currentMeeting.applyHref;
+  const applyLabel = reapply ? "재참여 신청" : currentMeeting.applyLabel;
   const accountHref = !isAuthenticated ? "/login" : isAdmin ? "/admin" : "/my";
   const accountAriaLabel = !isAuthenticated ? "로그인" : `${accountLabel} 계정, ${isAdmin ? "운영자 공간" : "나의 서재"}으로 이동`;
   const mainMenuRef = useRef<HTMLDetailsElement>(null);
@@ -113,7 +116,7 @@ export function Header({ isAuthenticated = false, isMember = false, isAdmin = fa
             <div className="desktop-membership-menu__panel"><MembershipMenuContent enabled={isMember} /></div>
           </details>
           <span className="nav-divider" aria-hidden="true" />
-          {currentMeeting.recruiting && <Link href={currentMeeting.applyHref} className="button button--primary header-apply-button">{currentMeeting.applyLabel}</Link>}
+          <Link href={applyHref} className="button button--primary header-apply-button">{applyLabel}</Link>
           <Link href={accountHref} className="desktop-account-link" aria-label={accountAriaLabel} title={accountLabel}><span>{accountLabel}</span><UserRound size={20} aria-hidden="true" /></Link>
         </nav>
 
@@ -133,7 +136,7 @@ export function Header({ isAuthenticated = false, isMember = false, isAdmin = fa
                 <MembershipMenuContent enabled={isMember} onNavigate={closeMobileMenu} />
               </details>
             </nav>
-            {currentMeeting.recruiting && <div className="main-menu__apply"><Link href={currentMeeting.applyHref} className="button button--primary" onClick={closeMobileMenu}>{currentMeeting.applyLabel} <ArrowRight size={16} aria-hidden="true" /></Link></div>}
+            <div className="main-menu__apply"><Link href={applyHref} className="button button--primary" onClick={closeMobileMenu}>{applyLabel} <ArrowRight size={16} aria-hidden="true" /></Link></div>
             <p className="main-menu__note">멤버십 공간은 회원 전용입니다.</p>
           </div>
         </details>

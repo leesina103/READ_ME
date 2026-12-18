@@ -59,14 +59,14 @@ export default function MeetingPage() {
 
       <section className="section section--paper">
         <div className="section-shell">
-          <p className="eyebrow">RECRUITING</p>
-          <h2 className="themes-section-title">모집 정보</h2>
+          <p className="eyebrow">{currentMeeting.recruiting ? "RECRUITING" : "MEETING"}</p>
+          <h2 className="themes-section-title">{currentMeeting.recruiting ? "모집 정보" : "모임 정보"}</h2>
           <dl className="meeting-recruiting-facts">
             {currentMeeting.facts.map((fact) => (
               <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>
             ))}
           </dl>
-          <p className="meeting-facts__note">유료 모임이며, 회비는 인터뷰 후 안내합니다.<br />입금 확인 후 받은 가입 신청서에서 참여할 일정을 선택합니다. 운영자 승인으로 모임이 확정되면 기수 동안 같은 요일과 시간에 격주로 만납니다.<br />인터뷰는 {currentMeeting.interview.duration} 동안 진행되며, 결과는 {currentMeeting.interview.resultTiming} 안에 개별 안내합니다.</p>
+          <p className="meeting-facts__note">처음 참여하는 분께는 인터뷰 후 회비를 안내합니다. 기존 회원은 인터뷰 없이 <Link href="/membership" className="underline">멤버십 홈</Link>에서 가입 신청서만 작성해 주세요.<br />입금 확인 후 받은 가입 신청서에서 참여할 일정을 선택합니다. 운영자 승인으로 모임이 확정되면 기수 동안 같은 요일과 시간에 격주로 만납니다.<br />인터뷰는 {currentMeeting.interview.duration} 동안 진행되며, 결과는 {currentMeeting.interview.resultTiming} 안에 개별 안내합니다.</p>
         </div>
       </section>
 
@@ -131,9 +131,9 @@ export default function MeetingPage() {
         <div className="section-shell">
           <div className="meeting-cta">
             <div>
-              <span>JOIN READ ME <CohortLabel>{currentMeeting.cohort}</CohortLabel></span>
-              <strong>함께 읽고 이야기하고 싶다면<br />인터뷰에서 먼저 만나요.</strong>
-              <p>서로를 존중하며 깊이 대화할 수 있는지 가볍게 이야기를 나눕니다.</p>
+              <span>{currentMeeting.recruiting && "JOIN "}READ ME <CohortLabel>{currentMeeting.cohort}</CohortLabel></span>
+              <strong>{currentMeeting.recruiting ? <>함께 읽고 이야기하고 싶다면<br />인터뷰에서 먼저 만나요.</> : `${currentMeeting.cohort} 모집이 마감됐어요.`}</strong>
+              <p>{currentMeeting.recruiting ? "서로를 존중하며 깊이 대화할 수 있는지 가볍게 이야기를 나눕니다." : currentMeeting.newsMessage}</p>
             </div>
             <Link href={currentMeeting.applyHref} className="button button--primary">{currentMeeting.applyLabel} <ArrowRight size={15} /></Link>
           </div>

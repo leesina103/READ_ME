@@ -7,6 +7,7 @@ import Link from "next/link";
 import { ArrowLeft, CalendarClock, ChevronDown } from "lucide-react";
 import { InterviewManagementLinkButton } from "@/components/InterviewManagementLinkButton";
 import { InterviewSlotControls } from "@/components/InterviewSlotControls";
+import { InterviewNoShowButton } from "@/components/InterviewNoShowButton";
 import { requireAdmin, supabaseNotConfiguredMessage } from "@/lib/admin/access";
 import { formatPhone, formatSeoulDate, formatSeoulDayHeading, formatSeoulTime, seoulDateKey } from "@/lib/admin/format";
 
@@ -23,6 +24,7 @@ type InterviewRow = {
   starts_at: string;
   created_at: string;
   cancelled_at: string | null;
+  no_show: boolean;
 };
 
 function InterviewTable({ rows, showDate = false }: { rows: InterviewRow[]; showDate?: boolean }) {
@@ -50,10 +52,13 @@ function InterviewTable({ rows, showDate = false }: { rows: InterviewRow[]; show
                 <td className={`px-4 py-4 ${cancelled ? "" : "text-[var(--muted)]"}`}>{formatSeoulDate(row.created_at)}</td>
                 <td className="px-6 py-4">
                   <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold tracking-wide ${cancelled ? "bg-[var(--error)] text-[var(--paper)]" : "bg-[var(--sage)]/50 text-[var(--forest)]"}`}>
-                    {cancelled ? "예약 취소" : "예약"}
+                    {cancelled ? "예약 취소" : row.no_show ? "무단 불참" : showDate ? "지난 예약" : "예약"}
                   </span>
                 </td>
-                <td className="px-4 py-4"><InterviewManagementLinkButton applicationId={row.id} name={row.name} /></td>
+                <td className="px-4 py-4">
+                  <InterviewManagementLinkButton applicationId={row.id} name={row.name} />
+                  {showDate && !cancelled && <InterviewNoShowButton id={row.id} name={row.name} marked={row.no_show} />}
+                </td>
               </tr>
             );
           })}
@@ -77,6 +82,8 @@ export default async function AdminInterviewsPage({ searchParams }: { searchPara
   }
 
   const now = new Date();
+  const nextGroups = supabase && currentMeeting.membershipApplicationsOpen
+    ? await supabase.rpc("membership_group_options", { p_cohort: currentMeeting.nextCohort }) : null;
   const todayKey = seoulDateKey(now.toISOString());
   const { date } = await searchParams;
   const selectedDate = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= todayKey
@@ -108,7 +115,8 @@ export default async function AdminInterviewsPage({ searchParams }: { searchPara
           <h1 className="mt-5 font-serif text-4xl font-medium tracking-[-0.04em] sm:text-5xl">인터뷰 예약</h1>
           <p className="mt-4 max-w-2xl text-[var(--muted)]">예약된 인터뷰를 날짜별로 보여줍니다. 취소된 예약에는 취소선이 표시됩니다. 끝난 인터뷰는 다음 날부터 아래 지난 목록으로 이동합니다. 시간은 모두 한국 시간입니다.</p>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--muted)]">‘관리 링크 복사’를 눌러 예약자에게 문자로 보내 주세요. 예약자는 해당 링크에서 인터뷰 시작 전까지 일정을 변경·취소할 수 있습니다.</p>
-          {currentMeeting.recruiting && <div className="mt-4"><AdminLinkCopyButton path={`/membership/apply/${cohortNumberFromName(currentMeeting.cohort)}`} label={`${currentMeeting.cohort} 가입 신청서 링크 복사`} /></div>}
+          {currentMeeting.membershipApplicationsOpen && <div className="mt-4"><AdminLinkCopyButton path={`/membership/apply/${cohortNumberFromName(currentMeeting.cohort)}`} label={`${currentMeeting.cohort} 가입 신청서 링크 복사`} /></div>}
+          {!!nextGroups?.data?.length && <div className="mt-4"><AdminLinkCopyButton path={`/membership/apply/${cohortNumberFromName(currentMeeting.nextCohort)}`} label={`${currentMeeting.nextCohort} 가입 신청서 링크 복사`} /></div>}
         </div>
         <div className="flex items-center gap-3 rounded-2xl bg-[var(--sage)] px-5 py-4">
           <CalendarClock className="text-[var(--forest)]" size={20} />

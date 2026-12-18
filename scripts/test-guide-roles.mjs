@@ -49,6 +49,7 @@ try {
   `);
   await db.exec(await readFile(new URL("../supabase/migrations/20261022083947_role_hierarchy_member_access.sql",import.meta.url),"utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261211054614_guide_resource_links.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261218020143_admin_archives_and_resource_removal.sql",import.meta.url),"utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261215002802_guide_checklists.sql",import.meta.url),"utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261215003425_assigned_guide_checklists.sql",import.meta.url),"utf8"));
   await login(1);
@@ -58,6 +59,7 @@ try {
       ('1기 발제문','https://example.com/round-one','1기',1),
       ('2기 발제문','https://example.com/round-two','2기',1)
   `);
+  await db.exec("insert into public.guide_resource_links(title,url) values ('삭제 예시','https://example.com/remove'); delete from public.guide_resource_links where url='https://example.com/remove'");
   await equal("select count(*)::int from public.guide_resource_links",3);
   await fail("insert into public.guide_resource_links(title,url) values ('중복','https://example.com/guide')",/guide_resource_unique_link/);
   await fail("insert into public.guide_resource_links(title,url) values ('잘못된 링크','javascript:alert(1)')",/check constraint/);
@@ -86,15 +88,16 @@ try {
   for (const file of [
     "20261204041741_first_cohort_december_question_release",
     "20261216074158_first_cohort_week_two_output_release",
-    "20261216090040_sync_output_and_next_question_release"
+    "20261216090040_sync_output_and_next_question_release",
+    "20261217041555_first_cohort_split_week_two_release"
   ]) {
     await db.exec(await readFile(new URL(`../supabase/migrations/${file}.sql`, import.meta.url), "utf8"));
   }
   await equal(`select array_agg(to_char(private.group_talk_week_opens_at('${gid(2)}',w) at time zone 'Asia/Seoul','MM-DD HH24:MI') order by w) from generate_series(1,3) w`,
-    ["12-07 00:00","12-23 00:00","12-23 00:00"]);
+    ["12-07 00:00","12-20 00:00","12-23 00:00"]);
   await login(2);
   await equal("select array_agg(to_char(opens_at at time zone 'Asia/Seoul','MM-DD HH24:MI') order by week_number) from public.my_talk_schedule('1기')",
-    ["12-07 00:00","12-23 00:00","12-23 00:00","01-10 00:00","01-10 00:00","01-24 00:00","01-24 00:00","02-07 00:00"]);
+    ["12-07 00:00","12-20 00:00","12-23 00:00","01-10 00:00","01-10 00:00","01-24 00:00","01-24 00:00","02-07 00:00"]);
   await db.exec("rollback");
   await db.exec(await readFile(new URL("../supabase/migrations/20261022090131_guide_group_first_meeting.sql",import.meta.url),"utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261023010142_guide_invitation_history.sql",import.meta.url),"utf8"));
@@ -153,6 +156,7 @@ try {
   await equal("select public.has_active_membership()",true);
   await equal("select public.membership_staff_context()->>'role'","guide");
   await equal("select public.membership_staff_context()->'cohorts'",["1기"]);
+  await db.exec("delete from public.guide_resource_links where url='https://example.com/guide'");
   await equal("select array_agg(url order by url) from public.guide_resource_links",["https://example.com/guide","https://example.com/round-one"]);
   await fail("insert into public.guide_resource_links(title,url) values ('가이드 등록','https://example.com/guide-create')",/row-level security/);
   await equal("select count(*)::int from public.cohorts",1);
@@ -172,6 +176,7 @@ try {
   await db.exec("reset role");
   await db.exec(await readFile(new URL("../supabase/migrations/20261216023329_guide_preparation_items.sql",import.meta.url),"utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261216044948_guide_tray_checks.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261218020531_guide_charger_check.sql",import.meta.url),"utf8"));
   await login(3);
   await equal(waterSaved,true);
   await equal("select public.guide_checklists()->0->'meetings'->1->'checks'",{});

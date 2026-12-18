@@ -26,6 +26,8 @@ export async function manageGuide(_state: GuideActionState, form: FormData): Pro
   });
   if (error) {
     const messages: Record<string, string> = { talk_group_full: "모임 정원이 가득 찼습니다. 다른 모임을 선택하거나 배정을 정리해 주세요.", invitation_claim_conflict: "이메일에 연결된 회원 정보가 다릅니다. 회원 명단을 확인해 주세요.", group_required: "담당·참여 모임을 하나만 선택해 주세요.", group_already_assigned: "이미 다른 가이드에게 배정된 모임입니다. 기존 담당을 먼저 해제해 주세요.", onboarding_required: "이메일 인증과 닉네임 설정이 끝나야 승인할 수 있습니다.", group_unavailable: "종료되었거나 없는 모임은 새로 배정할 수 없습니다." };
+    messages.transition_conflict = "이미 다른 모임에 전환 예약이 있습니다. 모임별 명단을 확인해 주세요.";
+    messages.invalid_cohort_transition = "기수의 시작일과 종료일을 확인해 주세요. 이전 기수로 되돌릴 수 없습니다.";
     return { message: messages[error.message] ?? "저장하지 못했습니다. 새로고침하여 상태를 확인해 주세요." };
   }
   revalidatePath("/admin/roles"); revalidatePath("/admin/members"); revalidatePath("/guide", "layout"); revalidatePath("/my"); revalidatePath("/membership", "layout"); revalidatePath("/admin/cohorts");

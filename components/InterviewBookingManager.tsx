@@ -27,7 +27,7 @@ export function InterviewBookingManager({ token, slots, loadFailed }: { token: s
       </fieldset>
       {pending && <p role="status">예약을 처리하고 있어요.</p>}
       {state.message && <p role={state.status === "error" ? "alert" : "status"}>{state.message}</p>}
-      {state.status === "success" && !state.cancelled && <p>변경된 일정은 위에서 확인할 수 있어요. 운영자가 문자로 다시 안내드릴게요.</p>}
+      {state.status === "success" && !state.cancelled && <p>{state.notificationStatus === "limited" ? "오늘 알림톡 발송 한도에 도달했어요. 변경된 일정은 위에서 확인해 주세요." : "변경된 일정은 위에서 확인할 수 있어요. 운영자가 문자로 다시 안내드릴게요."}</p>}
     </form>
   );
 }

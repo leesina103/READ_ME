@@ -10,6 +10,7 @@ import { TalkGroupManager } from "@/components/TalkGroupManager";
 import { CohortGroupRoster, type CohortRosterMember } from "@/components/CohortGroupRoster";
 import type { TalkGroup, TalkMeeting, TalkMember } from "@/lib/membership/talkDeadlines";
 import type { AdminGuideRow } from "@/components/AdminGuideRoster";
+import { CohortTransitionRow, type CohortTransition } from "@/components/CohortTransitionRow";
 
 export const metadata: Metadata = {
   title: "기수 일정 관리",
@@ -33,6 +34,7 @@ export default async function AdminCohortsPage({ searchParams }: { searchParams:
 
   const now = Date.now();
   const guideRequest = activeTab === "roster" && supabase ? supabase.rpc("admin_guide_member_roster") : null;
+  const transitions = activeTab === "roster" && supabase ? await supabase.rpc("cohort_transitions") : null;
   const ongoingCount = cohorts.filter((cohort) => cohortPhase(cohort, now).label === "진행 중").length;
   const groupData = await Promise.all((activeTab === "cohorts" ? [] : cohorts).map(async (cohort) => {
     if (!supabase) return null;
@@ -48,7 +50,7 @@ export default async function AdminCohortsPage({ searchParams }: { searchParams:
   }));
   const candidates = activeTab === "groups" && supabase ? await supabase.rpc("admin_guide_overview") : null;
   const availableGuides = ((candidates?.data as GuideOverview | null)?.people ?? [])
-    .filter(person => person.ready && ["pending", "active"].includes(person.status ?? "") && !person.groups.length)
+    .filter(person => person.ready && ["pending", "active"].includes(person.status ?? "") && !person.groups.length && !person.scheduled_group)
     .map(({ id, name, nickname }) => ({ id, name, nickname }));
   const guideResult = await guideRequest;
   const guides = (guideResult?.data ?? []) as AdminGuideRow[];
@@ -79,6 +81,11 @@ export default async function AdminCohortsPage({ searchParams }: { searchParams:
       {loadError && <p role="alert" className="mt-8 rounded-[28px] border border-[var(--line)] bg-[var(--paper)] p-7 text-sm leading-6">{loadError}</p>}
       {!loadError && activeTab === "roster" && <section className="mt-8" aria-labelledby="cohort-roster-title">
         <h2 id="cohort-roster-title" className="text-2xl font-semibold">모임별 참여 명단</h2>
+        {transitions?.error && <p role="alert">전환 예약 명단을 불러오지 못했습니다.</p>}
+        {!!transitions?.data?.length && <div className="mt-4 rounded-2xl bg-[var(--sand)] p-5">
+          <h3 className="font-semibold">기수 전환 예정 · 정원에 포함</h3>
+          {transitions.data.map((row: CohortTransition) => <CohortTransitionRow key={row.id} row={row} />)}
+        </div>}
         <p className="mt-3 text-sm leading-7 text-[var(--muted)]">모임별 일정과 참여자를 확인하세요. 시간은 한국 기준이며, 가입 대기는 승인 후 아직 계정을 만들지 않은 참여자입니다.</p>
         {groupData.map((item) => item && (item.rosterError
           ? <p key={item.cohort.name} role="alert" className="mt-5 rounded-2xl border border-[var(--line)] p-5 text-sm">{item.cohort.name} 참여 명단을 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요.</p>

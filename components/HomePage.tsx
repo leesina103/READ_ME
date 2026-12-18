@@ -37,7 +37,7 @@ const faqs = [
 
 const detailLinks = [
   { href: "/about", eyebrow: "ABOUT", title: "READ ME는 어떤 곳인가요?", text: "READ ME가 시작된 이유와 중요하게 생각하는 가치를 소개합니다.", icon: HeartHandshake },
-  { href: "/meeting", eyebrow: "MEETING", title: `${currentMeeting.cohort}는 어떻게 진행되나요?`, text: `모집 정보부터 ${currentMeeting.schedule.duration}의 진행 방식과 커리큘럼까지 확인합니다.`, icon: CalendarDays },
+  { href: "/meeting", eyebrow: "MEETING", title: `${currentMeeting.cohort}는 어떻게 진행되나요?`, text: `모임 일정부터 ${currentMeeting.schedule.duration}의 진행 방식과 커리큘럼까지 확인합니다.`, icon: CalendarDays },
   { href: `/themes/${currentTheme.slug}`, eyebrow: "CURRENT THEME", title: "어떤 책과 질문을 만나나요?", text: `${currentMeeting.cohort} ${currentTheme.name} 주제에 담긴 네 번의 질문을 자세히 살펴봅니다.`, icon: MessageCircle },
   { href: "/themes#themes", eyebrow: "ALL THEMES", title: "다른 주제들도 보고 싶어요", text: "READ ME가 앞으로 함께 읽고 이야기할 주제를 둘러봅니다.", icon: Repeat },
 ];
@@ -108,7 +108,7 @@ export function HomePage() {
 
       <section className="section faq-section"><div className="section-shell faq-layout"><div><p className="eyebrow">FAQ</p><h2>참여하기 전에<br />궁금한 것들</h2><p>처음이라도 편안하게 시작할 수 있도록 자주 묻는 내용을 정리했습니다.</p><Link href="/meeting#faq" className="text-link">인원·일정·온라인 진행 안내 보기 <ArrowRight size={14} /></Link></div><FaqList items={faqs} /></div></section>
 
-      <section className="section cta-section"><div className="section-shell cta-card cta-card--compact-title"><NotebookPen size={30} strokeWidth={1.4}/><p className="eyebrow">AN INVITATION</p><h2>삶의 답은 내가 찾지만,<br />그 과정을 혼자 걸을 필요는 없으니까.</h2><p>READ ME와 함께하는 첫걸음,<br />편안한 인터뷰로 시작해요.</p><div className="cta-actions"><Link href={currentMeeting.applyHref} className="button button--light">{currentMeeting.applyLabel} <ArrowRight size={16} /></Link><Link href="/meeting" className="button button--outline-light">{currentMeeting.meetingLabel}</Link></div></div></section>
+      <section className="section cta-section"><div className="section-shell cta-card cta-card--compact-title"><NotebookPen size={30} strokeWidth={1.4}/><p className="eyebrow">AN INVITATION</p><h2>삶의 답은 내가 찾지만,<br />그 과정을 혼자 걸을 필요는 없으니까.</h2><p>{currentMeeting.recruiting ? <>READ ME와 함께하는 첫걸음,<br />편안한 인터뷰로 시작해요.</> : currentMeeting.newsMessage}</p><div className="cta-actions"><Link href={currentMeeting.applyHref} className="button button--light">{currentMeeting.applyLabel} <ArrowRight size={16} /></Link><Link href="/meeting" className="button button--outline-light">{currentMeeting.meetingLabel}</Link></div></div></section>
     </main>
   );
 }
