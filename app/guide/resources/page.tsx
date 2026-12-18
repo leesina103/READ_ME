@@ -21,11 +21,12 @@ function musicOrder(url: string) {
 
 export default async function ResourcesPage() {
   const { supabase, isAdmin } = await guideSession();
-  const [resources, cohorts, lists] = await Promise.all([
+  const [resources, cohorts, lists, items] = await Promise.all([
     supabase.from("guide_resource_links").select("id,title,url,cohort,round")
       .order("cohort", { nullsFirst: true }).order("round").order("created_at").order("id"),
     isAdmin ? supabase.from("cohorts").select("name").order("starts_at", { ascending: false }) : null,
-    supabase.rpc("guide_checklists")
+    supabase.rpc("guide_checklists"),
+    supabase.rpc("guide_check_items")
   ]);
 
   const links = resources.data ?? [];
@@ -64,9 +65,9 @@ export default async function ResourcesPage() {
     <GuideShell title="가이드 자료">
       <section className="guide-card">
         <h2>{isAdmin ? "당일 체크리스트 현황" : "당일 체크리스트"}</h2>
-        {lists.error ? <p role="alert">체크리스트를 불러오지 못했습니다. 새로고침해 주세요.</p>
-          : lists.data.length ? <GuideChecklists groups={lists.data} admin={isAdmin} today={seoulDateKey(new Date().toISOString())} />
-          : <p>아직 배정된 모임이 없습니다.</p>}
+        {lists.error || items.error || !Array.isArray(items.data) || !Array.isArray(lists.data)
+          ? <p role="alert">체크리스트를 불러오지 못했습니다. 새로고침해 주세요.</p>
+          : <GuideChecklists groups={lists.data} items={items.data} admin={isAdmin} today={seoulDateKey(new Date().toISOString())} />}
       </section>
       {resourceSection("발제문·운영 자료", documents)}
       {music.length > 0 && resourceSection("배경음악", music)}

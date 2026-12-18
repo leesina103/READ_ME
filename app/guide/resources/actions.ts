@@ -6,6 +6,21 @@ import { guideSession } from "@/lib/guide/access";
 
 const resourcesPath = "/guide/resources";
 
+export async function editGuideCheckItem(id: number | null, stage: number, label: string, remove: boolean) {
+  const admin = await requireAdmin(resourcesPath);
+  if (!admin || typeof remove !== "boolean" || (id !== null && !Number.isSafeInteger(id)) || (remove && !id))
+    return "항목을 확인해 주세요.";
+  if (!Number.isInteger(stage) || stage < 0 || stage > 5 || typeof label !== "string" || !label.trim() || label.length > 120)
+    return "단계와 항목 이름을 확인해 주세요. 이름은 120자까지 입력할 수 있어요.";
+  const { error } = await admin.rpc("edit_guide_check_item", {
+    p_id: id, p_stage: stage, p_label: label.trim(), p_remove: remove
+  });
+  if (error?.code === "23505") return "이 단계에 같은 이름의 항목이 있어요.";
+  if (error) return "변경하지 못했습니다. 새로고침 후 다시 확인해 주세요.";
+  revalidatePath(resourcesPath);
+  return "";
+}
+
 export async function setGuideCheck(group: string, week: number, item: string, checked: boolean) {
   const { supabase } = await guideSession();
   const { data, error } = await supabase.rpc("set_guide_check", {
