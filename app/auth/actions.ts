@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/auth/next-path";
-import { createHash, randomBytes, randomInt } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { getSupabaseConfig, isSupabaseConfigured } from "@/lib/supabase/config";
 import { cohortNumberFromName, findSeasonWeek } from "@/data/seasonWeeks";
@@ -150,10 +150,8 @@ export async function signupAction(
   if (!guideToken) {
     const config = getSupabaseConfig();
     const key = process.env.SUPABASE_SECRET_KEY?.trim();
-    const mailKey = process.env.RESEND_API_KEY?.trim();
-    const from = process.env.MEMBER_SIGNUP_EMAIL_FROM?.trim();
     const failure: AuthFormState = { status: "error", message: "가입 요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", values };
-    if (!config || !key || !mailKey || !from) return failure;
+    if (!config || !key) return failure;
     const admin = createAdminClient(config.url, key, { auth: { persistSession: false, autoRefreshToken: false } });
     const identity = { p_email: email.toLowerCase(), p_name: displayName };
     const proof = textValue(formData, "proof");
@@ -161,49 +159,53 @@ export async function signupAction(
     const expired: AuthFormState = { status: "error", message: "인증이 만료됐거나 시도 횟수를 초과했어요. 인증번호를 새로 받아 주세요.", values };
 
     if (proof) {
-      const valid = await admin.rpc("member_proof_valid", { ...identity, p_hash: digest(proof) });
+      const valid = await admin.rpc("member_proof_user", { ...identity, p_hash: digest(proof) });
       if (valid.error) return failure;
       if (!valid.data) return expired;
       if (password.length < 8) return authFieldError("password", "비밀번호는 8자 이상 입력해 주세요.", { values, proof });
-      const { error } = await admin.auth.admin.createUser({
-        email: identity.p_email, password, email_confirm: true,
-        user_metadata: { display_name: displayName, member_proof: proof }
+      const { error } = await admin.auth.admin.updateUserById(valid.data, {
+        password, app_metadata: { readme_finish: proof }
       });
       if (error?.code === "weak_password") return authFieldError("password", authErrorMessage(error.code), { values, proof });
       if (error) return { ...failure, message: authErrorMessage(error.code), showLogin: ["email_exists", "user_already_exists"].includes(error.code ?? "") };
       redirect("/login?message=" + encodeURIComponent("회원가입을 마쳤어요. 설정한 비밀번호로 로그인해 주세요."));
     }
 
+    // 인증 과정에서 발급되는 세션은 브라우저나 관리자 클라이언트에 저장하지 않습니다.
+    const otp = createAdminClient(config.url, config.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
     if (challenge && !formData.has("resend")) {
-      const code = textValue(formData, "code");
+      const request = { ...identity, p_challenge: digest(challenge) };
+      const attempt = await admin.rpc("try_member_code", request);
+      if (attempt.error) return failure;
+      if (!attempt.data) return expired;
+      const token = textValue(formData, "code");
+      const { data, error } = await otp.auth.verifyOtp({ email: identity.p_email, token, type: "email" });
+      if (error || !data.user || data.user.email?.toLowerCase() !== identity.p_email) {
+        return { ...failure, challenge, message: "인증번호가 맞지 않거나 만료됐어요. 다시 확인해 주세요." };
+      }
       const nextProof = randomBytes(32).toString("hex");
-      const result = await admin.rpc("verify_member_code", {
-        ...identity, p_challenge: digest(challenge), p_hash: digest(challenge + ":" + code), p_proof: digest(nextProof)
+      const result = await admin.rpc("confirm_member_code", {
+        ...request, p_user: data.user.id, p_proof: digest(nextProof)
       });
-      if (result.error) return { ...failure, challenge };
-      if (result.data === "invalid") return { ...failure, challenge, message: "인증번호가 맞지 않아요. 다시 확인해 주세요." };
-      if (result.data !== "verified") return expired;
+      if (result.error) return failure;
+      if (!result.data) return expired;
       return { status: "success", message: "이메일 인증을 마쳤어요. 10분 안에 비밀번호를 설정해 주세요.", values, proof: nextProof };
     }
 
     const nextChallenge = randomBytes(32).toString("hex");
-    const code = randomInt(1000000).toString().padStart(6, "0");
     const { data: signupStatus, error } = await admin.rpc("request_member_code", {
-      ...identity, p_challenge: digest(nextChallenge), p_hash: digest(nextChallenge + ":" + code)
+      ...identity, p_challenge: digest(nextChallenge)
     });
     if (error) return failure;
     switch (signupStatus) {
       case "limited":
         return { ...failure, challenge, message: "인증번호는 1분에 한 번, 1시간에 최대 5번 받을 수 있어요. 잠시 후 다시 시도해 주세요." };
       case "sent": {
-        const response = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: { Authorization: "Bearer " + mailKey, "Content-Type": "application/json" },
-          body: JSON.stringify({ from, to: [identity.p_email], subject: "READ ME 회원가입 인증번호",
-            text: "인증번호는 " + code + "입니다. 10분 안에 가입 화면에 입력해 주세요. 직접 요청하지 않았다면 이 메일을 무시해 주세요." }),
-          signal: AbortSignal.timeout(10000)
-        }).catch(() => null);
-        if (!response?.ok) return { ...failure, message: "인증번호를 보내지 못했어요. 1분 뒤 다시 시도해 주세요." };
+        const sent = await otp.auth.signInWithOtp({
+          email: identity.p_email,
+          options: { data: { display_name: displayName, readme_signup: true, signup_request: nextChallenge } }
+        });
+        if (sent.error) return { ...failure, message: "인증번호를 보내지 못했어요. 1분 뒤 다시 시도해 주세요." };
         return { status: "success", values, challenge: nextChallenge, message: "인증번호를 보냈어요. 이 화면에서 10분 안에 입력해 주세요." };
       }
       case "pending":

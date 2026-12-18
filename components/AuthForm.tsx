@@ -73,7 +73,7 @@ export function AuthForm({ mode, configured, next = "/my", notice, guideToken }:
       {state.challenge && (
         <FormField label="이메일 인증번호">
           <input type="hidden" name="challenge" value={state.challenge} />
-          <input className={inputClassName(false)} name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required placeholder="숫자 6자리" />
+          <input className={inputClassName(false)} name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{8}" maxLength={8} required placeholder="숫자 8자리" />
         </FormField>
       )}
       {state.proof && <input type="hidden" name="proof" value={state.proof} />}

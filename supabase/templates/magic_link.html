@@ -1,0 +1,11 @@
+<div lang="ko">
+{{ if .Data.readme_signup }}
+        <h1 style="margin:28px 0 16px;font-size:26px;line-height:1.4;">회원가입 인증번호</h1>
+        <p style="margin:0;font-size:16px;line-height:1.75;word-break:keep-all;">가입 화면에 아래 번호를 10분 안에 입력해 주세요.</p>
+        <p style="margin:20px 0 28px;font-size:26px;letter-spacing:3px;font-weight:700;color:#5b6b57;">{{ .Token }}</p>
+        {{ else }}
+<h2>READ ME 로그인</h2>
+<p>아래 링크로 로그인해 주세요. 링크는 한 번만 사용할 수 있어요.</p>
+<p><a href="{{ .ConfirmationURL }}">로그인</a></p>
+{{ end }}
+</div>

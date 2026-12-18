@@ -23,26 +23,37 @@ const api = createServer(async (req, res) => {
     res.setHeader("Content-Type", "text/html");
     return res.end('<iframe src="http://127.0.0.1:3000/login"></iframe>');
   }
-  if (path === "/mail") {
-    lastCode = input.text.match(/[0-9]{6}/)[0];
-    if (input.to[0] === "failure@example.test") res.statusCode = 500;
+  const user = { id: "00000000-0000-4000-8000-000000000003", email: "new@example.test" };
+  if (path === "/auth/v1/otp") {
+    if (input.email === "failure@example.test") {
+      res.statusCode = 400;
+      return res.end('{"msg":"발송 실패"}');
+    }
+    lastCode = "01234567";
+    assert.equal(input.data.readme_signup, true);
+    await db.query("insert into auth.users(id,email,raw_user_meta_data) values (3,$1,$2) on conflict do nothing", [input.email, input.data]);
     return res.end("{}");
   }
+  if (path === "/auth/v1/verify") {
+    if (input.token !== lastCode || input.email !== user.email || input.type !== "email") {
+      res.statusCode = 403;
+      return res.end('{"msg":"인증 실패"}');
+    }
+    await db.exec("update auth.users set email_confirmed_at=now() where id=3");
+    return res.end(JSON.stringify({ access_token: "test", refresh_token: "test", expires_in: 3600, user }));
+  }
   const rpc = path.split("/").pop();
-  if (["request_member_code", "verify_member_code", "member_proof_valid"].includes(rpc)) {
-    const args = [input.p_email, input.p_name, input.p_hash];
-    if (rpc !== "member_proof_valid") args.splice(2, 0, input.p_challenge);
-    if (rpc === "verify_member_code") args.push(input.p_proof);
+  if (["request_member_code", "try_member_code", "confirm_member_code", "member_proof_user"].includes(rpc)) {
+    const args = [input.p_email, input.p_name, input.p_challenge ?? input.p_hash];
+    if (rpc === "confirm_member_code") args.push(input.p_user === user.id ? 3 : null,input.p_proof);
     const result = await db.query("select public." + rpc + "(" + args.map((_, i) => "$" + (i+1)).join(",") + ") as status", args);
-    return res.end(JSON.stringify(result.rows[0].status));
+    return res.end(JSON.stringify(rpc === "member_proof_user" && result.rows[0].status === 3 ? user.id : result.rows[0].status));
   }
-  if (path === "/auth/v1/admin/users") {
-    assert.equal(input.email_confirm, true);
+  if (path === "/auth/v1/admin/users/" + user.id) {
     assert.equal(input.password, "LocalTest123!");
-    await db.query("insert into auth.users values (3,$1,now(),$2)", [input.email, input.user_metadata]);
-    return res.end(JSON.stringify({ id: "3", email: input.email }));
+    await db.query("update auth.users set encrypted_password='저장됨',raw_app_meta_data=$1 where id=3", [input.app_metadata]);
+    return res.end(JSON.stringify(user));
   }
-  const user = { id: "3", email: "new@example.test" };
   if (path === "/auth/v1/user") return res.end(JSON.stringify(user));
   if (path === "/rest/v1/profiles") {
     return res.end(JSON.stringify((await db.query("select full_name, display_name, cohort, onboarding_completed_at from profiles where id=3")).rows));
@@ -74,7 +85,7 @@ try {
   await db.exec(`
     create schema private; create role service_role;
     create function public.is_member_invited(text,text) returns boolean language sql as 'select false';
-    alter table auth.users add column raw_user_meta_data jsonb;
+    alter table auth.users add column raw_user_meta_data jsonb, add column raw_app_meta_data jsonb, add column encrypted_password text;
     alter table member_invitations add column id bigint generated always as identity primary key;
     alter table member_invitations add column cohort text default '2기';
     create table profiles(id int primary key,full_name text,display_name text,cohort text);
@@ -84,10 +95,10 @@ try {
   `);
   const guide = await readFile("supabase/migrations/20261022082058_guide_roles.sql", "utf8");
   await db.exec(guide.slice(guide.indexOf("create or replace function public.handle_new_user"), guide.indexOf("create function public.my_guide_status")));
-  await db.exec("create trigger signup after insert on auth.users for each row execute function public.handle_new_user()");
-  await db.exec(await readFile("supabase/migrations/20261217063939_verify_member_before_signup.sql", "utf8"));
+  await db.exec("create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user()");
+  await db.exec(await readFile("supabase/migrations/20261217063939_verify_member_before_signup.sql", "utf8").then(sql => sql.replaceAll("uuid","int")));
   await db.exec("set role anon");
-  await assert.rejects(db.exec("select public.request_member_code('new@example.test','김리미','session','hash')"), /permission denied/);
+  await assert.rejects(db.exec("select public.request_member_code('new@example.test','김리미','session')"), /permission denied/);
   await db.exec("reset role");
   const bypass = "insert into auth.users values (4,'new@example.test',null,'{\"display_name\":\"김리미\"}')";
   await assert.rejects(db.exec(bypass), /member_verification_required/);
@@ -95,17 +106,18 @@ try {
     insert into auth.users values(5,'guide@example.test',null,'{"display_name":"가이드","guide_token":"guide"}')`);
   assert.equal((await db.query("select status from guide_accounts")).rows[0].status, "pending");
 
-  const attempt = "select public.verify_member_code('failure@example.test','김리미','session','bad','proof') as result";
-  await db.exec("begin; select public.request_member_code('failure@example.test','김리미','session','correct')");
-  for (let i = 1; i <= 5; i++) assert.equal((await db.query(attempt)).rows[0].result, i < 5 ? "invalid" : "expired");
-  assert.equal((await db.query(attempt.replace("bad", "correct"))).rows[0].result, "expired");
+  const attempt = "select public.try_member_code('failure@example.test','김리미','session') as result";
+  await db.exec("begin; select public.request_member_code('failure@example.test','김리미','session')");
+  await db.exec("update private.member_signup_codes set user_id=2");
+  for (let i = 1; i <= 5; i++) assert.equal((await db.query(attempt)).rows[0].result, true);
+  assert.equal((await db.query(attempt)).rows[0].result, false);
   await db.exec("update private.member_signup_codes set attempts=0, sent_at=now()-interval '11 minutes'");
-  assert.equal((await db.query(attempt.replace("bad", "correct"))).rows[0].result, "expired");
+  assert.equal((await db.query(attempt)).rows[0].result, false);
   await db.exec("rollback");
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
   next = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-H", "127.0.0.1", "-p", "3000"], {
-    env: { ...process.env, NODE_OPTIONS: "--require=./scripts/mock-signup-mail.cjs", RESEND_API_KEY: "local-test", SUPABASE_SECRET_KEY: "test-secret", MEMBER_SIGNUP_EMAIL_FROM: "test@example.test", NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:" + api.address().port, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local-test" },
+    env: { ...process.env, SUPABASE_SECRET_KEY: "test-secret", NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:" + api.address().port, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local-test" },
     stdio: ["ignore", "pipe", "inherit"]
   });
   await new Promise((resolve, reject) => {
@@ -114,6 +126,7 @@ try {
   });
   browser = await chromium.launch({ channel: "chrome" });
   const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
+  page.setDefaultTimeout(20000);
   await page.routeWebSocket("**/webpack-hmr*", () => {});
   const submit = page.locator("main button[type=submit]:not([name=resend])");
   const login = page.getByRole("link", { name: "로그인하기", exact: true });
@@ -134,6 +147,7 @@ try {
     ["verify", "인증 메일 다시 보내기"]
   ]) {
     calls.length = 0;
+    await page.setViewportSize({ width: id === "member" ? 1280 : 390, height: 900 });
     await page.goto("http://127.0.0.1:3000/signup");
     await page.locator("main [name=displayName]").fill(name);
     await fill(id + "@example.test");
@@ -144,15 +158,25 @@ try {
       const code = page.locator("main [name=code]");
       await page.getByRole("button", { name: "인증번호 다시 받기" }).click();
       await page.getByText("1분에 한 번", { exact: false }).waitFor();
-      await code.fill(lastCode === "000000" ? "999999" : "000000");
+      await db.exec("update private.member_signup_codes set sent_at=now()-interval '2 minutes' where email='new@example.test'");
+      await page.reload();
+      await page.locator("main [name=displayName]").fill(name);
+      await fill(id + "@example.test");
+      await code.fill("00000000");
       await submit.click();
       await page.getByText("인증번호가 맞지", { exact: false }).waitFor();
       assert.equal(await page.locator("main [name=password]").count(), 0);
       await code.fill(lastCode);
       await submit.click();
       await page.locator("main [name=password]").fill("LocalTest123!");
-      assert.ok(!calls.includes("/auth/v1/admin/users"));
+      assert.equal((await db.query("select count(*)::int n from profiles where id=3")).rows[0].n,0);
+      assert.equal((await db.query("select claimed_by from member_invitations where email='new@example.test'")).rows[0].claimed_by,null);
+      await assert.rejects(db.exec(`update auth.users set encrypted_password='test',raw_app_meta_data='{"readme_finish":"wrong"}' where id=3`),/member_verification_required/);
       await assert.rejects(db.exec(bypass), /member_verification_required/);
+      await db.exec("begin; update member_invitations set claimed_at=now() where email='new@example.test'");
+      const proof = await page.locator("main [name=proof]").inputValue();
+      await assert.rejects(db.query("update auth.users set encrypted_password='test',raw_app_meta_data=$1 where id=3", [{readme_finish:proof}]),/member_verification_required/);
+      await db.exec("rollback");
       await submit.click();
       await page.waitForURL(url => url.pathname === "/login");
       await page.getByText("회원가입을 마쳤어요", { exact: false }).waitFor();
