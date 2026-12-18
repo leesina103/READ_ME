@@ -66,27 +66,28 @@ export async function testChecklist(db, uid, modulePath) {
     }
     const guide = await enter("guide",390);
     const round = (page,n) => page.getByRole("button",{name:new RegExp(n+"회차")}).first();
-    const water = page => page.getByRole("checkbox",{name:/^물(?: |$)/}).first();
+    const water = page => page.getByRole("checkbox",{name:/^물, 간식\(사탕, 초콜릿\) 챙기기/});
     assert.equal(await round(guide,1).getAttribute("aria-expanded"),"true");
     await guide.getByText("오후 1:40 · 시작 20분 전").waitFor();
     assert.equal(await guide.getByText("도착 메시지 보내기").count(),0);
     await guide.getByText("오후 4:40 · 마무리").waitFor();
     await water(guide).check();
-    await guide.getByText(/오늘 · 1\/31 완료/).waitFor();
+    await guide.getByText(/오늘 · 1\/28 완료/).waitFor();
     assert.equal(await guide.getByText("배경음악 고르기").count(),0);
-    const speaker = /^블루투스 스피커 연결하고 배경음악 재생 확인하기/;
-    const added = [/^간식\(/, /^우드 트레이\(간식·펜 올려놓는 용도\) 2개/, /^장소 입실 시간/, /^참여자 사전 답변/,
-      speaker, /^물, 간식, 여분의 펜 확인하고 조명과 음악 음량 맞추기/,
+    const speaker = /^블루투스 스피커 연결 및 조명·음량 조절하기/;
+    const added = [/^테이블·의자 정돈 및 자리별 준비물 배치하기/, /^우드 트레이\(간식·펜 올려놓는 용도\) 2개/,
+      /^장소 입실 시간 및 입장 방법 확인하기/, /^토의 2일 전까지 참여자 사전 답변/,
+      speaker, /^토의 녹음 파일 운영진에게 전달하기/,
       /^아이스브레이킹 질문 정하기/, /^간식과 여분의 펜을 트레이에/,
       /^휴대폰 충전기 또는 보조배터리/, /^진행 시간표와 질문을 적은 진행자용 메모/];
     for (const name of added) await guide.getByRole("checkbox",{name}).check();
-    await guide.getByText(/오늘 · 11\/31 완료/).waitFor();
+    await guide.getByText(/오늘 · 11\/28 완료/).waitFor();
     await guide.reload();
     const beforeStart = guide.getByRole("heading",{name:/시작 20분 전/}).locator("..");
     assert(await beforeStart.getByRole("checkbox",{name:speaker}).isChecked());
     assert(await water(guide).isChecked());
     for (const name of added) assert(await guide.getByRole("checkbox",{name}).isChecked());
-    assert.equal(await guide.getByRole("checkbox").count(),31);
+    assert.equal(await guide.getByRole("checkbox").count(),28);
     assert.equal(await guide.getByText("체크리스트 항목 관리").count(),0);
     for (const width of [390,430,820,1280]) {
       await guide.setViewportSize({width,height:844});
@@ -124,7 +125,7 @@ export async function testChecklist(db, uid, modulePath) {
     await button("예비 물품 수정").waitFor();
     await guide.reload();
     await guide.getByRole("checkbox",{name:"예비 물품"}).check();
-    await guide.getByText(/오늘 · 11\/32 완료/).waitFor();
+    await guide.getByText(/오늘 · 11\/29 완료/).waitFor();
     await admin.setViewportSize({width:360,height:800});
     await button("예비 물품 수정").click();
     await admin.getByLabel("항목 이름").fill("예비 물품 확인");
@@ -140,7 +141,7 @@ export async function testChecklist(db, uid, modulePath) {
     await button("예비 물품 확인 삭제").click();
     await button("예비 물품 확인 삭제").waitFor({state:"detached"});
     await guide.reload();
-    await guide.getByText(/오늘 · 10\/31 완료/).waitFor();
+    await guide.getByText(/오늘 · 10\/28 완료/).waitFor();
     assert.equal(await guide.getByText("예비 물품 확인").count(),0);
     console.log("운영자 추가·수정·단계 이동·삭제 및 가이드 체크 보존 통과");
     console.log("가이드 로그인·체크·재조회·회차 분리·운영자 확인·해제 통과");

@@ -179,6 +179,7 @@ try {
   await db.exec(await readFile(new URL("../supabase/migrations/20261218020531_guide_charger_check.sql",import.meta.url),"utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261218060116_guide_check_items.sql",import.meta.url),"utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261218060558_remove_guide_music_selection.sql",import.meta.url),"utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261218065117_merge_guide_preparation_items.sql",import.meta.url),"utf8"));
   await login(0);
   await fail("select public.guide_check_items()",/permission denied/);
   await login(3);
@@ -190,7 +191,7 @@ try {
   await login(1);
   await equal("select jsonb_array_length(public.guide_groups())",2);
   await equal("select jsonb_array_length(public.guide_checklists())",1);
-  await fail("select public.edit_guide_check_item(null,0,'물',false)",/duplicate key/);
+  await fail("select public.edit_guide_check_item(null,0,'물, 간식(사탕, 초콜릿) 챙기기',false)",/duplicate key/);
   await fail("select public.edit_guide_check_item(null,0,'  ',false)",/check constraint/);
   await fail("select public.edit_guide_check_item(null,6,'테스트',false)",/check constraint/);
   await equal(waterSaved,true);
