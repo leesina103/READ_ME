@@ -1,7 +1,7 @@
 import { TASKS, LEDGER, MEMBERS, SITE, isDailyRecipient, isFormCheck, webJoined, koreanDay, when, text, title, readText, stepDone, plan, payment, emailBody, statusLabel, interviewResultReminder, interviewStages } from './domain.mjs';
 import { checkServiceHealth } from './health.mjs';
 import { emailHtml } from './email-html.mjs';
-import { loadMessageTemplates, stageMessages, bookingMessages, needsConfirmation } from './message-templates.mjs';
+import { loadMessageTemplates, stageMessages, bookingMessages } from './message-templates.mjs';
 import { runCohortOperations } from './cohort-operations.mjs';
 import { syncConfirmedMembers, syncMemberProgress } from './member-progress.mjs';
 import { taskField } from './domain.mjs';
@@ -103,10 +103,9 @@ export function createWorker(env, fetcher = fetch) {
     await save(key, { version: booking.updated_at, status: booking.status, notice });
     return notice;
   }
-  async function meet(booking) {
+  async function meet(booking, previous) {
     if (!env.OPS_GOOGLE_REFRESH_TOKEN) return '';
     const key = `calendar:${booking.id}`;
-    const previous = await state(key);
     const eventId = `readme${booking.id.replaceAll('-', '')}`;
     if (booking.status === 'cancelled') {
       if (previous?.status !== 'cancelled') {
@@ -139,13 +138,37 @@ export function createWorker(env, fetcher = fetch) {
     await save(key, { eventId, version: booking.updated_at, url, status: 'active' });
     return url;
   }
+  function calendarFailure(error) {
+    // 응답 원문이나 토큰이 섞인 예외 메시지를 메일과 처리 기록에 남기지 않습니다.
+    const message = error?.message;
+    if (message === 'Google 계정 불일치' || message === '실행 시간 한도') return message;
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') return '응답 시간 초과';
+    const http = /^(\S+) HTTP (\d{3})$/.exec(message);
+    if (!http) return error?.name === 'TypeError' ? '네트워크 요청 실패' : '원인 미확인';
+    const service = http[1] === 'oauth2.googleapis.com' ? 'Google 인증' :
+      http[1] === 'www.googleapis.com' ? 'Google 캘린더' : '동기화 기록 저장';
+    return `${service} 요청 실패 (HTTP ${http[2]})`;
+  }
   async function syncBooking(booking, now) {
+    const previous = await state('calendar:' + booking.id);
+    if (booking.status === 'cancelled' && previous?.status === 'cancelled') {
+      // 문서 취소 기록은 노션 정리까지 성공한 뒤에만 저장됩니다.
+      const doc = await state('interview-document:' + booking.id);
+      if (doc?.status === 'cancelled' && doc.version === booking.updated_at) return;
+    }
     const existing = await query(TASKS, { property: '예약 ID', rich_text: { equals: booking.id } });
     if (existing.length > 1) throw new Error('예약별 노션 행 중복 확인 필요');
     let meetUrl = '';
-    try { meetUrl = await meet(booking); } catch {
-      await save('calendar-error:'+booking.id, { status: '확인 필요', at: new Date().toISOString() });
-      await send('calendar-error:'+booking.id+':'+koreanDay(now), '[READ ME] 인터뷰 일정 동기화 확인 필요', emailBody('Google 연결 상태를 확인하고, 실제 캘린더 일정과 예약 시간을 대조하세요.', '해당 없음(운영 점검)', '일정을 확인한 뒤 필요한 경우 참여자에게 다시 안내하세요.', needsConfirmation('일정·Meet 링크 동기화 상태 확인 후 기준 문서의 해당 단계를 사용하세요.'), SITE+'/admin/interviews', 'Google 일정·Meet 동기화 중 오류가 발생했습니다.\n일정 생성·변경·취소의 완료 여부는 확인이 필요합니다.'));
+    try { meetUrl = await meet(booking, previous); } catch (error) {
+      const reason = calendarFailure(error);
+      const cancelled = booking.status === 'cancelled';
+      const action = cancelled ? '취소' : previous ? '변경·확인' : '생성';
+      const result = `대상자 · ${booking.name}\n예약 일시 · ${when(booking.interview_slots.starts_at)} (한국 시간)\n처리 단계 · 일정 ${action}\n오류 원인 · ${reason}`;
+      await save('calendar-error:'+booking.id, { status: '확인 필요', reason, action, at: new Date().toISOString() });
+      await send('calendar-error:'+booking.id+':'+koreanDay(now), '[READ ME] 인터뷰 일정 동기화 확인 필요',
+        emailBody(cancelled ? 'Google 캘린더에 취소한 일정이 남아 있는지 확인하세요.' : 'Google 캘린더의 예약 시각과 Meet 링크를 확인하세요.',
+          '해당 없음(운영 점검)', '예약과 캘린더 상태가 일치하면 추가 안내는 필요 없습니다.',
+          '해당 없음(운영 점검)', SITE+'/admin/interviews', result));
     }
     if (booking.status === 'cancelled') {
       if (existing[0]) await notion('pages/'+existing[0].id, 'PATCH', { in_trash: true });

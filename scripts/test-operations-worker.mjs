@@ -210,11 +210,33 @@ assert.deepEqual(pages.get('1').properties['인터뷰 날짜'].date, { start: '2
 assert.equal(task['30분 전 안내 (2번)'].checkbox, false, '시간 변경 후 안내 체크를 초기화함');
 assert.equal(emails.length, 3, '변경된 예약 안내만 새로 보냄');
 booking.status = 'cancelled';
-await run();
+let cancelAttempts = 0;
+const cancelRun = () => createWorker(env, async (url, options) => {
+  if (url.includes('www.googleapis.com/calendar') && options?.method === 'PATCH') {
+    if (++cancelAttempts <= 2) return new Response('{}', { status: 503 });
+  }
+  return mock(url, options);
+})({ now, dryRun: false });
+await cancelRun();
+await cancelRun();
+assert.equal(emails.length, 4, '취소 실패 알림은 하루 한 번');
+const alert = emails.pop().body;
+assert.match(alert.text, /테스트[\s\S]*2026\. 11\. 13\. (?:오전|AM) 9:00[\s\S]*일정 취소[\s\S]*Google 캘린더 요청 실패 \(HTTP 503\)/);
+assert.match(alert.html, /HTTP 503/);
+assert.equal(states.get('calendar-error:' + booking.id).reason, 'Google 캘린더 요청 실패 (HTTP 503)');
+await cancelRun();
+assert.equal(cancelAttempts, 3, '캘린더가 미완료이면 문서 취소 후에도 재시도');
 assert.equal(pages.get('1').in_trash, true);
+let repeatQueries = 0;
+await createWorker(env, async (url, options) => {
+  if (url.includes('www.googleapis.com/calendar') || (url.includes('api.notion.com') && options?.body?.includes(booking.id))) repeatQueries++;
+  return mock(url, options);
+})({ now, dryRun: false });
+assert.equal(repeatQueries, 0, '취소가 끝난 예약은 노션과 캘린더를 다시 호출하지 않음');
 await run();
 assert.equal(pages.size, 1, '취소된 예약을 다시 만들지 않음');
 assert.equal(emails.length, 3);
+booking.updated_at = '2026-11-12T21:15:00Z';
 failNotion = true;
 assert.equal((await run()).status, 'partial');
 assert.equal(emails.length, 3, '노션 조회 실패를 미완료로 간주하지 않음');
