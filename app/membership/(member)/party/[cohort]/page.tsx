@@ -35,7 +35,7 @@ export default async function PartyInvitationPage({ params }: PartyInvitationPag
   const cohortName = `${cohortNumber}기`;
   const confirmed = invitation.status !== "draft" && invitation.startsAt !== null;
   const facts = [
-    { icon: CalendarDays, label: "DATE", value: confirmed && invitation.startsAt ? formatPartyDate(invitation.startsAt) : "확정 후 안내" },
+    { icon: CalendarDays, label: "DATE", value: confirmed && invitation.startsAt ? formatPartyDate(invitation.startsAt) + (invitation.tentativeDate ? "(예정)" : "") : "확정 후 안내" },
     { icon: Clock3, label: "TIME", value: confirmed && invitation.startsAt ? formatPartyTime(invitation.startsAt) : "확정 후 안내" },
     { icon: MapPin, label: "PLACE", value: confirmed && invitation.venue ? invitation.venue.name : "확정 후 안내" }
   ];
@@ -153,7 +153,7 @@ export default async function PartyInvitationPage({ params }: PartyInvitationPag
         <div className="mx-auto max-w-5xl px-6 py-16 md:py-24">
           <p className="eyebrow">WHEN &amp; WHERE</p>
           <h2 className="mt-4 font-serif text-3xl font-medium tracking-[-0.03em] sm:text-4xl">
-            {confirmed && invitation.startsAt ? <>{formatPartyDate(invitation.startsAt)},<span className="block">만나요</span></> : <>일정은 확정되면<span className="block">이곳에서 안내할게요</span></>}
+            {confirmed && invitation.startsAt ? <>{formatPartyDate(invitation.startsAt)},<span className="block">{invitation.tentativeDate ? "만날 예정이에요" : "만나요"}</span></> : <>일정은 확정되면<span className="block">이곳에서 안내할게요</span></>}
           </h2>
 
           {confirmed ? (

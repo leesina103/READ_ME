@@ -7,7 +7,7 @@ import { communityCategories } from "@/data/communityCategories";
 import { createClient } from "@/lib/supabase/server";
 
 type CommunityPostPageProps = { params: Promise<{ postId: string }> };
-function formatDate(value: string) { return new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value)); }
+function formatDate(value: string) { return new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value)); }
 
 export default async function CommunityPostPage({ params }: CommunityPostPageProps) {
   const postId = Number((await params).postId);

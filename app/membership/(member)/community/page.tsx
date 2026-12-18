@@ -10,7 +10,7 @@ type CommunityPageProps = { searchParams: Promise<{ tab?: string; page?: string 
 const pageSize = 20;
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "long", day: "numeric" }).format(new Date(value));
+  return new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric" }).format(new Date(value));
 }
 
 export default async function CommunityPage({ searchParams }: CommunityPageProps) {

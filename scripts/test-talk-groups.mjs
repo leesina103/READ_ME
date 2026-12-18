@@ -162,6 +162,14 @@ try {
   equal(helpers.parseSeoulInput("2026-02-30T12:00"),null);
   equal(helpers.parseSeoulInput("2026-09-20T09:00"),"2026-09-20T00:00:00.000Z");
   const entry = { due_at: "2026-09-20T14:59:00Z", opens_at: "2026-09-14T00:00:00Z", answered: false };
+  const notice = (time, answered = false) => helpers.writingNotice({ ...entry, answered }, Date.parse(time));
+  equal(notice("2026-09-19T14:59:59Z"),"9월 20일 (일) 밤 11:59까지 작성해 주세요.");
+  equal(notice("2026-09-19T15:00:00Z"),"오늘 밤 11:59까지 작성해 주세요.");
+  equal(notice("2026-09-20T14:59:59Z"),"오늘 밤 11:59까지 작성해 주세요.");
+  equal(notice("2026-09-20T15:00:00Z"),"작성 기한이 지났지만 지금도 작성할 수 있어요.");
+  equal(notice("2026-09-20T15:00:00Z",true),"✓ 작성 완료");
+  equal(notice("2026-09-19T14:00:00Z",true),"✓ 작성 완료");
+  equal(helpers.writingNotice(undefined),"모임 일정이 정해지면 작성 날짜를 알려드려요.");
   equal(helpers.talkReminder(entry,Date.parse("2026-09-19T23:59:59Z")),null);
   equal(helpers.talkReminder(entry,Date.parse("2026-09-20T00:00:00Z")),"today");
   equal(helpers.talkReminder(entry,Date.parse("2026-09-20T14:59:59Z")),"today");
@@ -225,6 +233,30 @@ try {
   equal(await scalar("select count(*)::int from public.talk_question_answers where week_number=1 and question_number=3"),0);
   await db.exec("select public.save_session_answer(1::smallint,'첫 질문 수정')");
   equal(await scalar("select count(*)::int from public.session_answers where content='질문별 답변'"),0);
+  // 격리된 DB에서 공개 판정 시각만 고정하고 두 그룹의 실제 저장 경로를 확인한다.
+  await db.exec(`reset role;
+    create or replace function private.member_view_group(text) returns uuid language sql as 'select group_id from public.talk_group_members where user_id=auth.uid() and cohort=$1';
+    update public.talk_groups set name='금요일 오후 1' where id='${groupB}';
+    update public.talk_meetings set starts_at=case when group_id='${groupA}' then '2026-12-19 15:00+09'::timestamptz else '2026-12-18 19:30+09'::timestamptz end where week_number=1;`);
+  for (const file of ['20261125011822_group_question_release_dates','20261204041741_first_cohort_december_question_release','20261216074158_first_cohort_week_two_output_release','20261216090040_sync_output_and_next_question_release','20261217041555_first_cohort_split_week_two_release']) {
+    await db.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+  }
+  const gate = await scalar("select pg_get_functiondef('public.is_talk_week_open(text,smallint)'::regprocedure)");
+  for (const [time, last] of [['19 23:59:59',1],['20 00:00:00',2],['22 23:59:59',2],['23 00:00:00',3]]) {
+    await db.exec('reset role;'+gate.replace(/now\(\)/g,"timestamptz '2026-12-"+time+"+09'"));
+    for (const member of [2, 4]) {
+      await login(member);
+      for (const week of [2, 3]) {
+        const save = "select public.save_session_answer("+week+"::smallint,'공개 시각 "+time+"')";
+        if (week > last) await fails(save,/week_not_open/);
+        else {
+          await db.exec(save);
+          await login(member);
+          equal(await scalar("select content from public.talk_question_answers where week_number="+week+" and question_number=1 and user_id=auth.uid()"),'공개 시각 '+time);
+        }
+      }
+    }
+  }
   await db.exec("reset role; update public.cohorts set ends_at=now() where name='1기'");
   await login(2);
   await fails(saveQuestion(2),/cohort_ended/);

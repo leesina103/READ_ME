@@ -17,6 +17,7 @@ export type PartyInvitation = {
   tagline: string;
   // ISO 문자열. 확정 전이면 null.
   startsAt: string | null;
+  tentativeDate?: boolean;
   venue: { name: string; address: string; mapHref: string | null } | null;
   invitees: string;
   story: { title: readonly string[]; paragraphs: readonly string[] };
@@ -73,7 +74,11 @@ const defaultInvitation: PartyInvitation = {
 
 // 기수별로 다르게 쓸 항목만 적는다. 없는 기수는 기본값을 그대로 쓴다.
 const cohortInvitations: Readonly<Record<number, Partial<PartyInvitation>>> = {
-  1: {}
+  1: {
+    startsAt: "2027-02-20T18:00:00+09:00",
+    tentativeDate: true,
+    venue: { name: "강남 인근(예정)", address: "정확한 장소는 확정 후 안내할게요.", mapHref: null }
+  }
 };
 
 export function partyInvitationForCohort(cohortNumber: number): PartyInvitation {

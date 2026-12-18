@@ -7,7 +7,7 @@ import { cohortNameFromNumber, findSeasonWeek, questionNotes } from "@/data/seas
 import { getMemberCohortHistory } from "@/lib/membership/access";
 import { createClient } from "@/lib/supabase/server";
 import { getTalkSchedule } from "@/lib/membership/talkData";
-import { deadlineText } from "@/lib/membership/talkDeadlines";
+import { writingNotice } from "@/lib/membership/talkDeadlines";
 import { formatSeoulDayHeading, formatSeoulTime } from "@/lib/admin/format";
 
 type TalkPageProps = { params: Promise<{ cohort: string; week: string }>; searchParams: Promise<{ preview?: string; question?: string }> };
@@ -98,7 +98,7 @@ export default async function TalkPage({ params, searchParams }: TalkPageProps) 
           </div>
           {selected === null && !isExample && !readOnly && <div className="mt-4 rounded-2xl bg-[var(--sage)]/35 p-4 text-sm leading-7">
             {timing?.meeting_at && <p>{formatSeoulDayHeading(timing.meeting_at)} {formatSeoulTime(timing.meeting_at)} 모임</p>}
-            <p className="font-semibold">{timing?.due_at ? deadlineText(timing.due_at) : "모임 일정이 정해지면 작성 날짜를 알려드려요."}</p>
+            <p className="font-semibold">{writingNotice(timing)}</p>
           </div>}
         </header>
 

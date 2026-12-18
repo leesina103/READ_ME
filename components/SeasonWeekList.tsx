@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Lock } from "lucide-react";
 import { seasonWeeksForCohort, type SeasonWeek } from "@/data/seasonWeeks";
 import { formatTalkWeekOpenDate } from "@/lib/membership/talkSchedule";
-import { deadlineText, type TalkSchedule } from "@/lib/membership/talkDeadlines";
+import { writingNotice, type TalkSchedule } from "@/lib/membership/talkDeadlines";
 
 type SeasonWeekListProps = {
   cohortNumber: number;
@@ -14,8 +14,8 @@ type SeasonWeekListProps = {
 
 function WeekSummary({ weekItem, locked }: { weekItem: SeasonWeek; locked: boolean }) {
   return (
-    <div className="flex min-w-0 items-center gap-4">
-      <span className={`w-12 shrink-0 text-sm font-semibold ${locked ? "text-[var(--muted)]" : "text-[var(--forest)]"}`}>{weekItem.week}주차</span>
+    <div className="flex min-w-0 flex-wrap items-center gap-2 min-[821px]:flex-nowrap min-[821px]:gap-4">
+      <span className={`shrink-0 text-sm font-semibold min-[821px]:w-12 ${locked ? "text-[var(--muted)]" : "text-[var(--forest)]"}`}>{weekItem.week}주차</span>
       <span
         className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold tracking-wide ${
           locked
@@ -27,7 +27,7 @@ function WeekSummary({ weekItem, locked }: { weekItem: SeasonWeek; locked: boole
       >
         {weekItem.type === "input" ? "사전 질문" : "실천 & OUTPUT"}
       </span>
-      <span className="truncate text-[15px]">
+      <span className="min-w-0 basis-full break-keep text-[15px] [overflow-wrap:anywhere] min-[821px]:basis-auto min-[821px]:truncate">
         {weekItem.type === "input" ? (
           <>{weekItem.sessionTitle} — 『{weekItem.book}』</>
         ) : (
@@ -59,7 +59,7 @@ export function SeasonWeekList({ cohortNumber, readOnly = false, canPreviewAllWe
         return (
           <li key={weekItem.week} className="border-b border-[var(--line)] last:border-b-0">
             {locked ? (
-              <div className="flex min-h-14 items-center justify-between gap-4 py-4 text-[var(--muted)]">
+              <div className="flex min-h-14 flex-col items-start justify-between gap-2 pt-4 pb-2 text-[var(--muted)] min-[821px]:flex-row min-[821px]:items-center min-[821px]:gap-4 min-[821px]:pb-4">
                 <WeekSummary weekItem={weekItem} locked />
                 <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold">
                   <Lock size={13} aria-hidden="true" /> {opensAt ? `${formatTalkWeekOpenDate(opensAt)} 열림` : "일정 준비 중"}
@@ -68,13 +68,13 @@ export function SeasonWeekList({ cohortNumber, readOnly = false, canPreviewAllWe
             ) : (
               <Link
                 href={`/membership/talk/${cohortNumber}/${weekItem.week}`}
-                className="flex min-h-14 items-center justify-between gap-4 py-4"
+                className="flex min-h-14 items-center justify-between gap-2 pt-4 pb-2 min-[821px]:gap-4 min-[821px]:pb-4"
               >
                 <WeekSummary weekItem={weekItem} locked={false} />
                 <ArrowRight size={16} className="shrink-0 text-[var(--muted)]" />
               </Link>
             )}
-            {timing && !readOnly && <p className="pb-4 text-xs leading-6 text-[var(--muted)]">{timing.answered ? "작성 완료 · " : ""}{timing.due_at ? deadlineText(timing.due_at) : "모임 일정이 정해지면 작성 날짜를 알려드려요."}</p>}
+            {timing && !readOnly && <p className="pb-4 text-xs leading-6 text-[var(--muted)]">{writingNotice(timing, now)}</p>}
           </li>
         );
       })}

@@ -60,6 +60,11 @@ try {
     await button("수정").click();
     await editor.fill("");
     await button("답변 삭제하기").click();
+    const dialog = page.getByRole("dialog", { name: "예시 답변을 삭제할까요?" });
+    await dialog.getByRole("button", { name: "취소" }).click();
+    assert.equal(await editor.inputValue(), "");
+    await button("답변 삭제하기").click();
+    await dialog.getByRole("button", { name: "삭제", exact: true }).click();
     await button("보내기").waitFor();
     assert.equal(await bubble.count(), 0);
   }

@@ -14,7 +14,7 @@ export function TalkReminders({ schedule, cohortNumber, ended, now = Date.now() 
       <ul className="mt-4 grid gap-4">
         {reminders.map(({ item, status }) => <li key={item.week_number} className="flex items-center justify-between gap-4 max-[820px]:flex-col max-[820px]:items-start">
           <div className="min-w-0">
-            <p className="text-sm font-semibold">{item.week_number}주차 · {item.week_number % 2 ? "사전 질문" : "OUTPUT 질문"}</p>
+            <p className="text-sm font-semibold">{item.week_number}주차 · {item.week_number % 2 ? "사전 질문" : "실천 & OUTPUT"}</p>
             <p className="mt-1 text-sm leading-6 text-[var(--muted)]">{status === "today" ? "오늘 밤 11:59까지 작성해주세요." : "아직 남기지 않은 답변이 있어요. 지금도 작성할 수 있어요."}</p>
           </div>
           <Link href={`/membership/talk/${cohortNumber}/${item.week_number}`} className="button button--primary shrink-0 text-sm max-[430px]:w-full">작성하러 가기</Link>

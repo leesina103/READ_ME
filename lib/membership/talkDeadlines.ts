@@ -44,7 +44,18 @@ export function talkMeetingTime(value: string) {
 
 export function deadlineText(value: string) {
   const date = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short" }).format(new Date(value));
-  return `${date} 밤 11:59까지 작성해주세요.`;
+  return `${date} 밤 11:59까지 작성해 주세요.`;
+}
+
+export function writingNotice(schedule: TalkSchedule | undefined, now = Date.now()) {
+  if (schedule?.answered) return "✓ 작성 완료";
+  if (!schedule?.due_at) return "모임 일정이 정해지면 작성 날짜를 알려드려요.";
+  const due = Date.parse(schedule.due_at);
+  const today = Math.floor((now + seoulOffset) / day);
+  const deadlineDay = Math.floor((due + seoulOffset) / day);
+  if (today > deadlineDay) return "작성 기한이 지났지만 지금도 작성할 수 있어요.";
+  if (today === deadlineDay) return "오늘 밤 11:59까지 작성해 주세요.";
+  return deadlineText(schedule.due_at);
 }
 
 export function talkReminder(schedule: TalkSchedule, now: number): "today" | "overdue" | null {

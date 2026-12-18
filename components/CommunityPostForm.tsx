@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
+import { submitWithoutReset } from "@/lib/submitWithoutReset";
 import {
   createCommunityPostAction,
   updateCommunityPostAction,
@@ -32,7 +33,7 @@ export function CommunityPostForm({ mode, initial, initialCategory = "books" }: 
   const [state, formAction, pending] = useActionState(action, initialState);
 
   return (
-    <form action={formAction} className="mt-10 space-y-6">
+    <form action={formAction} onSubmit={submitWithoutReset(formAction)} className="mt-10 space-y-6">
       {initial && <input type="hidden" name="postId" value={initial.id} />}
       <label className="block text-sm font-medium">글 분류
         <select name="category" value={category} onChange={(event) => setCategory(event.target.value as CommunityCategory)} className="mt-2 w-full rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-3 outline-none focus:border-[var(--forest)]">

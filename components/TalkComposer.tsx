@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { Pencil, SendHorizonal, X } from "lucide-react";
 import { saveSessionAnswerAction, type FormActionState } from "@/app/auth/actions";
 
@@ -34,6 +34,7 @@ export function TalkComposer({ children, ...props }: TalkComposerProps) {
 
 function AnswerForm({ cohortNumber, week, question, initialContent, hasAnswer, onExampleSubmit, close }: TalkComposerProps & { close: () => void }) {
   const [draft, setDraft] = useState(initialContent);
+  const dialog = useRef<HTMLDialogElement>(null);
   const deleting = hasAnswer && !draft.trim();
   async function submitExample(_previous: FormActionState, form: FormData): Promise<FormActionState> {
     const content = String(form.get("content") ?? "").trim();
@@ -52,7 +53,15 @@ function AnswerForm({ cohortNumber, week, question, initialContent, hasAnswer, o
   const messageId = `${inputId}-message`;
 
   return (
-    <form action={formAction}>
+    <form action={formAction} onSubmit={event => {
+      if (!deleting) return;
+      if (!dialog.current?.open) {
+        event.preventDefault();
+        dialog.current?.showModal();
+        return;
+      }
+      dialog.current.close();
+    }}>
       <input type="hidden" name="cohort" value={cohortNumber} />
       <input type="hidden" name="intent" value={deleting ? "delete" : "save"} />
       <input type="hidden" name="week" value={week} />
@@ -65,6 +74,7 @@ function AnswerForm({ cohortNumber, week, question, initialContent, hasAnswer, o
           autoFocus={hasAnswer}
           className={`w-full flex-1 rounded-2xl border border-[var(--line)] bg-white/60 px-4 py-3 text-[15px] leading-7 outline-none focus:border-[var(--forest)] ${hasAnswer ? "field-sizing-content min-h-[calc(5lh+1.5rem+2px)] max-h-[calc(8lh+1.5rem+2px)] resize-none overflow-y-auto" : "min-h-20 resize-y"}`}
           name="content"
+          readOnly={pending && deleting}
           value={draft}
           onChange={event => setDraft(event.target.value)}
           placeholder={hasAnswer ? "답변을 수정할 수 있어요." : "리미의 질문에 답해 보세요."}
@@ -78,12 +88,25 @@ function AnswerForm({ cohortNumber, week, question, initialContent, hasAnswer, o
           disabled={pending || (!deleting && draft.trim().length < 2)}
           className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-[var(--forest)] px-5 py-3 text-sm font-semibold text-[var(--cream)] cursor-pointer disabled:cursor-default disabled:opacity-50 max-[430px]:w-full"
         >
-          {pending ? "저장 중..." : deleting ? "답변 삭제하기" : hasAnswer ? "저장" : "보내기"} <SendHorizonal size={14} />
+          {pending ? (deleting ? "삭제 중..." : "저장 중...") : deleting ? "답변 삭제하기" : hasAnswer ? "저장" : "보내기"} <SendHorizonal size={14} />
         </button>
       </div>
       {hasAnswer && <button type="button" disabled={pending} onClick={close} className={answerButtonClass}>
         <span className={answerPillClass}><X size={14} aria-hidden="true" /> 취소</span>
       </button>}
+      {deleting && (
+        <dialog ref={dialog} aria-labelledby={inputId + "-title"} aria-describedby={inputId + "-description"}
+          className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-6 text-left text-[var(--ink)] backdrop:bg-[var(--ink)]/40">
+          <h2 id={inputId + "-title"} className="text-xl font-semibold">{onExampleSubmit ? "예시 답변을 삭제할까요?" : "답변을 삭제할까요?"}</h2>
+          <p id={inputId + "-description"} className="mt-3 break-keep text-sm leading-7">
+            {onExampleSubmit ? "작성한 예시 답변만 지워져요." : "삭제한 답변은 복구할 수 없고, 이 질문의 동료 답변도 다시 잠겨요."}
+          </p>
+          <div className="mt-6 flex justify-end gap-3">
+            <button type="button" className="button" onClick={() => dialog.current?.close()}>취소</button>
+            <button type="submit" className="button button--primary" disabled={pending}>삭제</button>
+          </div>
+        </dialog>
+      )}
       {state.message && <p id={messageId} role={state.status === "error" ? "alert" : "status"} className={`mt-3 rounded-2xl px-4 py-3 text-sm leading-6 ${state.status === "error" ? "bg-[var(--sand)]" : "bg-[var(--sage)]/40"}`}>{state.message}</p>}
     </form>
   );
