@@ -62,7 +62,7 @@ export function TalkQuestions({ cohortNumber, week, questions, answers, previewN
         <p>책을 읽다 보면 절로 고개가 끄덕여지는 문장을 만납니다. 그렇게 공감한 말도 책을 덮고 나면 누군가의 경험으로만 남을 때가 있습니다.<br />
           그 말을 내 일상에 옮겨보면, 읽을 때는 미처 몰랐던 것이 보입니다.<br />
           그때 비로소 책에서 만난 생각이 조금씩 내 것이 됩니다.</p>
-        <p>아웃풋 세션을 마련한 건 그런 시간을 함께 갖고 싶어서입니다. 모임이 끝난 뒤에도 마음에 남은 말, 생활 속에서 한 번 해본 일, 그러고 나서 든 생각을 적어둡니다. 다음 모임은 그중 나누고 싶은 이야기 하나로 시작합니다.</p>
+        <p>OUTPUT 세션을 마련한 건 그런 시간을 함께 갖고 싶어서입니다. 모임이 끝난 뒤에도 마음에 남은 말, 생활 속에서 한 번 해본 일, 그러고 나서 든 생각을 적어둡니다. 다음 모임은 그중 나누고 싶은 이야기 하나로 시작합니다.</p>
       </div>}
       <p className="mb-4 text-sm font-semibold text-[var(--forest)]">{required.length < questions.length && "필수 질문 "}{written} / {required.length} 작성</p>
       {questions.map(({ question_number: number, prompt, is_optional }) => {
