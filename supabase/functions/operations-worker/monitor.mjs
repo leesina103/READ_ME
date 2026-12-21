@@ -55,7 +55,7 @@ export async function monitor(env, input, fetcher = fetch) {
       '해당 없음(운영 점검)', '다음 점검은 내일 오전 9시 10분(한국 시간)에 예정되어 있습니다.',
       '해당 없음(운영 점검)', SITE + '/operations', details)
   };
-  if (!prior?.payload) payload.html = emailHtml(payload.text);
+  if (!prior?.payload) payload.html = emailHtml(payload.text, payload.subject);
   if (!prior) await save(mailKey, { status: 'pending', payload });
   const mail = await request('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.OPS_RESEND_API_KEY}`, 'Content-Type': 'application/json', 'Idempotency-Key': `readme-server-monitor-${day}` }, body: JSON.stringify(payload) });
   await save(mailKey, { status: 'accepted', id: mail.id });

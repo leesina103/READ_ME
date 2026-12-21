@@ -26,6 +26,9 @@ for (const [status, booking, talk, subject] of [
   assert.deepEqual(state.get('monitor:latest').checks, checks);
   assert.equal(sent.length, 1);
   assert.ok(sent[0].subject.endsWith(subject));
+  assert.equal(sent[0].html.match(/<tr>/g)?.length, Object.keys(checks).length);
+  assert.ok(sent[0].html.includes('font-size:20px'));
+  if (status === 'failed') assert.match(sent[0].html, /#a33529[^>]*>실패<\/td>/);
   for (const name of Object.keys(checks)) assert.ok(sent[0].html.includes(name));
   if (booking === 'no_slots') assert.ok(sent[0].text.includes('선택 가능한 시간 없음'));
 }

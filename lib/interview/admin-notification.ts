@@ -69,7 +69,7 @@ export async function sendInterviewAdminNotification(options: AdminNotificationO
         to: [recipient],
         subject: `[READ ME] ${content.subject}`,
         text: mailText,
-        html: emailHtml(mailText)
+        html: emailHtml(mailText, content.subject)
       }),
       signal: AbortSignal.timeout(5000)
     });

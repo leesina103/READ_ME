@@ -1,1 +1,1 @@
-export function emailHtml(text: string): string;
+export function emailHtml(text: string, subject?: string): string;

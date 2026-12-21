@@ -13,6 +13,14 @@ const source = parseMessageTemplates(doc);
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
   const page = await browser.newPage();
+  const example = emailBody('안내 확인', '예시 <문자> & 안내\nhttps://example.com/' + 'a'.repeat(120), '다음 단계', '다음 초안', 'https://example.com');
+  await page.setContent(emailHtml(example, '[READ ME] <제목>'));
+  assert.equal(await page.locator('h1').textContent(), '<제목>');
+  for (const width of [320, 375, 430, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.deepEqual(await page.evaluate(() => ['h1', 'h2', 'span'].map(tag => getComputedStyle(document.querySelector(tag)).fontSize)), ['20px', '16px', '14px']);
+  }
   for (const key of Object.keys(source.templates)) {
     const draft = renderMessage(source, key, { 이름: '양해나', '홈페이지 주소': 'https://example.com', '예약자별 전용 링크': 'https://example.com/manage/test' });
     await page.setContent(emailHtml(emailBody('확인', draft, '다음 단계 확인', draft, 'https://example.com')));
