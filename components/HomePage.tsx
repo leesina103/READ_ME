@@ -108,7 +108,7 @@ export function HomePage() {
 
       <section className="section faq-section"><div className="section-shell faq-layout"><div><p className="eyebrow">FAQ</p><h2>참여하기 전에<br />궁금한 것들</h2><p>처음이라도 편안하게 시작할 수 있도록 자주 묻는 내용을 정리했습니다.</p><Link href="/meeting#faq" className="text-link">인원·일정·온라인 진행 안내 보기 <ArrowRight size={14} /></Link></div><FaqList items={faqs} /></div></section>
 
-      <section className="section cta-section"><div className="section-shell cta-card cta-card--compact-title"><NotebookPen size={30} strokeWidth={1.4}/><p className="eyebrow">AN INVITATION</p><h2>삶의 답은 내가 찾지만,<br />그 과정을 혼자 걸을 필요는 없으니까.</h2><p>{currentMeeting.recruiting ? <>READ ME와 함께하는 첫걸음,<br />편안한 인터뷰로 시작해요.</> : currentMeeting.newsMessage}</p><div className="cta-actions"><Link href={currentMeeting.applyHref} className="button button--light">{currentMeeting.applyLabel} <ArrowRight size={16} /></Link><Link href="/meeting" className="button button--outline-light">{currentMeeting.meetingLabel}</Link></div></div></section>
+      <section className="section cta-section"><div className="section-shell cta-card cta-card--compact-title"><NotebookPen size={30} strokeWidth={1.4}/><p className="eyebrow">AN INVITATION</p><h2>삶의 답은 내가 찾지만,<br />그 과정을 혼자 걸을 필요는 없으니까.</h2><p>{currentMeeting.recruiting ? <>READ ME와 함께하는 첫걸음,<br />편안한 인터뷰로 시작해요.</> : currentMeeting.newsMessage}</p><div className="cta-actions"><Link href={currentMeeting.applyHref} className="button button--light">{currentMeeting.applyLabel} <ArrowRight size={16} /></Link><Link href="/themes/self" className="button button--outline-light">2기 도서 보기</Link></div></div></section>
     </main>
   );
 }

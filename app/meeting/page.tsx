@@ -131,9 +131,10 @@ export default function MeetingPage() {
         <div className="section-shell">
           <div className="meeting-cta">
             <div>
-              <span>{currentMeeting.recruiting && "JOIN "}READ ME <CohortLabel>{currentMeeting.cohort}</CohortLabel></span>
-              <strong>{currentMeeting.recruiting ? <>함께 읽고 이야기하고 싶다면<br />인터뷰에서 먼저 만나요.</> : `${currentMeeting.cohort} 모집이 마감됐어요.`}</strong>
-              <p>{currentMeeting.recruiting ? "서로를 존중하며 깊이 대화할 수 있는지 가볍게 이야기를 나눕니다." : currentMeeting.newsMessage}</p>
+              <span>READ ME <CohortLabel>{currentMeeting.nextCohort}</CohortLabel></span>
+              <strong>2기에는 ‘나’를 주제로 읽습니다.</strong>
+              <p>{currentMeeting.newsMessage}</p>
+              <Link href="/themes/self" className="text-link">2기 도서 보기 <ArrowRight size={15} /></Link>
             </div>
             <Link href={currentMeeting.applyHref} className="button button--primary">{currentMeeting.applyLabel} <ArrowRight size={15} /></Link>
           </div>

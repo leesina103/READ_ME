@@ -35,7 +35,8 @@ export default async function ThemePage({ params }: ThemePageProps) {
   const theme = findTheme((await params).slug);
   if (!theme) notFound();
   const themeIndex = themes.findIndex((item) => item.slug === theme.slug);
-  const isCurrentTheme = theme.slug === currentTheme.slug;
+  const isNextTheme = theme.slug === "self";
+  const showBooks = theme.slug === currentTheme.slug || isNextTheme;
 
   return (
     <main className="theme-detail-page">
@@ -44,7 +45,7 @@ export default async function ThemePage({ params }: ThemePageProps) {
           <Link href="/themes#themes" className="theme-detail-back"><ArrowLeft size={15} /> 여섯 주제 보기</Link>
           <div className="theme-detail-hero__grid">
             <div className="theme-detail-hero__title">
-              <p className="eyebrow">THEME {String(themeIndex + 1).padStart(2, "0")}</p>
+              <p className="eyebrow">THEME {String(themeIndex + 1).padStart(2, "0")}{isNextTheme && " · 2기 선정 도서"}</p>
               <h1>{theme.name}</h1>
               <p className="theme-detail-hero__question">{theme.subtitle}</p>
             </div>
@@ -71,8 +72,8 @@ export default async function ThemePage({ params }: ThemePageProps) {
             <p className="eyebrow">SESSION 01—04</p>
             <h2>네 번의 질문,<br />네 권의 책</h2>
           </div>
-          <div className={isCurrentTheme ? undefined : "theme-session-preview"}>
-          <ol className="theme-session-list" aria-hidden={!isCurrentTheme || undefined}>
+          <div className={showBooks ? undefined : "theme-session-preview"}>
+          <ol className="theme-session-list" aria-hidden={!showBooks || undefined}>
             {theme.sessions.map((session, index) => (
               <li key={session.question}>
                 <div className="theme-session-number">
@@ -90,7 +91,7 @@ export default async function ThemePage({ params }: ThemePageProps) {
               </li>
             ))}
           </ol>
-          {!isCurrentTheme && (
+          {!showBooks && (
             <div className="theme-session-preview__overlay">
               <p>주제별 선정 도서는 해당 기수 모집 시 안내합니다</p>
             </div>
@@ -101,11 +102,11 @@ export default async function ThemePage({ params }: ThemePageProps) {
 
       <section className="section theme-detail-footer">
         <div className="section-shell">
-          <p>{isCurrentTheme && currentMeeting.recruiting ? `이 주제로 함께 읽고 싶다면, READ ME ${currentMeeting.cohort}에서 만나요.` : `지금은 ${currentMeeting.cohort}에서 ${currentTheme.name} 주제를 함께 읽습니다.`}</p>
+          <p>{isNextTheme ? currentMeeting.newsMessage : `지금은 ${currentMeeting.cohort}에서 ${currentTheme.name} 주제를 함께 읽습니다.`}</p>
           <div className="theme-detail-footer__actions">
-            {isCurrentTheme ? (
+            {showBooks ? (
               <>
-                <Link href={currentMeeting.applyHref} className="button button--primary">{currentMeeting.applyLabel} <ArrowRight size={15} /></Link>
+                <Link href={isNextTheme ? currentMeeting.applyHref : "/themes/self"} className="button button--primary">{isNextTheme ? currentMeeting.applyLabel : "2기 도서 보기"} <ArrowRight size={15} /></Link>
                 <Link href="/meeting" className="button button--ghost">{currentMeeting.meetingLabel}</Link>
               </>
             ) : (

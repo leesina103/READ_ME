@@ -73,7 +73,7 @@ function MembershipMenuContent({ enabled, onNavigate }: MembershipMenuContentPro
 
 export function Header({ isAuthenticated = false, isMember = false, isAdmin = false, accountLabel = "로그인" }: HeaderProps) {
   const pathname = usePathname();
-  const reapply = isMember && currentMeeting.recruiting;
+  const reapply = isMember;
   const applyHref = reapply ? "/membership" : currentMeeting.applyHref;
   const applyLabel = reapply ? "재참여 신청" : currentMeeting.applyLabel;
   const accountHref = !isAuthenticated ? "/login" : isAdmin ? "/admin" : "/my";

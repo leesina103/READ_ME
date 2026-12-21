@@ -29,7 +29,7 @@ export default function ThemesPage() {
             <div><span>{currentMeeting.cohort}</span><p>현재 기수</p></div>
             <div><p className="current-theme-card__name">{currentTheme.name}</p><h3>{currentTheme.subtitle}</h3></div>
             <div className="current-theme-card__actions">
-              <Link href={currentMeeting.applyHref} className="button button--light">{currentMeeting.applyLabel} <ArrowRight size={16} /></Link>
+              <Link href="/themes/self" className="button button--light">2기 도서 보기 <ArrowRight size={16} /></Link>
               <Link href="/meeting" className="button button--outline-light">{currentMeeting.meetingLabel}</Link>
             </div>
           </article>
@@ -46,7 +46,7 @@ export default function ThemesPage() {
               <Link key={theme.slug} href={`/themes/${theme.slug}`} className="theme-card">
                 <span className="theme-card__num">{String(index + 1).padStart(2, "0")}</span>
                 <div className="theme-card__text">
-                  <p>{theme.name}</p>
+                  <p>{theme.name}{theme.slug === "self" && " · 2기 도서 공개"}</p>
                   <h3>{theme.subtitle}</h3>
                   <small>{theme.summary}</small>
                 </div>
