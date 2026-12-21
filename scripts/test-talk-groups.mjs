@@ -200,6 +200,11 @@ try {
   await db.exec(await readFile(new URL("../supabase/migrations/20261127013211_talk_question_answers.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261127020638_delete_my_talk_answer.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261127021346_talk_question_peer_count.sql", import.meta.url), "utf8"));
+  // 위 권한 테스트에서 만든 예시 답변을 비워 OUTPUT 도입 당시의 상태를 재현한다.
+  await db.exec("delete from public.talk_question_answers where cohort='1기' and week_number in (2,4,6,8)");
+  for (const file of ["20261201003204_cohort_one_output_questions", "20261201003634_require_week_two_year_review", "20261221010000_first_cohort_week_eight_reflection"]) {
+    await db.exec(await readFile(new URL("../supabase/migrations/" + file + ".sql", import.meta.url), "utf8"));
+  }
   const peerCount = "select public.talk_question_peer_count('1기',1::smallint,2::smallint)";
   const removeSecond = "select public.delete_my_talk_answer('1기',1::smallint,2::smallint)";
   const saveQuestion = n => `select public.save_talk_question_answer('1기',1::smallint,${n}::smallint,'질문별 답변')`;
@@ -268,6 +273,16 @@ try {
       }
     }
   }
+  await db.exec("reset role;" + gate.replace(/now\(\)/g, "timestamptz '2027-02-08 12:00+09'"));
+  await db.exec(`insert into public.talk_meetings(group_id,week_number,starts_at) values('${groupA}',7,'2027-02-06 15:00+09')`);
+  await login(2);
+  const complete = "select answered from public.my_talk_schedule('1기') where week_number=8";
+  for (const n of [1, 2, 3, 4]) {
+    await db.exec(`select public.save_talk_question_answer('1기',8::smallint,${n}::smallint,'두 달을 돌아본 답변')`);
+    equal(await scalar(complete), n === 4);
+  }
+  await login(2);
+  equal(await scalar("select content from public.talk_question_answers where user_id=auth.uid() and cohort='1기' and week_number=8 and question_number=4"), "두 달을 돌아본 답변");
   await db.exec("reset role; update public.cohorts set ends_at=now() where name='1기'");
   await login(2);
   await fails(saveQuestion(2),/cohort_ended/);

@@ -45,6 +45,7 @@ const secondWeekNotes: QuestionNote[] = [
 export function questionNotes(cohort: number, week: number): QuestionNote[] | undefined {
   if (cohort !== 1) return undefined;
   if (week === 2) return secondWeekNotes;
+  if (week === 8) return [...outputNotes, { title: "두 달 전의 나, 지금의 나" }];
   return week === 1 ? firstWeekNotes : week % 2 === 0 ? outputNotes : undefined;
 }
 

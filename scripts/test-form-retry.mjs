@@ -3,11 +3,14 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 
 const { chromium } = createRequire(new URL("./server-monitor/package.json", import.meta.url))("playwright");
 const site = "http://127.0.0.1:3000";
+const reflection = readFileSync("supabase/migrations/20261221010000_first_cohort_week_eight_reflection.sql", "utf8").split("'")[1];
+let reflectionAnswer;
 const user = { id: "12345678-1234-4234-8234-123456789abc", app_metadata: {}, user_metadata: {} };
 const slots = [1, 2].map(slot_id => ({
   slot_id, is_available: true, starts_at: new Date(Date.now() + (72 + slot_id) * 3600000).toISOString()
@@ -92,10 +95,24 @@ const api = createServer(async (req, res) => {
       const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(Date.now());
       return send(["2026-01-02", today, "2099-01-01"].map((date, i) => ({
         week_number: i+1, opens_at: "2026-01-01", due_at: date+"T23:59:00+09:00", answered: i===0 && !deleted
-      })));
+      })).concat({ week_number: 8, opens_at: "2026-01-01", due_at: null, answered: false }));
     }
-    case "talk_followup_questions": return send([2, 3].map(question_number => ({ question_number, prompt: "테스트 질문" })));
-    case "talk_question_answers": return send(deleted ? [] : [answer, { ...answer, user_id: "peer", content: "동료의 글" }]);
+    case "talk_followup_questions": {
+      const questions = [2, 3].map(question_number => ({ question_number, prompt: "테스트 질문" }));
+      if (new URL(req.url, site).searchParams.get("week_number") === "eq.8") questions.push({ question_number: 4, prompt: reflection });
+      return send(questions);
+    }
+    case "save_talk_question_answer": {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const input = JSON.parse(body);
+      assert.deepEqual([input.target_cohort, input.target_week, input.target_question], ["1기", 8, 4]);
+      reflectionAnswer = { ...answer, question_number: 4, content: input.target_content };
+      return send(null);
+    }
+    case "talk_question_answers":
+      if (new URL(req.url, site).searchParams.get("week_number") === "eq.8") return send(reflectionAnswer ? [reflectionAnswer] : []);
+      return send(deleted ? [] : [answer, { ...answer, user_id: "peer", content: "동료의 글" }]);
     case "talk_question_peer_count": return send(1);
     case "delete_my_talk_answer":
       deleteRequests++;
@@ -358,6 +375,23 @@ try {
     deleteRequests = 0;
     failSave = true;
     const talk = site + "/membership/talk";
+    reflectionAnswer = null;
+    await page.goto(talk);
+    await page.locator('#cohort-1 a[href="/membership/talk/1/8"]').click();
+    const last = page.getByRole("link", { name: /두 달 전의 나, 지금의 나/ });
+    await last.waitFor();
+    assert.match(await last.innerText(), /처음 독서모임에 참여하기 전의 나/);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await last.click();
+    await page.getByRole("heading", { name: /사소한 변화도 좋습니다/ }).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.getByRole("textbox").fill("상대의 말을 더 기다리게 됐어요.");
+    await page.getByRole("button", { name: "보내기", exact: true }).click();
+    const reflectionText = page.getByText("상대의 말을 더 기다리게 됐어요.", { exact: true });
+    await reflectionText.waitFor();
+    await page.reload();
+    await reflectionText.waitFor();
+    console.log(width, "8주차 네 번째 질문 열기·저장·재조회 통과");
     const overdue = "작성 기한이 지났지만 지금도 작성할 수 있어요.";
     async function checkNotice(week, text) {
       await page.goto(talk);
