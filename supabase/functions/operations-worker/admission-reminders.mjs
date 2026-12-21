@@ -4,7 +4,7 @@ const admin = SITE + '/admin/applications';
 const memberName = value => value?.trim().normalize('NFC').replace(/^오월\(이서진\)$/, '이서진');
 const deadline = field => field?.date?.start ? koreanDay(field.date.start) : null;
 
-export function admissionReminders(members, applications, webGroups, now, label = '1기') {
+export function admissionReminders(members, applications, webGroups, now, label, memberGroups) {
   const today = koreanDay(now);
   const notices = new Map();
   const unmatched = [];
@@ -45,7 +45,17 @@ export function admissionReminders(members, applications, webGroups, now, label 
     if (action) notices.set(member.id, { action, waiting });
   }
   for (const application of applications) {
-    if (['pending', 'approved'].includes(application.status) && !members.some(m => memberName(readText(m.properties['이름'])) === memberName(application.name))) unmatched.push(application.name + (application.status === 'approved' ? ' · 승인 완료 · ' : ' · 신청서 접수 · ') + label + ' 회원 명단 및 입금 내역과 대조하세요. ' + admin);
+    const name = memberName(application.name);
+    if (!['pending', 'approved'].includes(application.status) || members.some(m => memberName(readText(m.properties['이름'])) === name)) continue;
+    // 닉네임은 첫 모임 일시와 가입·납부까지 확인된 경우에만 보조 근거로 쓴다.
+    if (application.status === 'approved' && name && application.group_id) {
+      const matches = members.filter(m => memberName(readText(m.properties['닉네임'])) === name);
+      const p = matches[0]?.properties;
+      if (matches.length === 1 && memberGroups.get(matches[0].id) === application.group_id && webJoined(p) &&
+        p['참여 상태']?.select?.name === '확정' && p['회비 납부']?.select?.name === '납부' &&
+        applications.filter(a => memberName(a.name) === name).length === 1) continue;
+    }
+    unmatched.push(application.name + (application.status === 'approved' ? ' · 승인 완료 · ' : ' · 신청서 접수 · ') + label + ' 회원 명단 및 입금 내역과 대조하세요. ' + admin);
   }
   return { notices, unmatched };
 }

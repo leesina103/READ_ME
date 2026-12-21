@@ -4,7 +4,7 @@ export const TASKS = '09d2add2-4718-4b06-9c8e-29a3f0a85b7a';
 export const BOARD = '42baf476-cad5-816a-82f1-000b4b524d7e';
 export const LEDGER = '401a0af7-5fb6-4731-8df8-be933ef50ff2';
 export const MEMBERS = '1c730ca8-2d4a-45ff-bc4e-5f332bd86ff7';
-export const isDailyRecipient = name => name?.trim() !== '이신아';
+export const isDailyRecipient = name => !['이신아', '시나'].includes(name?.trim());
 export const webJoined = props => (props?.['웹 가입 완료 (6번 후)'] ?? props?.['웹 가입 완료'])?.checkbox === true;
 export const isFormCheck = stage => /^(?:\d+기\s*)?가입 신청서 제출(?: 여부)? 확인$/.test(stage?.trim());
 export const SITE = 'https://read-me-two-black.vercel.app';

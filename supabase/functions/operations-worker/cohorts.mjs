@@ -10,7 +10,7 @@ export const first = {
   sources: {
     venue: '431af476-cad5-8147-85ef-000b0cfc0628', onsite: '430af476-cad5-819a-8f76-000b0b1148af',
     promo: '42faf476-cad5-817b-9ede-000b1d6f7ae8', online: '42baf476-cad5-81f6-8827-000b89262145',
-    meeting: '42baf476-cad5-8112-b9a1-000bf184deb3', facilitation: '42baf476-cad5-81b3-887f-000b1218f30d',
+    meeting: '42baf476-cad5-8112-b9a1-000bf184deb3',
     interviews: '416af476-cad5-8083-af32-000b30de4355'
   }
 };

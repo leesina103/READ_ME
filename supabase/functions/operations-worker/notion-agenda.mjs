@@ -11,10 +11,9 @@ const rounds = [1, 2, 3, 4];
 
 export async function notionAgenda({ config = first, day, query, notion, bookings = [], meetings, detailed = new Set() }) {
   const { roots, label, board, tasks: taskSource, schedule, members } = config;
-  const rootsUrl = 'https://app.notion.com/p/' + roots[1][0];
   const memberUrl = 'https://app.notion.com/p/' + roots[0][0];
   const sources = { board, tasks: taskSource, schedule, members, ...config.sources };
-  const rows = { meeting: [], facilitation: [], interviews: [], cohort: await roundRows(query, config) };
+  const rows = { meeting: [], interviews: [], cohort: await roundRows(query, config) };
   // 원본 표마다 한 번만 읽습니다. 같은 표를 보여 주는 여러 연결 보기는 제외합니다.
   for (const [key, source] of Object.entries(sources)) {
     try { rows[key] = await query(source); }
@@ -68,7 +67,6 @@ export async function notionAgenda({ config = first, day, query, notion, booking
     documents.push({ row, title: name(row), due });
   }
   for (const row of rows.interviews) documents.push({ row, title: '인터뷰 후속 확인 · ' + name(row).split('(')[0].trim() });
-  const onsite = new Map();
   for (const t of teams) {
     const guide = rows.members.filter(r => teamFor(status(r.properties['모임'])) === t && status(r.properties['참여 상태']) === '확정' && status(r.properties['역할']) === '가이드').map(name).join(', ');
     for (const round of rounds) {
@@ -78,11 +76,7 @@ export async function notionAgenda({ config = first, day, query, notion, booking
         if (meetings?.coveredSteps.has(step.key)) continue;
         const row = prep.get(step.key);
         if (row && done(row)) continue;
-        if (step.day > day && step.day === koreanDay(s.start)) {
-          const key = t.row.id + ':' + round;
-          if (!onsite.has(key)) onsite.set(key, { team: t, round, start: s.start, actions: [] });
-          onsite.get(key).actions.push(step.label);
-        } else add(row || t.row, step.label, t.name + ' · ' + round + '회차', step.day);
+        add(row || t.row, step.label, t.name + ' · ' + round + '회차', step.day);
       }
     }
   }
@@ -124,7 +118,7 @@ export async function notionAgenda({ config = first, day, query, notion, booking
     for (const [field, prop] of Object.entries(p)) {
       if (!field.endsWith(' 예정')) continue;
       const task = field.slice(0, -3);
-      if (p[task]?.checkbox || (task === '사전 질문 안내' && status(member.properties['역할']) !== '회원')) continue;
+      if (p[task]?.checkbox || (['사전 질문 안내', '실천과 기록 안내'].includes(task) && status(member.properties['역할']) !== '회원')) continue;
       if (kind === '마무리' ? !['파티 초대', '전체 후기 요청', '파티 후기 요청'].includes(task) : ['파티 초대', '전체 후기 요청', '파티 후기 요청'].includes(task)) continue;
       if (task === '회차 후기 요청' && p['회차']?.number !== 2) continue;
       if ((task === '파티 초대' || task === '파티 후기 요청') && status(p['파티 초대 대상']) === '제외') continue;
@@ -159,20 +153,6 @@ export async function notionAgenda({ config = first, day, query, notion, booking
   for (const row of rows.meeting) {
     const p = row.properties;
     if (name(row) === '토의 진행 문서 확인하기' && !p['문서 확인 완료']?.checkbox) add(row, name(row), status(p['모임']) + ' · ' + p['회차']?.number + '회차', p['모임 날짜']?.date?.start);
-  }
-  for (const row of rows.facilitation.sort((a, b) => a.properties['순서']?.number - b.properties['순서']?.number)) {
-    const p = row.properties, group = status(p['모임']), round = p['회차']?.number;
-    if (p['완료']?.checkbox) continue;
-    const team = teamFor(group);
-    const start = status(p['시점']) === '토의 중' && team?.sessions[round - 1]?.start;
-    if (!start) { undated++; continue; }
-    const key = team.row.id + ':' + round;
-    if (!onsite.has(key)) onsite.set(key, { team, round, start, actions: [] });
-    onsite.get(key).actions.push(name(row));
-  }
-  for (const { team, round, start, actions } of onsite.values()) {
-    const target = team.name + ' ' + readText(team.row.properties['시간']) + ' · ' + round + '회차';
-    add({ url: rootsUrl }, actions.join(', '), target, start);
   }
   for (const key of ['venue', 'onsite', 'promo', 'online']) {
     for (const row of rows[key]) {

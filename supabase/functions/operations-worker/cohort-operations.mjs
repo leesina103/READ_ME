@@ -285,8 +285,9 @@ export async function runCohortOperations({ config = first, now, dryRun, query, 
       }
       const entry = { member, round, schedule, page, group: round ? group : '' };
       cases.push(entry);
+      if (!isDailyRecipient(readText(member.properties['이름']))) continue;
       for (const [index, due, end] of stages) {
-        if (index === 0 && select(member.properties, '역할') !== '회원') continue;
+        if ((index === 0 || index === 4) && select(member.properties, '역할') !== '회원') continue;
         if (dailyAgenda && Number.isFinite(due) && koreanDay(due) <= day && !page.properties[DUE[index]]?.checkbox) agendaEntries.push({ ...entry, group, index, due, end });
         if (now >= due && now < end && page.properties[DUE[index]]?.checkbox !== true) dueEntries.push({ ...entry, index, due });
       }
@@ -317,7 +318,13 @@ export async function runCohortOperations({ config = first, now, dryRun, query, 
     const { applications, groups: webGroups } = agendaData ?? await cohortData(db, config, 'agenda_data');
     if (dailyAgenda) {
       allMembers = await query(MEMBERS);
-      const { notices, unmatched } = admissionReminders(allMembers, applications.filter(a => isDailyRecipient(a.name)), webGroups, now, COHORT);
+      const memberGroups = new Map();
+      for (const [group, participants] of roster) {
+        const first = group.sessions[0];
+        const match = first && scheduledGroup(webGroups, groupLabel(group), first, 1);
+        if (match) for (const member of participants) memberGroups.set(member.id, match.id);
+      }
+      const { notices, unmatched } = admissionReminders(allMembers, applications.filter(a => isDailyRecipient(a.name)), webGroups, now, COHORT, memberGroups);
       for (const member of allMembers) {
         const name = readText(member.properties['이름']);
         if (!isDailyRecipient(name)) continue;
@@ -376,7 +383,6 @@ export async function runCohortOperations({ config = first, now, dryRun, query, 
       const covered = new Set();
       for (const e of agendaEntries) {
         const name = readText(e.member.properties['이름']);
-        if (!isDailyRecipient(name)) continue;
         covered.add(e.page.id + ':' + DUE[e.index]);
         const output = draftFor(e, templates, now, website, party, config);
         if (!output) continue;

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { second } from '../supabase/functions/operations-worker/cohorts.mjs';
+import { first, second } from '../supabase/functions/operations-worker/cohorts.mjs';
 import { createWorker } from '../supabase/functions/operations-worker/worker.mjs';
 import { notionAgenda } from '../supabase/functions/operations-worker/notion-agenda.mjs';
 import { BOARD, TASKS, MEMBERS, LEDGER, text, title } from '../supabase/functions/operations-worker/domain.mjs';
@@ -7,6 +7,7 @@ import { manualMessageDocument } from './fixtures/manual-message-document.mjs';
 import { interviewDocumentId, interviewDocumentChange } from '../supabase/functions/operations-worker/interview-document.mjs';
 
 let disposalCount = 3;
+assert.ok(!first.sources.facilitation, '토의 중 진행 항목은 운영 메일에서 조회하지 않음');
 function interviewRow(startIndex, value, isHeading = false) {
   return { startIndex, endIndex: startIndex + value.length, paragraph: { paragraphStyle: { namedStyleType: isHeading ? 'HEADING_1' : 'NORMAL_TEXT' }, elements: [{ textRun: { content: value, textStyle: {} } }] } };
 }
@@ -59,13 +60,16 @@ const interviewDoc = { revisionId: 'revision', body: { content: [templateTitle, 
   const next = await report();
   assert.match(next.text, /공통 안내/);
   assert.match(next.text, /사전 질문 안내 \(회원\)/);
+  member.properties['역할'].select.name = '가이드';
+  session.properties['실천과 기록 안내 예정'] = { date: { start: '2026-12-12' } };
+  assert.doesNotMatch((await report()).text, /실천과 기록 안내/);
 }
 
 const states = new Map(), pages = new Map(), emails = [];
 // 현황판과 회원별 발송 기록이 겹쳐도 한 번만 안내하고, 다른 모임의 업무는 남깁니다.
 {
   const day = '2026-12-17';
-  const member = { id: 'one', properties: { '이름': title('테스트'), '참여 상태': { select: { name: '확정' } } } };
+  const member = { id: 'one', properties: { '이름': title('테스트'), '역할': { select: { name: '회원' } }, '참여 상태': { select: { name: '확정' } } } };
   const session = { id: 'session', properties: {
     '회원': { relation: [{ id: member.id }] }, '모임': text('토요일'), '회차': { number: 1 },
     '사전 질문 마감 알림 예정': { date: { start: day } }, '실천과 기록 안내 예정': { date: { start: '2026-12-21' } }
@@ -460,7 +464,7 @@ try {
     '날짜': title('토요일'), '시간': text('15:00–18:00'), '장소': text('첫 장소'),
     ...Object.fromEntries(['2027-02-27', '2027-03-13', '2027-03-27', '2027-04-10'].map((start,i) => [(i+1)+'회차', { date: { start } }]))
   } });
-  nextApplications.push({ name: '재참여자', status: 'pending' });
+  nextApplications.push({ name: '재참여자', status: 'pending' }, { name: ' 시나 ', status: 'approved', group_id: null });
   nextTables.get(second.board).push({ id: 'second-task', properties: { '할 일': title('두 번째 현황판 점검'), '목표 마감일': { date: { start: '2027-02-22' } } } });
   venueLines = ['운영자 참고 · 2기 1회차 장소', '2월 27일(토) 두번째 장소', '서울 201호'];
   const mixed = await morning('2027-02-22');
@@ -469,6 +473,7 @@ try {
   assert.match(mixed.text, /장소 확인 · 2기 토요일[\s\S]*두번째 장소[\s\S]*노션 모임 구성 · 첫 장소/);
   venueLines = [];
   assert.match(mixed.text, /【2기】[\s\S]*재참여자[\s\S]*신청서 접수/);
+  assert.doesNotMatch(mixed.text, /시나/);
   assert.match(mixed.text, /두 번째 현황판 점검/);
   assert.equal(nextPayments.length, 1);
   const receipt = nextPayments[0].properties;
