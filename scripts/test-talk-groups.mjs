@@ -241,6 +241,17 @@ try {
   for (const file of ['20261125011822_group_question_release_dates','20261204041741_first_cohort_december_question_release','20261216074158_first_cohort_week_two_output_release','20261216090040_sync_output_and_next_question_release','20261217041555_first_cohort_split_week_two_release']) {
     await db.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
   }
+  await db.exec(await readFile(new URL('../supabase/migrations/20261221000000_first_cohort_week_two_deadline.sql',import.meta.url),'utf8'));
+  for (const member of [2, 4]) {
+    await login(member);
+    const due = await scalar("select due_at from public.my_talk_schedule('1기') where week_number=2");
+    equal(due.toISOString(), '2027-01-03T14:59:00.000Z');
+    const timing = { due_at: due.toISOString(), answered: false };
+    equal(helpers.writingNotice(timing, Date.parse('2026-12-28T00:00+09:00')), '1월 3일 (일) 밤 11:59까지 작성해 주세요.');
+    equal(helpers.writingNotice(timing, due.getTime()), '오늘 밤 11:59까지 작성해 주세요.');
+    equal(helpers.writingNotice(timing, due.getTime() + 60000), '작성 기한이 지났지만 지금도 작성할 수 있어요.');
+    equal(helpers.talkDueAt(2, member === 2 ? '2026-12-19T15:00+09:00' : '2026-12-18T19:30+09:00', '1기'), due.toISOString());
+  }
   const gate = await scalar("select pg_get_functiondef('public.is_talk_week_open(text,smallint)'::regprocedure)");
   for (const [time, last] of [['19 23:59:59',1],['20 00:00:00',2],['22 23:59:59',2],['23 00:00:00',3]]) {
     await db.exec('reset role;'+gate.replace(/now\(\)/g,"timestamptz '2026-12-"+time+"+09'"));

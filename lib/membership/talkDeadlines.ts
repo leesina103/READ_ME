@@ -27,10 +27,13 @@ export function parseSeoulInput(value: string): string | null {
 }
 
 // 운영자 미리보기용. DB의 talk_due_at과 같은 한국 시간 날짜 계산이다.
-export function talkDueAt(week: number, meetingAt: string | null): string | null {
+export function talkDueAt(week: number, meetingAt: string | null, cohort?: string): string | null {
   const source = meetingAt;
   if (!source || !Number.isFinite(Date.parse(source))) return null;
   const local = new Date(Date.parse(source) + seoulOffset);
+  if (cohort === "1기" && week === 2 && ["2026-12-18", "2026-12-19"].includes(local.toISOString().slice(0, 10))) {
+    return new Date("2027-01-03T23:59:00+09:00").toISOString();
+  }
   const shift = week % 2 === 1 ? -2 : 7 + (7 - local.getUTCDay()) % 7;
   return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate())
     + shift * day + (23 * 60 + 59) * 60_000 - seoulOffset).toISOString();

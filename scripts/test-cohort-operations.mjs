@@ -65,6 +65,8 @@ const round2 = sessionSchedule(schedules[0], 2);
 assert.equal(round2.stages[0][1], Date.parse('2027-01-01T19:00:00+09:00'));
 assert.equal(round2.stages[1][1], Date.parse(cutoff));
 for (const group of schedules) {
+  assert.equal(sessionSchedule(group, 1).stages[5][1], Date.parse('2027-01-03T19:00:00+09:00'));
+  assert.equal(sessionSchedule(group, 1, { number: 2 }).recordDue, Date.parse('2026-12-27T23:59:00+09:00'));
   for (const [i, day] of ['2026-12-20','2027-01-10','2027-01-24','2027-02-07'].entries()) {
     assert.equal(sessionSchedule(group, i + 1).stages[4][1], Date.parse(day + 'T15:00:00+09:00'));
   }
@@ -91,7 +93,7 @@ await run('2026-12-21T19:00:00+09:00');
 assert.doesNotMatch(notices[0].body, /시나/);
 members[1].properties['이름'] = title('나 회원');
 assert.equal(notices.length, 1, '9번은 일요일 15시에만 알림');
-assert.match(notices[0].body, /12월 27일.*membership\/talk\/1\/2/);
+assert.match(notices[0].body, /1월 3일.*membership\/talk\/1\/2/);
 notices.length = 0;
 await run(cutoff);
 assert.equal(notices.length, 1);

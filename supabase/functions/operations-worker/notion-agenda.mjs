@@ -38,7 +38,7 @@ export async function notionAgenda({ config = first, day, query, notion, booking
     }
     items.push(item);
   }
-  const teams = rows.schedule.map(row => ({ row, name: name(row), sessions: rounds.map(r => sessionSchedule(row, r)) }));
+  const teams = rows.schedule.map(row => ({ row, name: name(row), sessions: rounds.map(r => sessionSchedule(row, r, config)) }));
   function teamFor(label) {
     const exact = teams.find(t => t.name === label);
     const weekday = label?.match(/[월화수목금토일]요일/)?.[0];

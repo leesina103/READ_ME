@@ -52,7 +52,7 @@ function GroupEditor({ group, meetings }: { group: TalkGroup; meetings: TalkMeet
       {weeks.map((week, index) => {
         const meeting = parseSeoulInput(dates[index]);
         const due = talkDueAt(week, meeting);
-        const outputDue = talkDueAt(week + 1, meeting);
+        const outputDue = talkDueAt(week + 1, meeting, group.cohort);
         return <label key={week} className="min-w-0 text-sm font-medium">{week}주차 모임 · 한국 시간
           <input type="datetime-local" name={`week${week}`} required className={`${inputClassName()} min-w-0 max-w-full`} value={dates[index]}
             onChange={(event) => setDates((previous) => previous.map((value, i) => i === index ? event.target.value : value))} />

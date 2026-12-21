@@ -23,7 +23,7 @@ const timeLabel = value => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Se
 const meetingLabel = value => `${dateLabel(value)} ${timeLabel(value)}`;
 const team = label => (label || '').match(/[월화수목금토일]요일/)?.[0];
 
-export function sessionSchedule(page, round) {
+export function sessionSchedule(page, round, config = first) {
   const p = page.properties;
   const day = p[`${round}회차`]?.date?.start?.slice(0, 10);
   const time = readText(p['시간']).match(/(\d{1,2}:\d{2})\s*[–~—-]\s*(\d{1,2}:\d{2})/);
@@ -31,7 +31,8 @@ export function sessionSchedule(page, round) {
   const [start, end] = time.slice(1).map(t => dayAt(day, t.padStart(5, '0')));
   if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) return null;
   const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
-  const recordDue = at(start, 7 + (7 - weekday) % 7, '23:59');
+  const recordDue = config.number === 1 && round === 1 && ['2026-12-18', '2026-12-19'].includes(day)
+    ? dayAt('2027-01-03', '23:59') : at(start, 7 + (7 - weekday) % 7, '23:59');
   const midpointDue = round === 2 ? at(recordDue, 1) : NaN;
   const sunday = (7 - weekday) % 7 || 7;
   return { teamId: page.id, start, end, recordDue, place: readText(p['장소']).trim(), supplies: readText(p['준비물']).trim(), stages: [
@@ -206,7 +207,7 @@ export async function runCohortOperations({ config = first, now, dryRun, query, 
   const party = { start: partyStart, place: partyPlace, deadline: partyDeadline, ready: partyProps['파티 일정 확정']?.checkbox === true && Number.isFinite(partyStart) && partyProps['모임 날짜'].date.start.includes('T') && Boolean(partyPlace) };
   const teams = schedules.map(page => {
     const name = readText(page.properties['날짜']).trim();
-    return { name, weekday: team(name), time: readText(page.properties['시간']).trim(), sessions: [1, 2, 3, 4].map(round => sessionSchedule(page, round)) };
+    return { name, weekday: team(name), time: readText(page.properties['시간']).trim(), sessions: [1, 2, 3, 4].map(round => sessionSchedule(page, round, config)) };
   });
   const groupLabel = g => g.weekday && teams.filter(t => t.weekday === g.weekday).length === 1 ? g.weekday : [g.name, g.time].filter(Boolean).join(' ');
   const sessionSets = teams.map(g => g.sessions);
