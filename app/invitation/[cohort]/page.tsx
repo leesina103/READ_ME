@@ -84,7 +84,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ coh
         <div className="section-shell">
           <div className="season-guide"><p className="eyebrow">SAVE THE DATE</p><h2>우리의 만남을<br />준비해 주세요.</h2><p>입금 확인 후 보내드리는 가입 신청서에서 참여하기 편한 요일과 시간을 선택해요. 운영자가 확인해 모임이 확정되면, 기수 동안 같은 요일과 시간에 격주로 만납니다.</p></div>
           <dl className="meeting-recruiting-facts">{currentMeeting.facts.filter((fact) => fact.label !== "회비").map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
-          <p className="meeting-facts__note">첫 만남 날짜와 네 번의 모임 일정은 가입 신청서에서 확인해 주세요.<br />참여 가능한 일정을 선택해 제출하면 운영자가 확인 후 모임을 확정하고, 정확한 장소를 별도로 안내해 드려요.</p>
+          <p className="meeting-facts__note">첫 만남 날짜와 네 번의 모임 일정은 가입 신청서에서 확인해 주세요.<br />참여 가능한 일정을 선택해 제출하면 운영자가 확인 후 모임을 확정해요.<br />모임 장소는 모임 2일 전부터 나의 서재에서 확인하실 수 있어요.</p>
         </div>
       </section>
 

@@ -1,4 +1,4 @@
-export function MeetingVenue({ venue, pending = "모임 장소는 모임 2일 전에 문자로 안내드릴게요." }: { venue?: string | null; pending?: string }) {
+export function MeetingVenue({ venue, pending = "모임 장소는 모임 2일 전부터 나의 서재에서 확인하실 수 있어요." }: { venue?: string | null; pending?: string }) {
   if (!venue?.trim()) return <span className="block">{pending}</span>;
   const [name, ...lines] = venue.trim().split("\n");
   const address = lines.join(" ").trim();
