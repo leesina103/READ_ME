@@ -1219,7 +1219,7 @@ textarea.introduction-form__input { resize: vertical; min-height: 120px; }
 
 @media (max-width: 430px) {
   h1 { --text-4xl: 1.25rem; }
-  .hero h1 { font-size: 30px; }
+  .hero h1 { font-size: min(12vw, 46px); }
   .about-hero h1,.themes-hero h1,.meeting-hero h1,.stories-hero h1,
   .interview-hero h1,.interview-apply-heading h1 { font-size: 21px; }
   .theme-detail-hero h1 { font-size: 25px; }
