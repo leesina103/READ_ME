@@ -43,7 +43,7 @@ async function loadInvitationPayment({ cohort, member, preview, closed }: { coho
   const args = { p_cohort: cohort };
   const empty = { receipt: null as Receipt | null, groups: [] as MembershipGroupOption[], refund: "", accepting: false };
   if (preview) return { ...empty, accepting: true, refund: secondCohortPayment.refund, panel: <ReapplyPanel preview guest={!member} groups={[]} info={{
-    state: "open", cohort, report_only: closed, name: member ? "예시 회원" : "", ...secondCohortPayment,
+    state: "open", cohort, report_only: closed, phone: member ? "01000000000" : undefined, name: member ? "예시 회원" : "", ...secondCohortPayment,
     opens: "2027-01-01", closes: "2027-01-31", deadline: "2027-01-31"
   }} /> };
   const db = await createClient();
@@ -175,7 +175,7 @@ export default async function InvitationPage({ params, searchParams }: { params:
               </>}
             </div>
             <ol className={styles.steps}>
-              <li><span>01</span><div><h3>참가비 입금</h3><p>{invitation ? "참가비와 환불 기준을 확인하고 안내받은 계좌로 입금한 뒤, 같은 대화창에 입금자명을 남겨 주세요." : payment?.accepting ? "아래 환불 기준을 확인해 주세요. 입금 후 ‘입금했어요’를 눌러 입금자명을 알려 주세요." : "입금 확인이 끝나면 문자로 신청서 링크를 보내드려요."}</p></div></li>
+              <li><span>01</span><div><h3>참가비 입금</h3><p>{invitation ? "참가비와 환불 기준을 확인하고 안내받은 계좌로 입금한 뒤, 같은 대화창에 입금자명을 남겨 주세요." : payment?.accepting ? member ? "재참여를 신청한 뒤 문자로 안내받은 기한까지 입금하고 ‘입금했어요’를 눌러 주세요." : "아래 환불 기준을 확인해 주세요. 입금 후 ‘입금했어요’를 눌러 입금자명을 알려 주세요." : "입금 확인이 끝나면 문자로 신청서 링크를 보내드려요."}</p></div></li>
               <li><span>02</span><div><h3>{member ? "참여 신청 · 일정 선택" : "가입 신청 · 일정 선택"}</h3><p>{invitation ? "입금 확인 후 받은 가입 신청서에서 참여할 일정을 선택하고 가입 정보를 작성해 주세요." : "입금 확인 후 받은 신청서에서 참여할 일정을 선택해 제출해 주세요. 일정이 아직 없다면 공개 후 작성하실 수 있어요."}</p></div></li>
               <li><span>03</span><div><h3>{member ? "참여 확정 · 첫 만남 준비" : "회원가입 · 첫 만남 준비"}</h3><p>{member ? "운영자가 신청서를 승인하면 모임이 확정돼요. 기존 계정으로 로그인해 첫 만남을 준비해 주세요." : "운영자 승인으로 모임이 확정되면 회원가입 링크를 보내드려요. 신청서에 적은 이름과 이메일로 가입하고 첫 만남을 준비해 주세요."}</p></div></li>
             </ol>

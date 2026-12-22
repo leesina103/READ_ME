@@ -30,7 +30,7 @@ const loginOnly = process.argv.includes("--reapply-login");
 const feeOnly = process.argv.includes("--fee");
 const reapply = feeOnly || loginOnly || approvalOnly || process.argv.includes("--reapply");
 let missingDetails = false;
-let futureTerms, terms, payment, scheduleReady = !reapply;
+let signup, futureTerms, terms, payment, scheduleReady = !reapply;
 const invitationTerms = () => terms && terms.opens <= "2026-12-21" ? {...terms,report_only:!recruiting()} : null;
 const recruiting = () => !reapply || !!terms && terms.opens <= "2026-12-21" && terms.closes >= "2026-12-21";
 let application, guideGroup, noShow = false, resources = [];
@@ -100,6 +100,8 @@ const api = createServer(async (req, res) => {
     case "invitation_terms": return send(invitationTerms());
     case "reapply_settings":
     case "report_guest_payment":
+    case "signup_reapply":
+    case "admin_reapply_queue":
     case "report_reapply":
     case "my_reapply":
     case "admin_reapply": {
@@ -113,10 +115,21 @@ const api = createServer(async (req, res) => {
         }
         return send([terms,futureTerms].filter(Boolean));
       }
+      if (path === "signup_reapply") {
+        assert.ok(recruiting() && !signup);
+        assert.equal(data.p_phone,"01012345678");
+        signup = {id:token,source:"1기",cohort:data.p_cohort,phone:data.p_phone,signed_at:"2026-12-21T16:00:00Z",fee:terms.fee,name:"검증 회원",awaiting_payment:true};
+        return send(signup);
+      }
+      if (path === "admin_reapply_queue") {
+        if (data.p_count_only) return send(signup && !payment ? 1 : 0);
+        if (!payment) return send(signup ? [signup] : []);
+      }
       if (path === "my_reapply") return send(!reapply ? { state:"confirmed", cohort:"2기" } :
         payment ? { ...payment, defaults:missingDetails ? {name:"검증 회원"} : {name:"검증 회원",phone:"01011112222",birthYear:1990}, state: application?.status ?? (payment.confirmed_at ? (scheduleReady ? "confirmed" : "scheduling") : "waiting") } :
-        invitationTerms() ? { ...invitationTerms(), state:"open", name:"검증 회원" } : null);
+        invitationTerms() ? { ...invitationTerms(), signed_at:signup?.signed_at, phone:"01012345678", state:"open", name:"검증 회원" } : null);
       if (path === "report_reapply" || path === "report_guest_payment") {
+        if(path==="report_reapply") assert.ok(signup);
         assert.equal(data.p_account,terms.account);
         payment = { id:token, source:"1기", cohort:"2기", payer:data.p_payer, fee:terms.fee, name:"검증 회원",
           requested_at:new Date().toISOString(), email:user.email, phone:"01012345678", note:"" };
@@ -300,7 +313,7 @@ try {
     user.email = "member@example.test";
     const cookie = { name: "sb-127-auth-token", value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"), url: site };
     if (reapply) {
-      futureTerms = terms = payment = null;
+      signup = futureTerms = terms = payment = null;
       scheduleRequests = [];
       scheduleReady = false;
       saved = [];
@@ -474,7 +487,7 @@ try {
         await page.locator("#reapply [name=opens]").fill("2026-12-25");
         await save();
         await go("/meeting");
-        assert.equal(await page.locator('header button:disabled').filter({hasText:"2기 재참여 신청"}).count(),2);
+        assert.equal(await page.locator('header button:disabled').filter({hasText:"2기 재참여 안내"}).count(),2);
         await context.clearCookies();
         await go("/interview/apply");
         await page.getByText(/지금은 모집 기간이 아니어서/).waitFor();
@@ -492,8 +505,9 @@ try {
         assert.equal(await page.locator("[name=groupId]").count(),0);
         await page.getByRole("link",{name:"2기 초대장 보기"}).click();
         await page.waitForURL(site+"/invitation/2#registration",{timeout:60000});
-        await page.getByText("123456",{exact:true}).waitFor();
-        await page.getByText("예시은행 · 예금주 예시").waitFor();
+        await page.getByRole("button",{name:"재참여 신청하기"}).waitFor();
+        assert.equal(signup,null);
+        assert.equal(await page.getByRole("button",{name:"입금했어요"}).count(),0);
         await context.clearCookies();
         await go("/meeting");
         await page.locator('main a[href="/interview/apply"]').first().click();
@@ -567,12 +581,35 @@ try {
         assert.equal(page.url(),site+"/invitation/2");
         await page.getByRole("link",{name:"참가비 및 입금 안내 ↓"}).click();
         await page.waitForURL(site+"/invitation/2#registration");
+        assert.equal(signup,null);
+        const signupPhone = page.getByLabel("안내 문자 받을 휴대폰 번호");
+        assert.equal(await signupPhone.inputValue(),"010-1234-5678");
+        await signupPhone.clear();
+        await signupPhone.pressSequentially("01012341234");
+        assert.equal(await signupPhone.inputValue(),"010-1234-1234");
+        await signupPhone.fill("01012345678");
+        assert.equal(await signupPhone.inputValue(),"010-1234-5678");
+        await click("재참여 신청하기");
+        await page.getByText("재참여 신청을 받았어요.").waitFor();
+        await page.reload();
+        await page.getByText("재참여 신청을 받았어요.").waitFor();
+        user.app_metadata.role="admin";
+        await go("/admin/applications?tab=payments&payment="+token);
+        await click("입금 대기 1");
+        await page.getByText("연락처 010-1234-5678").waitFor();
+        assert.equal(await page.getByRole("button",{name:"입금 확인",exact:true}).count(),0);
+        await page.getByLabel("문자에 넣을 입금 기한").selectOption("2");
+        await click("입금 안내 문자 복사");
+        const sms = await page.evaluate(()=>window.copiedLink);
+        assert.ok(sms.includes("2026. 12. 24.") && sms.endsWith("/invitation/2#registration"));
+        delete user.app_metadata.role;
+        await go("/invitation/2");
         await page.getByText("123456",{exact:true}).waitFor();
         await page.getByText("예시은행 · 예금주 예시").waitFor();
         await page.getByText(/재참여 신청 후 2~3일 이내에 입금해 주세요.*문자로/).waitFor();
         terms.closes = terms.deadline = "2026-12-20";
         await go("/meeting");
-        assert.equal(await page.locator('header button:disabled').filter({hasText:"2기 재참여 신청"}).count(),2);
+        await page.locator('header a[href="/invitation/2"]').filter({hasText:"2기 입금 안내"}).first().waitFor({state:"attached"});
         await go("/invitation/2");
         await page.getByText(/모집은 마감됐어요. 이미 재참여.*문자로/).waitFor();
         await page.getByText("123456",{exact:true}).waitFor();
@@ -657,7 +694,7 @@ try {
         await go("/membership");
         await page.locator("main").getByText(/2기 참여가 확정됐어요/).waitFor();
         console.log(width,"재참여 설정부터 참여 확정까지 통과");
-        application = payment = null;
+        signup = application = payment = null;
         await context.clearCookies();
         await go("/invitation/2");
         assert.equal(await page.getByRole("link",{name:"참가비 및 입금 안내 ↓"}).count(),0);

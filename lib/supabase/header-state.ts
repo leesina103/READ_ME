@@ -63,7 +63,7 @@ export const recruitmentOpen = cache(async () => {
 export const recruitmentLink = cache(async () => {
   const state = await getHeaderState();
   if (state.isMember) {
-    return ("reapply" in state && state.reapply) || { label: currentMeeting.nextCohort + " 재참여 신청", href: "" };
+    return ("reapply" in state && state.reapply) || { label: currentMeeting.nextCohort + " 재참여 안내", href: "" };
   }
   return { label: currentMeeting.applyLabel, href: await recruitmentOpen() ? currentMeeting.applyHref : "" };
 });

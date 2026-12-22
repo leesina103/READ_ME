@@ -7,7 +7,8 @@ import styles from "@/app/invitation/page.module.css";
 import { useActionState, useState } from "react";
 import { CopyAccountButton } from "@/components/CopyAccountButton";
 import { MembershipGroupDetails } from "@/components/MembershipGroupDetails";
-import { reportPayment } from "@/app/membership/reapply-actions";
+import { formatPhone, formatSeoulDateTime } from "@/lib/admin/format";
+import { signupReapply, reportPayment } from "@/app/membership/reapply-actions";
 import type { MembershipGroupOption } from "@/lib/membership/groupSelection";
 import { reapplyLink, type Reapply } from "@/lib/membership/reapply";
 
@@ -47,6 +48,9 @@ export function InvitationGroups({ groups }: { groups: MembershipGroupOption[] }
 export function ReapplyPanel({ info, groups, preview = false, guest = false }: {
   info: Reapply | null; groups: MembershipGroupOption[]; preview?: boolean; guest?: boolean;
 }) {
+  const [signupError,signup,signing] = useActionState(signupReapply,"");
+  const [sampleTime,setSampleTime] = useState("");
+  const signed = info?.state === "open" && (info.signed_at || sampleTime);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
   const [sameName, setSameName] = useState(guest);
@@ -67,7 +71,32 @@ export function ReapplyPanel({ info, groups, preview = false, guest = false }: {
       </section> : <>
       <InvitationFee cohort={info.cohort} fee={info.fee} open />
       {groups.length > 0 && <InvitationGroups groups={groups} />}
+      {!guest && !signed ? info.report_only ? <p>재참여 신청이 마감됐어요.</p> :
+        <form action={preview ? undefined : signup} onSubmit={preview ? e => {e.preventDefault(); setSampleTime(new Date().toISOString());} : undefined} className="space-y-4">
+          <input type="hidden" name="cohort" value={info.cohort} />
+          <p>신청 후 2~3일 이내에 입금해 주세요. 정확한 기한은 문자로 안내해 드려요.</p>
+          <label className="block font-semibold">안내 문자 받을 휴대폰 번호
+            <input name="phone" type="tel" autoComplete="tel" required pattern="01[016789]-[0-9]{3,4}-[0-9]{4}"
+              placeholder="010-1234-1234" maxLength={13} defaultValue={formatPhone(info.phone ?? "")}
+              onChange={({currentTarget: input}) => {
+                const raw = input.value;
+                const digits = raw.replace(/\D/g, "");
+                const before = raw.slice(0, input.selectionStart ?? raw.length).replace(/\D/g, "").length;
+                input.value = digits.length >= 10 ? formatPhone(digits)
+                  : digits.replace(/^(\d{3})(\d{1,4})(\d*)$/, (_, a, b, c) => [a,b,c].filter(Boolean).join("-"));
+                let caret = 0;
+                for (let n = 0; n < before && caret < input.value.length; caret++) {
+                  if (input.value[caret] !== "-") n++;
+                }
+                input.setSelectionRange(caret, caret);
+              }}
+              className="mt-2 block w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] p-3" />
+          </label>
+          <button className="button button--primary" disabled={signing}>{signing ? "신청 중" : "재참여 신청하기"}</button>
+          <p role="status">{signupError}</p>
+        </form> : <>
       <section className="space-y-4">
+        {signed && <p role="status"><strong>재참여 신청을 받았어요.</strong><br />신청 일시 {formatSeoulDateTime(signed)}</p>}
         {info.report_only && <p>모집은 마감됐어요. {guest ? "초대장을 받으신 분은" : "이미 재참여를 신청하신 분은"} 문자로 안내받은 기한까지 입금한 뒤 확인을 요청해 주세요.</p>}
         {preview && <p className={styles.paymentNote} role="status">미리보기입니다. 실제 계좌이므로 입금하지 마세요. 날짜는 예시이며 확인 요청은 전송되지 않습니다.</p>}
         <div className={styles.bankCard}>
@@ -109,7 +138,8 @@ export function ReapplyPanel({ info, groups, preview = false, guest = false }: {
           <button disabled={pending} className="button button--primary">{pending ? "접수 중…" : "입금 확인 요청하기"}</button></div>
           <p role="status">{message}</p>
         </form>}
-      {guest && <Link className="block underline" href={"/login?next=" + encodeURIComponent("/invitation/" + parseInt(info.cohort))}>기존 회원은 로그인 후 입금 확인 요청하기</Link>}
+      </>}
+      {guest && <Link className="block underline" href={"/login?next=" + encodeURIComponent("/invitation/" + parseInt(info.cohort))}>기존 회원은 로그인 후 재참여 안내 보기</Link>}
     </>}
   </div>;
 }

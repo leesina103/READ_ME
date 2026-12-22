@@ -27,7 +27,7 @@ export function AdminLinkCopyButton({ path, label, messageBody }: { path: string
     <div className="min-w-0 max-w-full">
       <button type="button" onClick={copy} disabled={pending} className="button button--ghost disabled:opacity-50">{label}</button>
       {message && <p role="status" className="mt-2 text-sm leading-6 text-[var(--muted)]">{message}</p>}
-      {manualText && <textarea rows={messageBody ? 6 : 2} aria-label={messageBody ? "참여 확정 안내 문자" : `${label} 주소`} readOnly value={manualText} onFocus={(event) => event.currentTarget.select()} className="mt-2 w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--paper)] p-2 text-sm" />}
+      {manualText && <textarea rows={messageBody ? 6 : 2} aria-label={messageBody ? (label === "입금 안내 문자 복사" ? "입금 안내 문자" : "참여 확정 안내 문자") : `${label} 주소`} readOnly value={manualText} onFocus={(event) => event.currentTarget.select()} className="mt-2 w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--paper)] p-2 text-sm" />}
     </div>
   );
 }

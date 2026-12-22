@@ -31,6 +31,28 @@ export async function saveTerms(cohort: string, _: string, form: FormData) {
   return "모집 설정을 저장했습니다.";
 }
 
+export async function signupReapply(_: string, form: FormData) {
+  const cohort = field(form,"cohort");
+  const phone = field(form,"phone").replace(/[- ]/g,"");
+  if (cohort !== currentMeeting.nextCohort || !/^01[016789][0-9]{7,8}$/.test(phone)) return "문자를 받을 휴대폰 번호를 확인해 주세요.";
+  const db = await createClient();
+  const {data,error} = await db.rpc("signup_reapply",{p_cohort:cohort,p_phone:phone});
+  if (error || !data) return "신청하지 못했어요. 로그인 상태와 모집 기간을 확인해 주세요.";
+  if (!data.duplicate) {
+    try {
+      await sendAdminReviewEmail({
+        recipient: process.env.REAPPLY_ADMIN_EMAIL?.trim() || "readmebook.kr@gmail.com",
+        subject: cohort + " 재참여 신청 · " + data.name,
+        message: "입금 대기 중입니다. 입금 관리에서 안내 문자를 복사해 보내 주세요.",
+        details: [data.name,formatSeoulDateTime(data.signed_at),"회비 " + data.fee.toLocaleString("ko-KR") + "원"],
+        path: `/admin/applications?tab=payments&payment=${data.id}`, linkLabel: "입금 안내 문자 확인", idempotencyKey: "signup-" + data.id
+      });
+    } catch { console.error("재참여 신청 저장 완료 · 운영자 알림 실패"); }
+  }
+  revalidatePath("/", "layout");
+  return "";
+}
+
 export async function reportPayment(_: string, form: FormData) {
   const db = await createClient();
   const args = {

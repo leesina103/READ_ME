@@ -25,7 +25,7 @@ export default async function AdminApplicationsPage({ searchParams }: { searchPa
     supabase?.rpc("admin_referral_totals"),
     supabase?.rpc("admin_archived_applications"),
     supabase?.rpc("admin_list_membership_applications"),
-    supabase?.rpc("admin_reapply")
+    supabase?.rpc("admin_reapply_queue")
   ]);
 
   if (!supabase || !current) {

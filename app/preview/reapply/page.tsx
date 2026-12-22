@@ -20,7 +20,7 @@ const group = { id:"sample", host_name:"리미", host_style:"", venue:"서울 �
 const payment = { id:"one", name:"예시 회원", email:"test@example.invalid", phone:"01000000000", source:"1기", cohort:"2기",
   payer:"예시 회원", fee:terms.fee, requested_at:"2027-01-05T04:30:00Z", confirmed_at:null, application_id:null, status:null, note:"" } satisfies Payment;
 const confirmed = {...payment,id:"two",name:"예시 둘",payer:"예시 둘",confirmed_at:"2027-01-05T06:00:00Z"};
-const views = { open:"입금 안내", waiting:"확인 중", confirmed:"입금 확인 완료", guestPending:"신규 신청 완료", pending:"재참여 신청 완료", approved:"참여 확정", settings:"기수 설정", payments:"입금 관리", applications:"신청서 검토", newApproved:"신규 승인 후", returningApproved:"재참여 승인 후", transition:"회원 전환 안내", roster:"전환 예정 명단" };
+const views = { open:"재참여 신청", signed:"입금 대기", waiting:"확인 중", confirmed:"입금 확인 완료", guestPending:"신규 신청 완료", pending:"재참여 신청 완료", approved:"참여 확정", settings:"기수 설정", payments:"입금 관리", applications:"신청서 검토", newApproved:"신규 승인 후", returningApproved:"재참여 승인 후", transition:"회원 전환 안내", roster:"전환 예정 명단" };
 
 export default async function Preview({ searchParams }: { searchParams: Promise<{view?: string; cohort?: string}> }) {
   if (process.env.NODE_ENV !== "development") notFound();
@@ -65,7 +65,7 @@ export default async function Preview({ searchParams }: { searchParams: Promise<
   }
   const approved = view === "newApproved" || view === "returningApproved";
   const returning = view !== "newApproved";
-  const info: Reapply = view === "open" ? {...terms,state:"open",name:payment.name} : {...payment,state:view as "waiting" | "confirmed" | "pending" | "approved"};
+  const info: Reapply = view === "open" || view === "signed" ? {...terms,state:"open",name:payment.name,phone:payment.phone,signed_at:view === "signed" ? payment.requested_at : undefined} : {...payment,state:view as "waiting" | "confirmed" | "pending" | "approved"};
   return <div className="mx-auto max-w-5xl space-y-6 px-4 py-10">
     <p className="rounded-2xl bg-[var(--sand)] p-4">로컬 미리보기 · 실제 계좌이므로 입금하지 마세요. 일정과 회원은 예시이며 저장과 메일 발송은 되지 않습니다.</p>
     <nav className="flex flex-wrap gap-2" aria-label="재참여 미리보기">
@@ -75,8 +75,8 @@ export default async function Preview({ searchParams }: { searchParams: Promise<
     {view === "approved" || view === "pending" || view === "guestPending" ? <div className="py-6">
       <ApplicationReceipt cohort={terms.cohort} group={group} fee={terms.fee} name={view === "guestPending" ? "이예시" : "김예시"} returning={view !== "guestPending"} approved={view === "approved"} />
     </div> :
-      view === "payments" ? <PaymentList rows={[{...payment,source:"신규",name:"예시 신규",email:null,phone:null},confirmed,{...confirmed,id:"three",application_id:1,status:"pending",name:"예시 셋",payer:"예시 셋"},
-        {...confirmed,id:"four",application_id:2,status:"approved",name:"예시 넷",payer:"예시 넷"}]} focus="one" preview /> :
+      view === "payments" ? <PaymentList rows={[{...payment,id:"signup",awaiting_payment:true,signed_at:payment.requested_at},{...payment,source:"신규",name:"예시 신규",email:null,phone:null},confirmed,{...confirmed,id:"three",application_id:1,status:"pending",name:"예시 셋",payer:"예시 셋"},
+        {...confirmed,id:"four",application_id:2,status:"approved",name:"예시 넷",payer:"예시 넷"}]} focus="signup" preview /> :
       (view === "applications" || approved) ? <fieldset disabled={!approved} className="min-w-0"><ApplicationReviewList key={view} focus={1} totals={[]} applications={[{
         id:1,preview:true,name:returning ? "예시 셋" : "예시 신규",email:payment.email,phone:payment.phone,cohort:"2기",active_cohort:returning ? "1기" : null,returning_member:returning,
         paid:true,scheduled:approved && returning,birth_year:1990,referral_sources:null,referral_other:null,message:"",status:approved ? "approved" : "pending",admin_note:"",

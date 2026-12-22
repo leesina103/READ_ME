@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
-import { formatSeoulDateTime, formatPhone } from "@/lib/admin/format";
+import { formatSeoulDate, formatSeoulDateTime, formatPhone } from "@/lib/admin/format";
 import { managePayment, saveTerms } from "@/app/membership/reapply-actions";
 import { AdminLinkCopyButton, ConfirmationCopyButton } from "@/components/AdminLinkCopyButton";
-import { applicationPath, type Payment, type Terms } from "@/lib/membership/reapply";
+import { applicationPath, invitationPath, type Payment, type Terms } from "@/lib/membership/reapply";
 import { submitWithoutReset } from "@/lib/submitWithoutReset";
 
 const input = "block w-full min-w-0 rounded-xl border border-[var(--line)] bg-[var(--cream)] p-3 mt-2";
@@ -63,8 +63,31 @@ export function ReapplySettings({ cohort, settings, defaults, preview = false }:
   </section>;
 }
 
-const stages = ["전체","입금 확인 대기","신청서 작성 대기","신청서 제출","참여 확정"];
-const stage = (row: Payment) => row.status === "approved" ? 4 : row.application_id ? 3 : row.confirmed_at ? 2 : 1;
+const stages = ["전체","입금 대기","입금 확인 대기","신청서 작성 대기","신청서 제출","참여 확정"];
+const stage = (row: Payment) => row.awaiting_payment ? 1 : row.status === "approved" ? 5 : row.application_id ? 4 : row.confirmed_at ? 3 : 2;
+
+function SignupCard({ item, focused }: { item: Payment; focused: boolean }) {
+  const [days,setDays] = useState(3);
+  const signed = item.signed_at!;
+  const due = formatSeoulDate(new Date(Date.parse(signed) + days * 86400000).toISOString());
+  const amount = item.fee.toLocaleString("ko-KR") + "원";
+  return <details className={card} open={focused}>
+    <summary className="cursor-pointer leading-7">
+      <strong>{item.name} · 재참여 신청</strong>　{item.source} → {item.cohort}
+      <span className="block text-sm text-[var(--forest)]">입금 대기 · {amount} · {formatSeoulDateTime(signed)}</span>
+    </summary>
+    <p>연락처 {formatPhone(item.phone ?? "")}</p>
+    <label className="block">문자에 넣을 입금 기한
+      <select className={input} value={days} onChange={e => setDays(Number(e.target.value))}>
+        <option value={2}>신청 2일 후</option><option value={3}>신청 3일 후</option>
+      </select>
+    </label>
+    <p>입금 기한 {due} 밤 11시 59분까지</p>
+    <AdminLinkCopyButton key={days} path={invitationPath(item.cohort) + "#registration"} label="입금 안내 문자 복사"
+      messageBody={item.name + "님, READ ME " + item.cohort + " 재참여 신청을 받았습니다.\n" + due + " 밤 11시 59분까지 참가비 " + amount + "을 입금해 주세요.\n기존 계정으로 로그인한 뒤 아래 초대장에서 계좌를 확인하고, 입금 후 ‘입금했어요’를 눌러 주세요."} />
+    <p className="text-sm">기한 선택은 복사할 문자에만 반영돼요. 복사한 문자를 직접 보내 주세요.</p>
+  </details>;
+}
 
 function PaymentCard({ row: item, focused, onPreview }: { row: Payment; focused: boolean; onPreview?: (item: Payment) => void }) {
   const [message,action,pending] = useActionState(managePayment,"");
@@ -77,6 +100,7 @@ function PaymentCard({ row: item, focused, onPreview }: { row: Payment; focused:
       <strong>{item.name} · 입금자 {item.payer}</strong>　{item.source} → {item.cohort}
       <span className="block text-sm text-[var(--forest)]">{stages[stage(item)]} · {item.fee.toLocaleString("ko-KR")}원 · {formatSeoulDateTime(item.requested_at)}</span>
     </summary>
+    {item.signed_at && <p>재참여 신청 {formatSeoulDateTime(item.signed_at)}</p>}
     {item.email && <p>{item.email}{item.phone && " · " + formatPhone(item.phone)}</p>}
     {item.confirmed_at && !item.application_id && (preview || !guest || item.application_token) && <div>
       <p className="mb-2">{guest ? "인터뷰 기록과 입금자명을 대조하고 본인에게만 전용 링크를 문자로 보내 주세요." : "기존 계정으로 로그인해 작성하는 링크입니다. 문자로 보내 주세요."}</p>
@@ -122,7 +146,7 @@ export function PaymentList({ rows, focus, preview = false }: { rows: Payment[];
     <h2 className="text-xl font-semibold">입금 관리</h2>
     {!!rows.length && <label className="block max-w-52">신청 기수<select className={input} value={cohort} onChange={e => {setCohort(e.target.value); setFilter(0);}}>{cohorts.map(c => <option key={c}>{c}</option>)}</select></label>}
     <div className="flex flex-wrap gap-2">{stages.map((label,i) => <button key={i} aria-pressed={filter === i} onClick={() => setFilter(i)} className={filter === i ? "button button--primary" : "button button--ghost"}>{label} {list.filter(r => !i || stage(r) === i).length}</button>)}</div>
-    {visible.map(row => <PaymentCard key={row.id} row={row} focused={row === selected}
+    {visible.map(row => row.awaiting_payment ? <SignupCard key={row.id} item={row} focused={row === selected} /> : <PaymentCard key={row.id} row={row} focused={row === selected}
       onPreview={preview ? updated => setSamples(old => old.map(r => r.id === updated.id ? updated : r)) : undefined} />)}
     {!visible.length && <p>해당하는 입금 확인 요청이 없습니다.</p>}
   </section>;
