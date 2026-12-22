@@ -25,15 +25,7 @@ export async function checkBrowser(page, env, checks) {
     await page.getByRole('button', { name: '로그인', exact: true }).waitFor();
   });
 
-  await check('로그인', async () => {
-    await page.goto(site + '/login?next=%2Fmy');
-    await page.locator('[name=email]').fill(env.MONITOR_TEST_EMAIL);
-    await page.locator('[name=password]').fill(env.MONITOR_TEST_PASSWORD);
-    await page.getByRole('button', { name: '로그인', exact: true }).click();
-    await page.waitForURL(url => url.pathname === '/my');
-    await page.getByRole('heading', { name: /님의 서재/ }).waitFor();
-  });
-
+  // 회원은 멤버십으로 이동하므로 로그인 전에 예약 화면을 확인합니다.
   await check('예약 시간 선택', async () => {
     await page.goto(site + '/interview/apply');
     await page.getByRole('heading', { name: '인터뷰 예약', exact: true }).waitFor();
@@ -50,6 +42,15 @@ export async function checkBrowser(page, env, checks) {
     await time.locator('..').click();
     assert.ok(await time.isChecked());
     assert.equal(await page.locator('input[name=slotId]').inputValue(), await time.inputValue());
+  });
+
+  await check('로그인', async () => {
+    await page.goto(site + '/login?next=%2Fmy');
+    await page.locator('[name=email]').fill(env.MONITOR_TEST_EMAIL);
+    await page.locator('[name=password]').fill(env.MONITOR_TEST_PASSWORD);
+    await page.getByRole('button', { name: '로그인', exact: true }).click();
+    await page.waitForURL(url => url.pathname === '/my');
+    await page.getByRole('heading', { name: /님의 서재/ }).waitFor();
   });
 
   if (checks['로그인'] !== 'passed') return;

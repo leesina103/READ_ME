@@ -20,7 +20,7 @@ export async function monitor(env, input, fetcher = fetch) {
   const recent = latest?.status === 'passed' && now >= Date.parse(latest.checkedAt) && now - Date.parse(latest.checkedAt) < 168 * 3600000;
   if (input.status === 'skipped_recent_success' && !recent) throw new Error('최근 성공 기록 없음');
   const result = { status: input.status, checkedAt: new Date(now).toISOString(), stage };
-  const names = ['로그인', '예약 시간 선택', '토크방', '로그아웃·재접근 제한'];
+  const names = ['예약 시간 선택', '로그인', '토크방', '로그아웃·재접근 제한'];
   if (Object.hasOwn(input.checks ?? {}, '가입 인증 안내')) names.unshift('가입 인증 안내');
   const labelsByCheck = { passed: '통과', failed: '실패', pending: '미실행', no_slots: '선택 가능한 시간 없음', weeks_locked: '첫 만남 입장 확인 · 주차 질문 공개 전' };
   if (input.checks !== undefined) {

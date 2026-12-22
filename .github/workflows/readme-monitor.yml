@@ -21,7 +21,7 @@ jobs:
           node-version: '22'
       - name: 고정된 점검 패키지 설치
         run: npm ci --ignore-scripts --prefix scripts/server-monitor
-      - name: 가입 안내·로그인·예약 시간 선택·토크방 점검 및 결과 전달
+      - name: 가입 안내·비회원 예약 시간 선택·로그인·토크방·로그아웃 점검 및 결과 전달
         if: always()
         run: node scripts/server-monitor/run.mjs
         env:
