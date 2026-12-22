@@ -52,3 +52,9 @@ export const membershipInvitations: Readonly<Record<string, MembershipInvitation
   refundPolicy: "기수 시작 8일 전까지: 전액 환불\n기수 시작 7일 전부터 1일 전까지: 참가비의 50% 환불\n기수 시작일부터: 환불 불가"
   }
 };
+
+const first = membershipInvitations["1"];
+export const secondCohortPayment = {
+  bank: first.bank, account: first.account, holder: first.accountHolder,
+  refund: first.refundPolicy, fee: 120000
+};

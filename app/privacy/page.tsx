@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 const sections = [
-  ["interview", "인터뷰 예약"], ["application", "가입 신청"], ["membership", "회원 활동"],
+  ["interview", "인터뷰 예약"], ["payment", "입금 확인"], ["application", "가입 신청"], ["membership", "회원 활동"],
   ["retention", "보관과 파기"], ["services", "외부 서비스"], ["rights", "권리와 문의"]
 ];
 
@@ -31,6 +31,11 @@ export default function PrivacyPage() {
           <h2>인터뷰 예약</h2>
           <PrivacyDetails kind="interview" />
           <p>동의를 거부할 수 있습니다. 이름과 연락처 등 필수 정보가 없으면 인터뷰를 예약할 수 없습니다. 참석 기록에 오류가 있으면 운영자에게 정정을 요청해 주세요.</p>
+        </section>
+        <section id="payment">
+          <h2>입금 확인</h2>
+          <PrivacyDetails kind="payment" />
+          <p>동의를 거부할 수 있습니다. 동의하지 않으면 웹에서 입금 확인을 요청할 수 없습니다.</p>
         </section>
         <section id="application">
           <h2>가입 신청</h2>

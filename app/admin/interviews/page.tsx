@@ -82,8 +82,6 @@ export default async function AdminInterviewsPage({ searchParams }: { searchPara
   }
 
   const now = new Date();
-  const nextGroups = supabase && currentMeeting.membershipApplicationsOpen
-    ? await supabase.rpc("membership_group_options", { p_cohort: currentMeeting.nextCohort }) : null;
   const todayKey = seoulDateKey(now.toISOString());
   const { date } = await searchParams;
   const selectedDate = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= todayKey
@@ -116,7 +114,7 @@ export default async function AdminInterviewsPage({ searchParams }: { searchPara
           <p className="mt-4 max-w-2xl text-[var(--muted)]">예약된 인터뷰를 날짜별로 보여줍니다. 취소된 예약에는 취소선이 표시됩니다. 끝난 인터뷰는 다음 날부터 아래 지난 목록으로 이동합니다. 시간은 모두 한국 시간입니다.</p>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--muted)]">‘관리 링크 복사’를 눌러 예약자에게 문자로 보내 주세요. 예약자는 해당 링크에서 인터뷰 시작 전까지 일정을 변경·취소할 수 있습니다.</p>
           {currentMeeting.membershipApplicationsOpen && <div className="mt-4"><AdminLinkCopyButton path={`/membership/apply/${cohortNumberFromName(currentMeeting.cohort)}`} label={`${currentMeeting.cohort} 가입 신청서 링크 복사`} /></div>}
-          {!!nextGroups?.data?.length && <div className="mt-4"><AdminLinkCopyButton path={`/membership/apply/${cohortNumberFromName(currentMeeting.nextCohort)}`} label={`${currentMeeting.nextCohort} 가입 신청서 링크 복사`} /></div>}
+          <Link className="button button--ghost mt-4" href="/admin/applications?tab=payments">{currentMeeting.nextCohort} 입금 관리로 이동</Link>
         </div>
         <div className="flex items-center gap-3 rounded-2xl bg-[var(--sage)] px-5 py-4">
           <CalendarClock className="text-[var(--forest)]" size={20} />

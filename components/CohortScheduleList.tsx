@@ -80,8 +80,8 @@ function CohortScheduleCard({ cohort, now, count }: { cohort?: CohortSchedule; n
       <label className="mt-5 flex items-start gap-3 text-sm">
         <input type="checkbox" name="applicationOpen" defaultChecked={cohort?.application_open ?? false} className="mt-1 size-4 accent-[var(--forest)]" />
         <span>
-          <span className="font-medium">가입 신청 접수 중</span>
-          <span className="mt-1 block text-xs leading-5 text-[var(--muted)]">체크한 기수만 가입 신청서를 받습니다. 사이트에 공개된 신청서의 기수는 코드에서 정하므로 함께 맞춰야 합니다.</span>
+          <span className="font-medium">가입 신청서 접수 중</span>
+          <span className="mt-1 block text-xs leading-5 text-[var(--muted)]">입금 확인 후 작성하는 가입 신청서를 엽니다. 인터뷰 예약과 재참여 신청은 모집 기간에 맞춰 함께 열립니다.</span>
         </span>
       </label>
 

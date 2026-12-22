@@ -69,7 +69,7 @@ export async function reviewMembershipApplicationAction(
   revalidatePath("/membership", "layout");
   return {
     status: "success",
-    message: decision === "approved" ? "승인했습니다. 재참여 회원은 현재 기수가 끝나면 자동으로 전환됩니다." : "신청을 거절 처리했습니다."
+    message: decision === "approved" ? "승인했습니다. 안내 문자를 복사해 직접 보내 주세요." : "신청을 거절 처리했습니다."
   };
 }
 

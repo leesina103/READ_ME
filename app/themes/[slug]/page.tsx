@@ -1,3 +1,4 @@
+import { RecruitmentLink } from "@/components/RecruitmentLink";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -106,7 +107,7 @@ export default async function ThemePage({ params }: ThemePageProps) {
           <div className="theme-detail-footer__actions">
             {showBooks ? (
               <>
-                <Link href={isNextTheme ? currentMeeting.applyHref : "/themes/self"} className="button button--primary">{isNextTheme ? currentMeeting.applyLabel : "2기 도서 보기"} <ArrowRight size={15} /></Link>
+                {isNextTheme ? <RecruitmentLink className="button button--primary" /> : <Link href="/themes/self" className="button button--primary">2기 도서 보기 <ArrowRight size={15} /></Link>}
                 <Link href="/meeting" className="button button--ghost">{currentMeeting.meetingLabel}</Link>
               </>
             ) : (

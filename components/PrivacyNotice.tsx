@@ -10,6 +10,12 @@ const notices = {
     purpose: "인터뷰 일정 관리, 문자 안내, 결과 안내와 무단 불참 시 신청 제한",
     period: "취소 처리 또는 결과 안내와 관련 문의 처리가 끝날 때까지 보관합니다. 무단 불참 시 전화번호와 불참일은 불참일로부터 3개월간 재예약과 가입 신청을 제한하는 데 사용합니다."
   },
+  payment: {
+    title: "입금 확인 요청",
+    items: "이름, 입금자명, 신청 기수, 회비, 입금 확인 요청 및 처리 일시",
+    purpose: "입금 내역 대조, 가입 신청서 안내, 회비 정산과 환불 처리",
+    period: "해당 기수의 회비 정산과 환불 처리가 끝날 때까지 보관합니다."
+  },
   application: {
     title: "가입 신청",
     items: "이름, 이메일, 전화번호, 출생연도, 신청 기수와 선택한 모임",
@@ -41,8 +47,8 @@ export function PrivacyNotice({ kind }: { kind: NoticeKind }) {
       <legend className="sr-only">{notices[kind].title} 개인정보 수집·이용</legend>
       <div className="flex flex-wrap items-center gap-x-4 pl-6">
         <label className="-ml-6 flex min-h-11 cursor-pointer items-center gap-2 font-semibold">
-          <input className="m-0 size-4 shrink-0 accent-[var(--forest)]" type="checkbox" name="privacyConsent" required />
-          <span>[필수] 개인정보 수집·이용에 동의합니다.</span>
+          <input className="m-0 size-4 shrink-0 accent-[var(--forest)]" type="checkbox" name={kind === "payment" ? "consent" : "privacyConsent"} required />
+          <span>{kind === "payment" ? "[필수] 개인정보 수집·이용 동의" : "[필수] 개인정보 수집·이용에 동의합니다."}</span>
         </label>
         <button type="button" aria-expanded={open} aria-controls="privacy-details"
           className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm leading-6 text-[var(--forest)]"

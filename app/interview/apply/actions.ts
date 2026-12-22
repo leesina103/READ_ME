@@ -1,5 +1,6 @@
 "use server";
 
+import { getHeaderState, recruitmentOpen } from "@/lib/supabase/header-state";
 import { revalidatePath } from "next/cache";
 import {
   sendInterviewConfirmation,
@@ -52,6 +53,8 @@ export async function submitInterviewApplicationAction(
     return { status: "error", message: "예약 저장소 연결이 필요합니다." };
   }
 
+  if ((await getHeaderState()).isMember) return { status: "error", message: "기존 회원은 재참여 신청을 이용해 주세요." };
+  if (!(await recruitmentOpen())) return { status: "error", message: "지금은 인터뷰 예약을 받지 않아요. 모집 기간을 확인해 주세요." };
   const admin = applicationClient();
   if (!admin) return { status: "error", message: "지금은 요청을 처리할 수 없어요. 운영진에게 문의해 주세요." };
   const allowed = await takeQuota(admin, "interview");

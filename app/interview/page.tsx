@@ -1,3 +1,4 @@
+import { RecruitmentLink } from "@/components/RecruitmentLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -91,7 +92,7 @@ export default function InterviewPage() {
             <h1>서로를 고르는 대신,<br /><span>대화를 준비합니다.</span></h1>
             <p className="interview-hero__lead">READ ME 인터뷰는 잘 준비된 답을 확인하는 자리가 아닙니다.<br />함께 읽고 말하는 방식이 서로에게 편안할지 알아보는 짧은 사전 대화입니다.</p>
             <div className="button-row">
-              <Link href={currentMeeting.applyHref} className="button button--primary">{currentMeeting.applyLabel} <ArrowRight size={15} /></Link>
+              <RecruitmentLink className="button button--primary" />
             </div>
           </div>
           <aside className="interview-brief" aria-label="인터뷰 기본 안내">
@@ -193,7 +194,7 @@ export default function InterviewPage() {
       </section>
 
       <section className="section cta-section">
-        <div className="section-shell"><div className="cta-card"><HeartHandshake size={34}/><p className="eyebrow">READY TO TALK?</p><h2>한 권의 책보다 먼저,<br />서로의 태도를 만나요.</h2><p>{currentMeeting.newsMessage}</p><div className="cta-actions"><Link href={currentMeeting.applyHref} className="button button--light">{currentMeeting.applyLabel} <ArrowRight size={16}/></Link><Link href="/themes/self" className="button button--outline-light">2기 도서 보기</Link></div></div></div>
+        <div className="section-shell"><div className="cta-card"><HeartHandshake size={34}/><p className="eyebrow">READY TO TALK?</p><h2>한 권의 책보다 먼저,<br />서로의 태도를 만나요.</h2><p>{currentMeeting.newsMessage}</p><div className="cta-actions"><RecruitmentLink className="button button--light" /><Link href="/themes/self" className="button button--outline-light">2기 도서 보기</Link></div></div></div>
       </section>
     </main>
   );

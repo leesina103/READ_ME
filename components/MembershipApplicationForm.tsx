@@ -1,9 +1,11 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { ApplicationReceipt } from "./ApplicationReceipt";
 import { PrivacyNotice } from "@/components/PrivacyNotice";
 import { submitWithoutReset } from "@/lib/submitWithoutReset";
 import { MembershipGroupDetails } from "@/components/MembershipGroupDetails";
+import type { ReturningDetails } from "@/lib/membership/reapply";
 import type { MembershipGroupOption } from "@/lib/membership/groupSelection";
 import { referralSources } from "@/lib/membership/referral";
 import {
@@ -16,22 +18,34 @@ const initialState: MembershipApplicationState = { status: "idle", message: "" }
 type MembershipApplicationFormProps = {
   cohort: string;
   email?: string;
+  returning?: ReturningDetails;
+  payment?: string;
   groups: MembershipGroupOption[];
   preview?: boolean;
+  fee?: number;
+  children?: React.ReactNode;
 };
 
-export function MembershipApplicationForm({ cohort, groups, email, preview = false }: MembershipApplicationFormProps) {
+export function MembershipApplicationForm({ cohort, groups, email, returning, payment, fee, children, preview = false }: MembershipApplicationFormProps) {
   const [state, formAction, pending] = useActionState(submitMembershipApplicationAction, initialState);
   const [groupId, setGroupId] = useState("");
   const [selectedSources, setSelectedSources] = useState<string[]>([]);
 
+  const selected = state.submitted && groups.find(group => group.id === state.submitted?.groupId);
+  if (state.status === "success" && state.submitted && selected && typeof fee === "number") {
+    return <div ref={node => { if (node) node.focus(); }} tabIndex={-1} className="outline-none">
+      <ApplicationReceipt cohort={cohort} name={state.submitted.name} group={selected} fee={fee} returning={!!returning} />
+    </div>;
+  }
+  const details = state.status === "success" ? undefined : returning;
   return (
-    <form
+    <>{children}<form
       key={state.status === "success" ? "submitted" : "application"}
       action={preview ? undefined : formAction}
       onSubmit={preview ? event => event.preventDefault() : submitWithoutReset(formAction)}
       className="mt-10 space-y-5"
     >
+      {payment && <input type="hidden" name="payment" value={payment} />}
       <input type="hidden" name="cohort" value={cohort} />
       <fieldset disabled={pending || state.status === "success"} className="min-w-0 space-y-3">
         <legend className="text-lg font-semibold">참여할 일정 선택</legend>
@@ -44,8 +58,10 @@ export function MembershipApplicationForm({ cohort, groups, email, preview = fal
       <label className="block text-sm font-medium">
         이름
         <input
-          className="mt-2 w-full rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-3 outline-none focus:border-[var(--forest)]"
+          className="mt-2 w-full rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-3 outline-none focus:border-[var(--forest)] read-only:bg-[var(--sand)]"
           name="name"
+          defaultValue={details?.name ?? ""}
+          readOnly={!!details?.name}
           autoComplete="name"
           minLength={2}
           maxLength={30}
@@ -56,7 +72,7 @@ export function MembershipApplicationForm({ cohort, groups, email, preview = fal
       <label className="block text-sm font-medium">
         이메일
         <input
-          className="mt-2 w-full rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-3 outline-none focus:border-[var(--forest)]"
+          className="mt-2 w-full rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-3 outline-none focus:border-[var(--forest)] read-only:bg-[var(--sand)]"
           type="email"
           name="email"
           defaultValue={state.status === "success" ? "" : email}
@@ -73,19 +89,22 @@ export function MembershipApplicationForm({ cohort, groups, email, preview = fal
           className="mt-2 w-full rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-3 outline-none focus:border-[var(--forest)]"
           type="tel"
           name="phone"
+          defaultValue={details?.phone ?? ""}
           autoComplete="tel"
           maxLength={20}
           required
           placeholder="010-1234-5678"
           aria-describedby="application-phone-help"
         />
-        <span id="application-phone-help" className="mt-2 block text-sm font-normal text-[var(--muted)]">참여 안내를 문자로 보내드려요.</span>
+        <span id="application-phone-help" className="mt-2 block text-sm font-normal text-[var(--muted)]">{returning ? "참여 안내를 받을 번호를 확인하고, 바뀌었다면 수정해 주세요." : "참여 안내를 문자로 보내드려요."}</span>
       </label>
       <label className="block text-sm font-medium">
         출생연도
         <input
-          className="mt-2 w-full rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-3 outline-none focus:border-[var(--forest)]"
+          className="mt-2 w-full rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-3 outline-none focus:border-[var(--forest)] read-only:bg-[var(--sand)]"
           name="birthYear"
+          defaultValue={details?.birthYear ?? ""}
+          readOnly={!!details?.birthYear}
           inputMode="numeric"
           autoComplete="bday-year"
           pattern="[0-9]{4}"
@@ -103,7 +122,7 @@ export function MembershipApplicationForm({ cohort, groups, email, preview = fal
           readOnly
         />
       </label>
-      <fieldset id="referral" disabled={pending || state.status === "success"} className="min-w-0 scroll-mt-28 space-y-3">
+      {!returning && <fieldset id="referral" disabled={pending || state.status === "success"} className="min-w-0 scroll-mt-28 space-y-3">
         <legend className="text-sm font-medium">READ ME를 어디서 알게 되셨나요?</legend>
         <div className="grid grid-cols-2 gap-3 max-[820px]:grid-cols-1 max-[430px]:gap-2">
           {referralSources.map((source, index) => (
@@ -132,7 +151,7 @@ export function MembershipApplicationForm({ cohort, groups, email, preview = fal
               className="mt-2 w-full rounded-2xl border border-[var(--line)] bg-[var(--paper)] px-4 py-3 outline-none focus:border-[var(--forest)]" />
           </label>
         )}
-      </fieldset>
+      </fieldset>}
       <label className="block text-sm font-medium">
         남기고 싶은 말 <span className="font-normal text-[var(--muted)]">(선택)</span>
         <textarea
@@ -156,6 +175,6 @@ export function MembershipApplicationForm({ cohort, groups, email, preview = fal
       >
         {pending ? "신청 중..." : state.status === "success" ? "신청 완료" : "가입 신청서 보내기"}
       </button>
-    </form>
+    </form></>
   );
 }

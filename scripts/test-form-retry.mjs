@@ -23,13 +23,22 @@ let booking, limited, notifications, quotaKeys;
 const token = "00000000-0000-4000-8000-000000000012";
 let schedules = [], scheduleRequests;
 let deleted, deleteRequests;
+// node scripts/test-form-retry.mjs --reapply 로 재참여 흐름만 확인합니다.
+const approvalOnly = process.argv.includes("--approval");
+// node scripts/test-form-retry.mjs --reapply-login 으로 입금 확인 전후의 로그인 이동만 검증합니다.
+const loginOnly = process.argv.includes("--reapply-login");
+const reapply = loginOnly || approvalOnly || process.argv.includes("--reapply");
+let missingDetails = false;
+let terms, payment, scheduleReady = !reapply;
+const invitationTerms = () => terms && terms.opens <= "2026-12-21" ? {...terms,report_only:!recruiting()} : null;
+const recruiting = () => !reapply || !!terms && terms.opens <= "2026-12-21" && terms.closes >= "2026-12-21";
 let application, guideGroup, noShow = false, resources = [];
 const answer = { question_number: 1, user_id: user.id, display_name: "테스트", content: "내 기존 답변", updated_at: new Date().toISOString() };
 const api = createServer(async (req, res) => {
   const path = req.url.split("?")[0].split("/").at(-1);
   res.setHeader("Content-Type", "application/json");
   const send = value => res.end(JSON.stringify(value));
-  if (["book_interview_with_management","submit_membership_application_with_referral","submit_membership_application","manage_interview_booking","take_application_quota"].includes(path)) {
+  if (["book_interview_with_management","submit_invited_application","manage_interview_booking","take_application_quota"].includes(path)) {
     assert.equal(req.headers.apikey, "local-secret");
   }
   switch (path) {
@@ -76,6 +85,51 @@ const api = createServer(async (req, res) => {
       else schedules.push(row);
       return send(null);
     }
+    case "recruitment_open": return send(recruiting());
+    case "application_receipt": {
+      let raw = "";
+      for await (const chunk of req) raw += chunk;
+      assert.equal(req.headers.apikey,"local-secret");
+      const {p_user,p_payment} = JSON.parse(raw);
+      if (!payment?.confirmed_at) return send(null);
+      if (!p_user) return send(!application && payment.application_token === p_payment ? {fee:payment.fee} : null);
+      assert.equal(p_user,user.id);
+      return send(["pending","approved"].includes(application?.status) ? {approved:application.status==="approved",fee:payment.fee,name:application.name,group:groups.find(g=>g.id===application.group_id)} : null);
+    }
+    case "invitation_terms": return send(invitationTerms());
+    case "reapply_settings":
+    case "report_guest_payment":
+    case "report_reapply":
+    case "my_reapply":
+    case "admin_reapply": {
+      let raw = "";
+      for await (const chunk of req) raw += chunk;
+      const data = JSON.parse(raw || "{}");
+      if (path === "reapply_settings") {
+        if (req.method === "POST") terms = data;
+        return send(terms ? [terms] : []);
+      }
+      if (path === "my_reapply") return send(!reapply ? { state:"confirmed", cohort:"2기" } :
+        payment ? { ...payment, defaults:missingDetails ? {name:"검증 회원"} : {name:"검증 회원",phone:"01011112222",birthYear:1990}, state: application?.status ?? (payment.confirmed_at ? (scheduleReady ? "confirmed" : "scheduling") : "waiting") } :
+        invitationTerms() ? { ...invitationTerms(), state:"open", name:"검증 회원" } : null);
+      if (path === "report_reapply" || path === "report_guest_payment") {
+        assert.equal(data.p_account,terms.account);
+        payment = { id:token, source:"1기", cohort:"2기", payer:data.p_payer, fee:terms.fee, name:"검증 회원",
+          requested_at:new Date().toISOString(), email:user.email, phone:"01012345678", note:"" };
+        if(path==="report_guest_payment") {
+          assert.ok(data.p_request && !("p_email" in data));
+          Object.assign(payment,{source:"신규",name:data.p_name,email:null,phone:null});
+        }
+        return send(payment);
+      }
+      if (data.p_action === "count") return send(payment && !payment.confirmed_at ? 1 : 0);
+      if (!payment) return send([]);
+      if (data.p_action === "confirm") Object.assign(payment,{confirmed_at:new Date().toISOString(),application_token:payment.source==="신규"?crypto.randomUUID():null});
+      if (data.p_action === "undo") Object.assign(payment,{confirmed_at:null,application_token:null});
+      if (data.p_action === "note") payment.note = data.p_note;
+      return send([{...payment, application_id:application?.id,status:application?.status}]);
+    }
+    case "token": return send({access_token:"test",refresh_token:"test",expires_in:3600,token_type:"bearer",user});
     case "user": return send(user);
     case "profiles": {
       const profile = { display_name: "테스트", cohort: "1기", onboarding_completed_at: "2026-01-01" };
@@ -123,8 +177,8 @@ const api = createServer(async (req, res) => {
       deleted = true;
       return send(null);
     case "membership_staff_context": return send({ role: "member", cohorts: [] });
-    case "community_posts": return send([post]);
-    case "membership_group_options": return send(groups);
+    case "community_posts": return send(post ? [post] : []);
+    case "membership_group_options": return send(scheduleReady ? groups : []);
     case "admin_list_membership_applications": return send(application && !application.archived_at ? [application] : []);
     case "admin_archived_applications": return send(application?.archived_at ? [application] : []);
     case "archive_membership_application":
@@ -142,7 +196,7 @@ const api = createServer(async (req, res) => {
       for await (const chunk of req) body += chunk;
       const review = JSON.parse(body);
       application.status = review.p_decision;
-      application.scheduled = review.p_decision === "approved" && review.p_application_id === application.id;
+      application.scheduled = application.returning_member && review.p_decision === "approved" && review.p_application_id === application.id;
       return send(null);
     }
     case "cancel_cohort_transition":
@@ -175,8 +229,7 @@ const api = createServer(async (req, res) => {
     case "list_interview_calendar_slots": return send(slots);
     case "create_community_post":
     case "update_community_post":
-    case "submit_membership_application":
-    case "submit_membership_application_with_referral":
+    case "submit_invited_application":
     case "book_interview_with_management": {
       let body = "";
       for await (const chunk of req) body += chunk;
@@ -190,8 +243,24 @@ const api = createServer(async (req, res) => {
         booking = { ...slots[data.p_slot_id - 1], management_token: token, name: data.p_name, phone: "010-0000-0000", status: "booked", can_manage: true };
         return send([booking]);
       }
-      if (path.startsWith("submit_membership_application")) {
-        assert.equal(path, data.p_cohort === "1기" ? "submit_membership_application" : "submit_membership_application_with_referral");
+      if (path === "submit_invited_application") {
+        if (reapply) {
+          assert.ok(payment.confirmed_at);
+          if(payment.source==="신규"){
+            assert.equal(data.p_user,null);
+            assert.equal(data.p_payment,payment.application_token);
+            assert.equal(data.p_name,payment.name);
+            payment.email=data.p_email;
+          } else {
+            assert.equal(data.p_user,user.id);
+            assert.equal(data.p_referral_sources,null);
+            assert.equal(data.p_name,"검증 회원");
+            assert.equal(data.p_birth_year,1990);
+            assert.equal(data.p_phone,"01012345678");
+          }
+          application = { id:2, status:"pending", cohort:"2기", active_cohort:payment.source==="신규" ? null : "1기", returning_member:payment.source!=="신규",
+            name:data.p_name,email:data.p_email,group_id:data.p_group_id,created_at:new Date().toISOString() };
+        }
         return send(true);
       }
       post = { ...post, category: data.p_category, title: data.p_title, content: data.p_content,
@@ -218,13 +287,397 @@ try {
   });
   browser = await chromium.launch({ channel: "chrome" });
   for (const width of [1280, 390]) {
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const context = await browser.newContext({ viewport: { width, height: 900 } });
+    let page = await context.newPage();
     const session = { access_token: "test", refresh_token: "test", expires_at: Math.floor(Date.now()/1000) + 3600, user };
     notifications = [];
     quotaKeys = new Set();
     application = null;
     user.email = "member@example.test";
     const cookie = { name: "sb-127-auth-token", value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"), url: site };
+    if (reapply) {
+      terms = payment = null;
+      scheduleReady = false;
+      saved = [];
+      schedules = [{name:"2기",starts_at:"2027-03-01T00:00:00+09:00",ends_at:null,application_open:true,member_count:0}];
+      await page.context().addCookies([cookie]);
+      context.setDefaultTimeout(15000);
+      context.on("dialog", d => d.accept());
+      await context.addInitScript(() => { navigator.clipboard.writeText = async value => {window.copiedLink = value}; });
+      const checkText = async path => {
+        await click("안내 문자 복사");
+        await page.getByText("복사했어요. 안내할 분에게 문자로 보내 주세요.").waitFor();
+        const text = await page.evaluate(()=>window.copiedLink);
+        assert.ok(text.includes("2기 참여가 확정되었습니다."));
+        assert.ok(text.includes(path === "/signup" ? "가입 신청서에 작성한 이메일" : "기존 계정"));
+        assert.ok(text.endsWith(site + path));
+        assert.equal(await page.getByText("참여 확정 메일 재발송").count(),0);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+      };
+      const copyLink = async () => {
+        await click("가입 신청서 링크 복사");
+        await page.getByText("복사했어요. 안내할 분에게 문자로 보내 주세요.").waitFor();
+        return page.evaluate(()=>window.copiedLink);
+      };
+      const go = async path => {
+        console.log(width,path);
+        await page.close();
+        page = await context.newPage();
+        if (loginOnly) page.on("console", msg => { if (msg.type()==="error") console.error(msg.text().slice(0,320)); });
+        await page.goto(site+path,{waitUntil:"domcontentloaded", timeout:60000});
+        await page.waitForLoadState("networkidle");
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),path);
+      };
+      const click = name => page.getByRole("button",{name,exact:true}).click();
+      const fill = (name,value) => page.locator('main [name="'+name+'"]').fill(value);
+      const checkReceipt = async (guest,approved=false) => {
+        const receipt = page.getByRole("region",{name:approved?"참여 확정":"신청 완료"});
+        await receipt.getByText(approved?"참여 확정":"승인 대기",{exact:true}).waitFor();
+        await receipt.getByText(approved?"참여 내역":"신청 내역").waitFor();
+        assert.equal(await page.getByRole("heading",{name:"2기 참여 신청",exact:true}).count(),0);
+        const text = await receipt.innerText();
+        for (const value of [payment.name,payment.fee.toLocaleString("ko-KR")+"원 · 입금 확인 완료","테스트1",guest?"회원가입 방법":"참여 확정","토요일 15:00","3월 6일","4월 17일"]) assert.ok(text.includes(value),value);
+        assert.equal(await page.locator("main [name=groupId]").count(),0);
+        assert.equal(await receipt.getByRole("link",{name:approved?"멤버십 홈으로 이동":"홈으로 돌아가기"}).getAttribute("href"),approved?"/membership":"/");
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      };
+      if (!loginOnly) groups[0].meetings = [1,3,5,7].map((week_number,i)=>({week_number,starts_at:new Date(Date.UTC(2027,2,6+14*i,6)).toISOString()}));
+      const loginForApplication = async () => {
+        await page.waitForURL(site+"/login?next=%2Fmembership%2Fapply%2F2");
+        await fill("email",user.email);
+        await fill("password","local-fixture-only");
+        await page.locator('main form button[type="submit"]').click();
+      };
+      try {
+        if (loginOnly) {
+          terms = {cohort:"2기",opens:"2026-12-01",closes:"2027-01-02",deadline:"2027-01-01",fee:120000,bank:"예시은행",account:"123456",holder:"예시",refund:"테스트 규정"};
+          scheduleReady = true;
+          for (const confirmed of [false,true,false]) {
+            payment = confirmed ? {cohort:"2기",confirmed_at:new Date().toISOString()} : null;
+            await context.clearCookies();
+            await go("/membership/apply/2"+(confirmed ? "?returning=1" : ""));
+            if (!confirmed) await page.getByRole("link",{name:"기존 회원 로그인"}).click();
+            await loginForApplication();
+            const destination = confirmed ? "/membership/apply/2" : "/invitation/2#registration";
+            await page.waitForURL(site + destination,{timeout:30000});
+            const content = confirmed ? page.locator("[name=groupId]").first() : page.locator("#registration").getByText("123456",{exact:true});
+            await content.waitFor();
+            await page.reload();
+            await content.waitFor();
+            assert.equal(page.url(),site + destination);
+            console.log(width,"로그인 및 새로고침 통과",destination);
+          }
+          await context.close();
+          continue;
+        }
+        if (approvalOnly) {
+          // 입금 확인을 마친 신규·기존 회원의 신청서 제출부터 관리자 승인과 문자 복사까지 확인합니다.
+          scheduleReady = true;
+          terms = {cohort:"2기",opens:"2026-12-01",closes:"2026-12-20",fee:120000};
+          for (const guest of [false,true]) {
+            application = null;
+            payment = {id:token, source:guest?"신규":"1기",cohort:"2기",payer:"테스트입금",name:guest?"신규회원":"검증 회원",
+              fee:120000,requested_at:new Date().toISOString(),confirmed_at:new Date().toISOString(),application_token:guest?crypto.randomUUID():null,note:""};
+            missingDetails = false;
+            if (guest) await context.clearCookies();
+            await go("/membership/apply/2"+(guest?"?payment="+payment.application_token:"?returning=1"));
+            await page.locator("[name=groupId]").first().check();
+            if (guest) {
+              await fill("name",payment.name);
+              await fill("email","guest@example.test");
+              await fill("birthYear","1990");
+              await page.locator("[name=referralSources]").last().check();
+            }
+            await fill("phone","01012345678");
+            await page.locator("[name=privacyConsent]").check();
+            await click("가입 신청서 보내기");
+            await checkReceipt(guest);
+            if (!guest) {
+              scheduleReady = false;
+              await go("/membership/apply/2");
+              await checkReceipt(false);
+              await page.reload();
+              await checkReceipt(false);
+              scheduleReady = true;
+            } else {
+              await page.reload();
+              await page.getByText(/사용할 수 없는 신청서 링크/).waitFor();
+            }
+            user.app_metadata.role="admin";
+            await context.addCookies([cookie]);
+            await go("/admin/applications?tab=payments&payment="+token);
+            await page.getByText("신청서 보기").click();
+            await click("승인하고 모임 확정");
+            const path = guest ? "/signup" : "/membership";
+            await checkText(path);
+            await page.reload();
+            await checkText(path);
+            await go("/admin/applications?tab=payments&payment="+token);
+            await checkText(path);
+            delete user.app_metadata.role;
+            if (!guest) {
+              scheduleReady = false;
+              await go("/membership/apply/2");
+              await checkReceipt(false,true);
+              await page.reload();
+              await checkReceipt(false,true);
+              await page.getByRole("link",{name:"멤버십 홈으로 이동"}).click();
+              await page.waitForURL(site+"/membership");
+              scheduleReady = true;
+            }
+            console.log(width,payment.source,"승인 후 안내 문자 확인 통과");
+          }
+          await page.close();
+          continue;
+        }
+        user.app_metadata.role="admin";
+        await go("/admin/cohorts");
+        const setting = key => page.locator('#reapply [name="'+key+'"]').inputValue();
+        assert.equal(await setting("fee"),"120000");
+        assert.equal(await setting("bank"),"카카오뱅크");
+        assert.ok(await setting("account") && await setting("holder"));
+        assert.match(await setting("refund"),/기수 시작 8일 전까지: 전액 환불/);
+        for (const [key,value] of Object.entries({opens:"2026-12-01",closes:"2027-01-02",deadline:"2027-01-01",fee:"10000",bank:"예시은행",account:"123456",holder:"예시",refund:"테스트 규정"}))
+          await page.locator('#reapply [name="'+key+'"]').fill(value);
+        assert.equal(await page.locator("#reapply [name=enabled]").count(),0);
+        const save = async () => {
+          await click("모집 설정 저장");
+          await page.getByText("모집 설정을 저장했습니다.").waitFor();
+        };
+        await page.locator("#reapply [name=opens]").fill("2026-12-25");
+        await save();
+        await go("/meeting");
+        assert.equal(await page.locator('header button:disabled').filter({hasText:"2기 재참여 신청"}).count(),2);
+        await context.clearCookies();
+        await go("/interview/apply");
+        await page.getByText(/지금은 모집 기간이 아니어서/).waitFor();
+        await context.addCookies([cookie]);
+        await go("/admin/cohorts");
+        await page.locator("#reapply [name=opens]").fill("2026-12-01");
+        await save();
+        await context.clearCookies();
+        await go("/membership/apply/2");
+        assert.equal(await page.getByText(/예시은행|123456/).count(),0);
+        await page.getByRole("link",{name:"기존 회원 로그인"}).click();
+        await loginForApplication();
+        await page.waitForURL(site+"/invitation/2#registration",{timeout:60000});
+        await page.getByText("123456",{exact:true}).waitFor();
+        await page.getByText("예시은행 · 예금주 예시").waitFor();
+        await context.clearCookies();
+        await go("/meeting");
+        await page.locator('main a[href="/interview/apply"]').first().click();
+        await page.locator(".interview-calendar__header").waitFor();
+        await page.locator('[name="slotChoice"]').first().locator("..").click();
+        await fill("name","신규 회원");
+        await fill("phone","01000000000");
+        await page.locator("[name=privacyConsent]").check();
+        const reserve = page.locator('main form button[type="submit"]');
+        const savedClose = terms.closes;
+        terms.closes = "2026-12-20";
+        await reserve.click();
+        await page.getByText(/지금은 인터뷰 예약을 받지 않아요|지금은 모집 기간이 아니어서 예약 가능한 일정이 없습니다/).first().waitFor();
+        assert.equal(saved.length,0);
+        terms.closes = savedClose;
+        await reserve.click();
+        await page.getByText("인터뷰 예약을 받았습니다.").waitFor();
+        assert.equal(saved.length,1);
+        await context.addCookies([cookie]);
+        await go("/admin/cohorts");
+        assert.equal(await setting("fee"),"10000");
+        assert.equal(await setting("refund"),"테스트 규정");
+        assert.equal(await setting("account"),"123456");
+        delete user.app_metadata.role;
+        await go("/membership");
+        await page.getByRole("heading", {name:"함께 읽은 다음의 이야기"}).waitFor();
+        assert.equal(await page.locator('main a[href="/membership/apply/2"]').count(),0);
+        if(width < 820) await page.locator('summary[aria-label="주요 메뉴 열기"]').click();
+        await page.locator('header a[href="/invitation/2"]:visible').first().click();
+        await page.getByRole("heading",{name:"함께할 마음이 드셨다면."}).waitFor();
+        const refund = page.locator("#registration details");
+        assert.equal(await refund.evaluate(el=>el.open),false);
+        await refund.locator("summary").click();
+        await refund.getByText("테스트 규정").waitFor();
+        await refund.locator("summary").click();
+        assert.equal(await page.locator("#registration").getByText(/선정 도서 보기|모임 일정 안내/).count(),0);
+        assert.equal(page.url(),site+"/invitation/2");
+        await page.getByRole("link",{name:"참가비 및 입금 안내 ↓"}).click();
+        await page.waitForURL(site+"/invitation/2#registration");
+        await page.getByText("123456",{exact:true}).waitFor();
+        await page.getByText("예시은행 · 예금주 예시").waitFor();
+        terms.closes = terms.deadline = "2026-12-20";
+        await go("/meeting");
+        assert.equal(await page.locator('header button:disabled').filter({hasText:"2기 재참여 신청"}).count(),2);
+        await go("/invitation/2");
+        await page.getByText(/모집은 마감됐어요. 이미 입금/).waitFor();
+        assert.equal(await page.getByText(/먼저 입금하실 수 있고|입금 확인 요청 마감/).count(),0);
+        await click("입금했어요");
+        assert.equal(await page.getByRole("checkbox",{name:"이름과 동일"}).count(),0);
+        await fill("payer","테스트입금");
+        await click("입금 확인 요청하기");
+        await page.getByText(/입금 확인을 요청했어요/).waitFor();
+        await go("/membership/apply/2");
+        await page.getByText(/입금 확인을 요청했어요/).waitFor();
+        assert.equal(await page.locator("[name=groupId]").count(),0);
+        await go("/membership/reapply");
+        assert.equal(page.url(),site+"/invitation/2");
+        user.app_metadata.role="admin";
+        await go("/admin");
+        await page.getByText(/입금 확인 대기 1건/).click();
+        const manage = "/admin/applications?tab=payments&payment="+token;
+        await go(manage);
+        await fill("note","대조 완료");
+        await click("메모 저장");
+        await page.getByText("메모를 저장했습니다.").waitFor();
+        await go(manage);
+        assert.equal(await page.locator("textarea[name=note]").inputValue(),"대조 완료");
+        assert.equal(await page.getByText("가입 신청서 링크 복사").count(),0);
+        await click("입금 확인");
+        await page.getByText(/입금을 확인했습니다. 신청서 링크를 복사/).waitFor();
+        assert.equal(await copyLink(),site+"/membership/apply/2?returning=1");
+        await click("입금 확인 취소");
+        await page.getByText(/입금 확인을 취소했습니다/).waitFor();
+        assert.equal(await page.getByText("가입 신청서 링크 복사").count(),0);
+        await click("입금 확인");
+        await page.getByText(/입금을 확인했습니다. 신청서 링크를 복사/).waitFor();
+        delete user.app_metadata.role;
+        await go("/membership/apply/2");
+        await page.getByText(/입금을 확인했어요. 아직 선택할 수 있는 모임/).waitFor();
+        scheduleReady = true;
+        await context.clearCookies();
+        await go("/membership/apply/2");
+        assert.equal(await page.locator("[name=groupId]").count(),0);
+        assert.equal(await page.getByText(/예시은행|123456/).count(),0);
+        await context.addCookies([cookie]);
+        missingDetails = width < 820;
+        await go("/invitation/2");
+        await page.getByRole("link",{name:"가입 신청서 작성하기"}).click();
+        await page.getByText(/입금을 확인했어요. 참여할 모임을 선택/).waitFor();
+        await page.locator("[name=groupId]").first().check();
+        const field = key => page.locator("main [name="+key+"]");
+        assert.equal(await field("name").inputValue(),"검증 회원");
+        assert.equal(await field("email").inputValue(),user.email);
+        assert.equal(await field("name").isEditable(),false);
+        assert.equal(await field("email").isEditable(),false);
+        assert.equal(await field("referralSources").count(),0);
+        assert.equal(await field("phone").inputValue(),missingDetails ? "" : "01011112222");
+        assert.equal(await field("birthYear").inputValue(),missingDetails ? "" : "1990");
+        assert.equal(await field("birthYear").isEditable(),missingDetails);
+        if (missingDetails) await fill("birthYear","1990");
+        await fill("phone","01012345678");
+        await page.locator("[name=privacyConsent]").check();
+        await click("가입 신청서 보내기");
+        await checkReceipt(false);
+        await go("/membership/apply/2");
+        await checkReceipt(false);
+        user.app_metadata.role="admin";
+        await go(manage);
+        await click("신청서 제출 1");
+        assert.equal(await page.getByRole("button",{name:"참여 확정 0"}).count(),1);
+        await page.getByText("신청서 보기").click();
+        await click("승인하고 모임 확정");
+        await page.getByText(/재참여 승인 완료/).waitFor();
+        await checkText("/membership");
+        await go(manage);
+        await click("신청서 제출 0");
+        await page.getByText("해당하는 입금 확인 요청이 없습니다.").waitFor();
+        await click("참여 확정 1");
+        await page.locator("summary").filter({hasText:"테스트입금"}).waitFor();
+        await checkText("/membership");
+        delete user.app_metadata.role;
+        await go("/membership/apply/2");
+        await page.getByText(/참여가 확정됐어요/).waitFor();
+        assert.equal(application.status,"approved");
+        await go("/membership");
+        await page.locator("main").getByText(/2기 참여가 확정됐어요/).waitFor();
+        console.log(width,"재참여 설정부터 참여 확정까지 통과");
+        application = payment = null;
+        await context.clearCookies();
+        await go("/invitation/2");
+        assert.equal(await page.getByRole("link",{name:"참가비 및 입금 안내 ↓"}).count(),0);
+        await click("입금했어요");
+        await page.getByText(/모집은 마감됐어요. 초대장/).waitFor();
+        await fill("name","신규회원");
+        assert.equal(await page.locator("main [name=email]").count(),0);
+        const sameName = page.getByRole("checkbox",{name:"이름과 동일"});
+        const payer = page.locator("[name=payer]");
+        assert.ok(await sameName.isChecked());
+        assert.equal(await payer.isEditable(),false);
+        assert.equal(await payer.inputValue(),"신규회원");
+        await fill("name","신규회원님");
+        assert.equal(await payer.inputValue(),"신규회원님");
+        await sameName.uncheck();
+        assert.ok(await payer.isEditable());
+        await fill("payer","입금테스트");
+        await fill("name","신규회원님");
+        await fill("name","신규회원");
+        assert.equal(await payer.inputValue(),"입금테스트");
+        await sameName.check();
+        assert.equal(await payer.inputValue(),"신규회원");
+        assert.equal(await payer.isEditable(),false);
+        if (width < 820) await sameName.uncheck();
+        const expectedPayer = width < 820 ? "입금테스트" : "신규회원";
+        assert.equal(await payer.inputValue(),expectedPayer);
+        const consent = page.locator("[name=consent]");
+        assert.equal(await consent.isChecked(),false);
+        assert.equal(await page.locator("#privacy-details").isVisible(),false);
+        await page.locator("#privacy-notice button").click();
+        await page.locator("#privacy-details").getByText(/회비 정산과 환불 처리가 끝날 때까지/).waitFor();
+        assert.equal(await page.locator("#privacy-details a").getAttribute("href"),"/privacy#payment");
+        await page.locator("#privacy-notice button").click();
+        await consent.check();
+        await click("입금 확인 요청하기");
+        await page.getByText(/입금 확인을 요청했어요/).waitFor();
+        assert.equal(payment.source,"신규");
+        user.app_metadata.role="admin";
+        await context.addCookies([cookie]);
+        await go("/admin/interviews");
+        assert.equal(await page.getByText("2기 가입 신청서 링크 복사").count(),0);
+        await page.getByRole("link",{name:"2기 입금 관리로 이동"}).click();
+        await page.getByText("신규회원 · 입금자 "+expectedPayer).click();
+        assert.equal(await page.getByText("가입 신청서 링크 복사").count(),0);
+        await click("입금 확인");
+        await page.getByText(/입금을 확인했습니다. 신청서 링크를 복사/).waitFor();
+        const first = await copyLink();
+        await click("입금 확인 취소");
+        await page.getByText(/입금 확인을 취소했습니다/).waitFor();
+        await click("입금 확인");
+        await page.getByText(/입금을 확인했습니다. 신청서 링크를 복사/).waitFor();
+        await go(manage);
+        const link = await copyLink();
+        assert.notEqual(first,link);
+        assert.equal(link,site+"/membership/apply/2?payment="+payment.application_token);
+        delete user.app_metadata.role;
+        await context.clearCookies();
+        await go(first.slice(site.length));
+        await page.getByText(/사용할 수 없는 신청서 링크/).waitFor();
+        await go(link.slice(site.length));
+        assert.equal(await page.locator("[name=referralSources]").count(),10);
+        assert.equal(await page.locator("[name=name]").inputValue(),"");
+        await page.locator("[name=groupId]").first().check();
+        await fill("name","신규회원");
+        await fill("email","guest@example.test");
+        await fill("birthYear","1990");
+        await fill("phone","01012345678");
+        await page.locator("[name=referralSources]").last().check();
+        await page.locator("[name=privacyConsent]").check();
+        await click("가입 신청서 보내기");
+        await checkReceipt(true);
+        assert.equal(application.email,"guest@example.test");
+        user.app_metadata.role="admin";
+        await context.addCookies([cookie]);
+        await go(manage);
+        await click("신청서 제출 1");
+        await page.getByText("신청서 보기").click();
+        await click("승인하고 모임 확정");
+        await checkText("/signup");
+        await page.reload();
+        await checkText("/signup");
+        delete user.app_metadata.role;
+        console.log(width,"신규 초대장 입금 신고·확인·신청서 제출 통과");
+      } catch (err) { console.error(page.url(),(await page.locator("body").innerText()).slice(0,900)); throw err; }
+      await page.close();
+      continue;
+    }
     await page.goto(site + "/signup");
     const policy = page.locator('main a[href="/privacy#membership"]');
     assert.equal(await policy.getAttribute("target"), "_blank");
@@ -253,8 +706,6 @@ try {
       if (path.endsWith("/2")) {
         await page.context().addCookies([cookie]);
         await page.goto(site + "/interview/apply");
-        await page.waitForURL(site + "/membership");
-        await page.getByRole("link", { name: "2기 재참여 신청" }).click();
         await page.waitForURL(site + path);
       } else {
         if (path.endsWith("/apply/1") || path === "/interview/apply") {
@@ -288,13 +739,14 @@ try {
           } else await field("email").fill("guest@example.test");
           await field("birthYear").fill("1990");
           const sources = field("referralSources");
-          assert.deepEqual(await sources.evaluateAll(items => items.map(item => item.value)),
-            ["인스타그램", "에브리타임", "지인 소개", "교보문고 VORA 블로그", "북카페 블로그", "그믐", "온오프믹스", "젤록", "기타", "응답하지 않음"]);
-          assert.equal(await sources.first().evaluate(el => el.checkValidity()), false);
-          await sources.first().check();
-          await sources.last().check();
-          assert.equal(await sources.first().isChecked(), false);
-          if (path.endsWith("/2")) {
+          if (path.endsWith("/2")) assert.equal(await sources.count(),0);
+          else {
+            assert.deepEqual(await sources.evaluateAll(items => items.map(item => item.value)),
+              ["인스타그램", "에브리타임", "지인 소개", "교보문고 VORA 블로그", "북카페 블로그", "그믐", "온오프믹스", "젤록", "기타", "응답하지 않음"]);
+            assert.equal(await sources.first().evaluate(el => el.checkValidity()), false);
+            await sources.first().check();
+            await sources.last().check();
+            assert.equal(await sources.first().isChecked(), false);
             await sources.first().check();
             assert.equal(await sources.last().isChecked(), false);
             for (const name of ["교보문고 VORA 블로그", "북카페 블로그", "그믐", "온오프믹스", "젤록", "기타"]) {
@@ -359,11 +811,11 @@ try {
         await page.getByText("가입 신청서 제출이 완료됐어요.").waitFor();
         assert.equal(await field("email").inputValue(), "");
         assert.equal(saved[0].p_group_id, groups[1].id);
-        if (path.endsWith("/2")) {
+        if (!path.endsWith("/2")) {
           assert.equal(saved[0].p_referral_other, "테스트 경로");
           assert.deepEqual(saved[0].p_referral_sources, ["인스타그램", "교보문고 VORA 블로그", "북카페 블로그", "그믐", "온오프믹스", "젤록", "기타"]);
         }
-        else assert.equal("p_referral_sources" in saved[0], false);
+        else assert.equal(saved[0].p_referral_sources, null);
         assert.equal(saved[0].p_cohort, path.at(-1) + "기");
         if (path.endsWith("/2")) application = { id: 2, status: "pending", cohort: "2기", active_cohort: "1기", returning_member: true,
           name: saved[0].p_name, email: saved[0].p_email, group_id: saved[0].p_group_id, created_at: new Date().toISOString() };
@@ -626,7 +1078,7 @@ try {
     console.log(width,"이름 검색·거절·보관·복원·자료 삭제·가이드 권한 통과");
     await page.close();
   }
-  console.log("오류 후 입력 유지 및 재제출 통과");
+  if (!reapply) console.log("오류 후 입력 유지 및 재제출 통과");
 } finally {
   await browser?.close();
   next?.kill();

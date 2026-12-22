@@ -4,7 +4,7 @@ import { Noto_Sans_KR, Noto_Serif_KR } from "next/font/google";
 import "./globals.css";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
-import { getHeaderState } from "@/lib/supabase/header-state";
+import { getHeaderState, recruitmentLink } from "@/lib/supabase/header-state";
 
 const notoSansKr = Noto_Sans_KR({
   variable: "--font-sans",
@@ -42,5 +42,5 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const headerState = await getHeaderState();
 
-  return <html lang="ko" className={`${notoSansKr.variable} ${notoSerifKr.variable}`}><body><Header {...headerState} />{children}<Footer /></body></html>;
+  return <html lang="ko" className={`${notoSansKr.variable} ${notoSerifKr.variable}`}><body><Header {...headerState} recruitment={await recruitmentLink()} />{children}<Footer /></body></html>;
 }

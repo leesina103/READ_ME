@@ -10,6 +10,7 @@ import { validateReferral } from "@/lib/membership/referral";
 export type MembershipApplicationState = {
   status: "idle" | "error" | "success";
   message: string;
+  submitted?: { name: string; groupId: string };
 };
 
 const minBirthYear = 1900;
@@ -43,8 +44,6 @@ export async function submitMembershipApplicationAction(
   const privacyConsent = formData.get("privacyConsent") === "on";
   const referralSources = formData.getAll("referralSources").map((value) => typeof value === "string" ? value : "");
   const referralOther = referralSources.includes("기타") ? textValue(formData, "referralOther") : "";
-  const referralError = validateReferral(referralSources, referralOther);
-  if (referralError) return { status: "error", message: referralError };
 
   if (formData.getAll("groupId").length !== 1 || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(groupId)) {
     return { status: "error", message: "참여할 모임 하나를 선택해 주세요." };
@@ -91,6 +90,18 @@ export async function submitMembershipApplicationAction(
   if (user?.email && user.email.toLowerCase() !== email.toLowerCase()) {
     return { status: "error", message: "로그인한 계정의 이메일로 신청해 주세요. 새로고침 후 다시 시도해 주세요." };
   }
+  const member = user && cohort === currentMeeting.nextCohort
+    ? await supabase.rpc("my_reapply", { p_cohort: cohort }) : null;
+  if (member?.error) return { status: "error", message: "회원 정보를 확인하지 못했어요. 잠시 후 다시 시도해 주세요." };
+  const returning = member?.data?.state === "confirmed";
+  const previous = member?.data?.defaults;
+  if (returning && ((previous?.name && previous.name !== name) || (previous?.birthYear && previous.birthYear !== birthYear))) {
+    return { status: "error", message: "회원 정보가 달라졌어요. 신청서를 다시 열어 확인해 주세요." };
+  }
+  if (!returning) {
+    const referralError = validateReferral(referralSources, referralOther);
+    if (referralError) return { status: "error", message: referralError };
+  }
   const admin = applicationClient();
   if (!admin) return { status: "error", message: "지금은 요청을 처리할 수 없어요. 운영진에게 문의해 주세요." };
   const allowed = await takeQuota(admin, "membership");
@@ -105,13 +116,16 @@ export async function submitMembershipApplicationAction(
     p_group_id: groupId,
     p_message: message
   };
-  const { error } = !referralSources.includes("응답하지 않음")
-    ? await admin.rpc("submit_membership_application_with_referral", {
-        ...application, p_referral_sources: [...new Set(referralSources)], p_referral_other: referralOther
-      })
-    : await admin.rpc("submit_membership_application", application);
+  const { error } = await admin.rpc("submit_invited_application", {
+    p_payment: textValue(formData, "payment") || null,
+    ...application, p_user: user?.id ?? null,
+    p_referral_sources: returning || referralSources.includes("응답하지 않음") ? null : [...new Set(referralSources)],
+    p_referral_other: returning ? "" : referralOther
+  });
 
   if (error) {
+    if (error.message.includes("invitation_required")) return { status: "error", message: "문자로 받은 최신 신청서 링크를 열고 입금 확인을 요청할 때 적은 이름으로 신청해 주세요." };
+    if (error.message.includes("payment_required")) return { status: "error", message: "기존 회원은 가입하신 계정으로 로그인하고 입금 확인을 받은 뒤 신청해 주세요." };
     if (error.message.includes("interview_no_show_restricted")) return { status: "error", message: "무단 불참일로부터 3개월간 신청이 제한됩니다. 확인이 필요하면 인스타그램 DM으로 문의해 주세요." };
     if (error.message.includes("invalid_application_referral")) return { status: "error", message: "유입 경로와 기타 내용을 확인해 주세요." };
     if (error.message.includes("application_group_unavailable")) return { status: "error", message: "선택한 모임의 신청이 마감되었습니다. 새로고침 후 신청 가능한 모임을 확인해 주세요." };
@@ -133,6 +147,7 @@ export async function submitMembershipApplicationAction(
 
   return {
     status: "success",
-    message: "운영자가 신청서를 확인한 뒤 문자로 다음 단계를 안내드릴게요."
+    submitted: { name, groupId },
+    message: "운영자가 승인하면 문자로 다음 단계를 안내드릴게요."
   };
 }

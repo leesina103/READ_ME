@@ -20,6 +20,7 @@
 .paymentRefund { margin: 28px 0 0; padding: 28px 0 0; border-top: 1px solid color-mix(in srgb, var(--cream) 30%, transparent); }
 .paymentRefund h3 { margin: 0 0 16px; font-size: 1.1rem; font-weight: 700; }
 .paymentRefund ul { padding-left: 18px; margin: 0; font-size: .9rem; line-height: 1.8; }
+details.paymentRefund[open] summary { margin-bottom: 16px; }
 .paymentRefund li + li { margin-top: 8px; }
 .paymentRefund > p { color: var(--cream); font-size: .8rem; margin: 16px 0 0; }
 .bankCard { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 24px; margin-top: 28px; }

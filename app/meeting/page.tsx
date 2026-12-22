@@ -1,9 +1,11 @@
+import { RecruitmentLink } from "@/components/RecruitmentLink";
 import { CohortLabel } from "@/components/CohortLabel";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { ProgramGuide } from "@/components/ProgramGuide";
 import { FaqList } from "@/components/FaqList";
+import { invitationPath } from "@/lib/membership/reapply";
 import { currentMeeting } from "@/data/currentMeeting";
 import { currentTheme } from "@/data/themes";
 
@@ -53,7 +55,7 @@ export default function MeetingPage() {
         <p className="meeting-hero__theme">이번 기수의 주제: {currentTheme.name}</p>
         <p className="meeting-hero__question">{currentTheme.subtitle}</p>
         <p className="meeting-hero__summary">{currentTheme.summary}</p>
-        <Link href={currentMeeting.applyHref} className="button button--primary">{currentMeeting.applyLabel} <ArrowRight size={15} /></Link>
+        <RecruitmentLink className="button button--primary" />
         <div><Link href="/interview" className="text-link">인터뷰 안내 보기 <ArrowRight size={15} /></Link></div>
       </section>
 
@@ -66,7 +68,7 @@ export default function MeetingPage() {
               <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>
             ))}
           </dl>
-          <p className="meeting-facts__note">처음 참여하는 분께는 인터뷰 후 회비를 안내합니다. 기존 회원은 인터뷰 없이 <Link href="/membership" className="underline">멤버십 홈</Link>에서 가입 신청서만 작성해 주세요.<br />입금 확인 후 받은 가입 신청서에서 참여할 일정을 선택합니다. 운영자 승인으로 모임이 확정되면 기수 동안 같은 요일과 시간에 격주로 만납니다.<br />인터뷰는 {currentMeeting.interview.duration} 동안 진행되며, 결과는 {currentMeeting.interview.resultTiming} 안에 개별 안내합니다.</p>
+          <p className="meeting-facts__note">처음 참여하는 분께는 인터뷰 후 회비를 안내합니다. 기존 회원은 인터뷰 없이 재참여할 수 있어요.<br /><Link href={"/login?next=" + encodeURIComponent(invitationPath(currentMeeting.nextCohort))} className="underline">재참여 일정과 입금 안내 보기</Link><br />입금 확인 후 받은 가입 신청서에서 참여할 일정을 선택합니다. 운영자 승인으로 모임이 확정되면 기수 동안 같은 요일과 시간에 격주로 만납니다.<br />인터뷰는 {currentMeeting.interview.duration} 동안 진행되며, 결과는 {currentMeeting.interview.resultTiming} 안에 개별 안내합니다.</p>
         </div>
       </section>
 
@@ -136,7 +138,7 @@ export default function MeetingPage() {
               <p>{currentMeeting.newsMessage}</p>
               <Link href="/themes/self" className="text-link">2기 도서 보기 <ArrowRight size={15} /></Link>
             </div>
-            <Link href={currentMeeting.applyHref} className="button button--primary">{currentMeeting.applyLabel} <ArrowRight size={15} /></Link>
+            <RecruitmentLink className="button button--primary" />
           </div>
         </div>
       </section>

@@ -12,18 +12,21 @@ export const metadata: Metadata = {
 
 export default async function AdminPage() {
   const supabase = await requireAdmin("/admin");
+  let payments: number | null = null;
   let pendingApplications: number | null = null;
   let upcomingInterviews: number | null = null;
   let withdrawalCount = 0;
   let reviewCount: number | null = null;
 
   if (supabase) {
-    const [applications, interviews, disposal, withdrawals] = await Promise.all([
+    const [applications, interviews, disposal, withdrawals, requests] = await Promise.all([
       supabase.rpc("admin_list_membership_applications"),
       supabase.rpc("admin_list_interview_applications"),
       supabase.rpc("admin_disposal_overview", { p_count_only: true }),
-      supabase.rpc("admin_withdrawals", { p_count_only: true })
+      supabase.rpc("admin_withdrawals", { p_count_only: true }),
+      supabase.rpc("admin_reapply", { p_action: "count" })
     ]);
+    if (typeof requests.data === "number") payments = requests.data;
     if (typeof withdrawals.data === "number") withdrawalCount = withdrawals.data;
     if (!disposal.error && typeof disposal.data === "number") reviewCount = disposal.data;
     if (!applications.error) {
@@ -38,7 +41,7 @@ export default async function AdminPage() {
 
   const sections = [
     { href: "/admin/interviews", icon: CalendarClock, title: "인터뷰 예약", description: "예약된 인터뷰 일정과 신청자 연락처를 확인합니다.", badge: upcomingInterviews === null ? null : `다가오는 인터뷰 ${upcomingInterviews}건` },
-    { href: "/admin/applications", icon: UsersRound, title: "가입 신청 관리", description: "접수된 신청을 확인하고 승인하거나 거절합니다.", badge: pendingApplications === null ? null : `검토 대기 ${pendingApplications}건` },
+    { href: payments ? "/admin/applications?tab=payments" : "/admin/applications", icon: UsersRound, title: "가입 신청 관리", description: "신규·재참여 입금 요청을 확인하고 가입 신청을 검토합니다.", badge: pendingApplications === null ? null : `${payments === null ? "" : `입금 확인 대기 ${payments}건 · `}가입 승인 대기 ${pendingApplications}건` },
     { href: "/admin/cohorts", icon: CalendarRange, title: "기수 일정 관리", description: "기수 시작일·종료일과 가입 신청 접수 여부를 관리합니다.", badge: null },
     { href: "/admin/members", icon: ClipboardList, title: "기수 회원 명단", description: "기수별 승인 명단과 가입 상태를 확인합니다.", badge: null },
     { href: "/admin/roles", icon: UsersRound, title: "가이드 권한 관리", description: "가이드 초대와 승인, 담당 모임 배정 및 권한 해제를 관리합니다.", badge: null },

@@ -1,3 +1,4 @@
+import { RecruitmentLink } from "@/components/RecruitmentLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -224,7 +225,7 @@ export default function AboutPage() {
           <h2>나를 읽다.<br />서로를 읽다.<br />삶을 읽다.</h2>
           <p>당신의 다음 질문을 READ ME에서 만나보세요.<br />첫걸음은 편안한 인터뷰로 시작해요.</p>
           <div className="cta-actions">
-            <Link href={currentMeeting.applyHref} className="button button--light">{currentMeeting.applyLabel} <ArrowRight size={16} /></Link>
+            <RecruitmentLink className="button button--light" />
             <Link href="/meeting" className="button button--outline-light">{currentMeeting.meetingLabel}</Link>
           </div>
         </div>

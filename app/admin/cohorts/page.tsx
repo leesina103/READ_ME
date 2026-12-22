@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, CalendarRange, CalendarClock, UsersRound } from "lucide-react";
 import { CategoryTabs } from "@/components/CategoryTabs";
+import { secondCohortPayment } from "@/data/membershipInvitation";
+import { ReapplySettings } from "@/components/ReapplyAdmin";
 import { CohortScheduleList } from "@/components/CohortScheduleList";
 import { requireAdmin, supabaseNotConfiguredMessage } from "@/lib/admin/access";
 import { cohortPhase, type CohortSchedule } from "@/lib/admin/cohorts";
@@ -10,7 +12,7 @@ import { TalkGroupManager } from "@/components/TalkGroupManager";
 import { CohortGroupRoster, type CohortRosterMember } from "@/components/CohortGroupRoster";
 import type { TalkGroup, TalkMeeting, TalkMember } from "@/lib/membership/talkDeadlines";
 import type { AdminGuideRow } from "@/components/AdminGuideRoster";
-import { CohortTransitionRow, type CohortTransition } from "@/components/CohortTransitionRow";
+import { CohortTransitionList } from "@/components/CohortTransitionRow";
 
 export const metadata: Metadata = {
   title: "기수 일정 관리",
@@ -32,6 +34,7 @@ export default async function AdminCohortsPage({ searchParams }: { searchParams:
     else cohorts = (data ?? []) as CohortSchedule[];
   }
 
+  const terms = activeTab === "cohorts" && supabase ? await supabase.from("reapply_settings").select("*") : null;
   const now = Date.now();
   const guideRequest = activeTab === "roster" && supabase ? supabase.rpc("admin_guide_member_roster") : null;
   const transitions = activeTab === "roster" && supabase ? await supabase.rpc("cohort_transitions") : null;
@@ -64,7 +67,7 @@ export default async function AdminCohortsPage({ searchParams }: { searchParams:
         <div>
           <p className="eyebrow">COHORT SCHEDULE</p>
           <h1 className="mt-5 font-serif text-4xl font-medium tracking-[-0.04em] sm:text-5xl">기수 일정 관리</h1>
-          <p className="mt-4 max-w-2xl text-[var(--muted)]">기수의 시작일과 종료일, 가입 신청 접수 여부를 관리합니다. 종료일이 지난 기수의 온라인 대화방은 읽기만 가능해지고, 새 기수를 추가하면 승인·회원 명단·대화방에서 바로 쓸 수 있습니다.</p>
+          <p className="mt-4 max-w-2xl text-[var(--muted)]">신규 인터뷰 예약과 기존 회원 재참여 신청의 모집 기간을 함께 설정합니다. 종료일이 지난 기수의 온라인 대화방은 읽기만 가능해지고, 새 기수를 추가하면 승인·회원 명단·대화방에서 바로 쓸 수 있습니다.</p>
         </div>
         <div className="flex items-center gap-3 rounded-2xl bg-[var(--sage)] px-5 py-4">
           <CalendarRange className="text-[var(--forest)]" size={20} />
@@ -82,10 +85,7 @@ export default async function AdminCohortsPage({ searchParams }: { searchParams:
       {!loadError && activeTab === "roster" && <section className="mt-8" aria-labelledby="cohort-roster-title">
         <h2 id="cohort-roster-title" className="text-2xl font-semibold">모임별 참여 명단</h2>
         {transitions?.error && <p role="alert">전환 예약 명단을 불러오지 못했습니다.</p>}
-        {!!transitions?.data?.length && <div className="mt-4 rounded-2xl bg-[var(--sand)] p-5">
-          <h3 className="font-semibold">기수 전환 예정 · 정원에 포함</h3>
-          {transitions.data.map((row: CohortTransition) => <CohortTransitionRow key={row.id} row={row} />)}
-        </div>}
+        {!!transitions?.data?.length && <CohortTransitionList rows={transitions.data} />}
         <p className="mt-3 text-sm leading-7 text-[var(--muted)]">모임별 일정과 참여자를 확인하세요. 시간은 한국 기준이며, 가입 대기는 승인 후 아직 계정을 만들지 않은 참여자입니다.</p>
         {groupData.map((item) => item && (item.rosterError
           ? <p key={item.cohort.name} role="alert" className="mt-5 rounded-2xl border border-[var(--line)] p-5 text-sm">{item.cohort.name} 참여 명단을 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요.</p>
@@ -93,8 +93,11 @@ export default async function AdminCohortsPage({ searchParams }: { searchParams:
         {cohorts.length === 0 && <p className="mt-5 text-sm text-[var(--muted)]">등록된 기수가 없습니다.</p>}
       </section>}
       {!loadError && activeTab === "cohorts" && <section className="mt-8" aria-label="기수 관리">
-        <h2 className="mb-5 text-2xl font-semibold">기수 일정·신청 접수 설정</h2>
+        <a href="#reapply" className="mb-6 inline-block underline">모집 기간과 초대장 회비 설정하기 ↓</a>
+        <h2 className="mb-5 text-2xl font-semibold">기수 일정·가입 신청서 설정</h2>
         <CohortScheduleList cohorts={cohorts} now={now} />
+        <div className="mt-8">{terms?.error ? <p role="alert" id="reapply">모집 설정을 불러오지 못했습니다. 데이터베이스 적용 상태를 확인해 주세요.</p> :
+          <ReapplySettings defaults={secondCohortPayment} settings={terms?.data ?? []} />}</div>
       </section>}
       {!loadError && activeTab === "groups" && <section className="mt-8" aria-label="그룹과 작성 일정 관리">
         <h2 className="text-2xl font-semibold">그룹과 작성 일정 관리</h2>

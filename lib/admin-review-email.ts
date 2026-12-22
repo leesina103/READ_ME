@@ -6,12 +6,13 @@ export async function sendAdminReviewEmail(options: {
   subject: string;
   message: string;
   details: string[];
-  path: "/admin/roles" | "/admin/applications" | "/admin/privacy";
+  recipient?: string;
+  path: `/admin/applications?tab=payments&payment=${string}` | "/admin/roles" | "/admin/applications" | "/admin/privacy";
   linkLabel: string;
   idempotencyKey?: string;
 }) {
   const key = process.env.RESEND_API_KEY?.trim();
-  const recipient = process.env.INTERVIEW_ADMIN_EMAIL?.trim();
+  const recipient = options.recipient ?? process.env.INTERVIEW_ADMIN_EMAIL?.trim();
   if (!key || !recipient) throw new Error("missing_mail_config");
   const url = new URL(options.path, process.env.INTERVIEW_ADMIN_SITE_URL?.trim() || "https://read-me-two-black.vercel.app");
   if (!["https:", "http:"].includes(url.protocol)) throw new Error("invalid_site_url");

@@ -31,7 +31,7 @@ try {
     await checkWidth();
     await page.locator('main a[href="/interview/apply"]').click();
     await page.waitForURL(site + '/interview/apply');
-    assert.match(await page.locator('.interview-deadline').innerText(), /2기 인터뷰 사전 예약/);
+    assert.equal(await page.locator('.interview-deadline h2').innerText(), '2기 인터뷰 예약');
     assert.ok(await page.locator('.interview-apply-note').innerText().then(text => text.includes('이미 예약하셨나요?')));
     await checkWidth();
     if (expected === 'open') {

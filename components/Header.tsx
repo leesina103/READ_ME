@@ -36,6 +36,7 @@ const membershipGroups = [
 type HeaderProps = {
   isAuthenticated?: boolean;
   isMember?: boolean;
+  recruitment: { label: string; href: string };
   isAdmin?: boolean;
   accountLabel?: string;
 };
@@ -71,11 +72,10 @@ function MembershipMenuContent({ enabled, onNavigate }: MembershipMenuContentPro
   );
 }
 
-export function Header({ isAuthenticated = false, isMember = false, isAdmin = false, accountLabel = "로그인" }: HeaderProps) {
+export function Header({ recruitment, isAuthenticated = false, isMember = false, isAdmin = false, accountLabel = "로그인" }: HeaderProps) {
   const pathname = usePathname();
-  const reapply = isMember;
-  const applyHref = reapply ? "/membership" : currentMeeting.applyHref;
-  const applyLabel = reapply ? "재참여 신청" : currentMeeting.applyLabel;
+  const { href: applyHref, label: applyLabel } = recruitment;
+  const disabled = !applyHref;
   const accountHref = !isAuthenticated ? "/login" : isAdmin ? "/admin" : "/my";
   const accountAriaLabel = !isAuthenticated ? "로그인" : `${accountLabel} 계정, ${isAdmin ? "운영자 공간" : "나의 서재"}으로 이동`;
   const mainMenuRef = useRef<HTMLDetailsElement>(null);
@@ -116,7 +116,7 @@ export function Header({ isAuthenticated = false, isMember = false, isAdmin = fa
             <div className="desktop-membership-menu__panel"><MembershipMenuContent enabled={isMember} /></div>
           </details>
           <span className="nav-divider" aria-hidden="true" />
-          <Link href={applyHref} className="button button--primary header-apply-button">{applyLabel}</Link>
+          {disabled ? <button disabled title="지금은 모집 기간이 아니에요." className="button button--primary header-apply-button opacity-50">{applyLabel}</button> : <Link href={applyHref} className="button button--primary header-apply-button">{applyLabel}</Link>}
           <Link href={accountHref} className="desktop-account-link" aria-label={accountAriaLabel} title={accountLabel}><span>{accountLabel}</span><UserRound size={20} aria-hidden="true" /></Link>
         </nav>
 
@@ -136,7 +136,7 @@ export function Header({ isAuthenticated = false, isMember = false, isAdmin = fa
                 <MembershipMenuContent enabled={isMember} onNavigate={closeMobileMenu} />
               </details>
             </nav>
-            <div className="main-menu__apply"><Link href={applyHref} className="button button--primary" onClick={closeMobileMenu}>{applyLabel} <ArrowRight size={16} aria-hidden="true" /></Link></div>
+            <div className="main-menu__apply">{disabled ? <><button disabled className="button button--primary opacity-50">{applyLabel}</button><p>지금은 모집 기간이 아니에요.</p></> : <Link href={applyHref} className="button button--primary" onClick={closeMobileMenu}>{applyLabel} <ArrowRight size={16} aria-hidden="true" /></Link>}</div>
             <p className="main-menu__note">멤버십 공간은 회원 전용입니다.</p>
           </div>
         </details>

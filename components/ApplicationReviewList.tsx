@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { ConfirmationCopyButton } from "@/components/AdminLinkCopyButton";
 import { Archive, Check, ChevronDown, Clock3, X } from "lucide-react";
 import { currentMeeting } from "@/data/currentMeeting";
 import {
@@ -20,6 +21,9 @@ export type MembershipApplication = {
   cohort: string;
   active_cohort: string | null;
   returning_member: boolean;
+  paid?: boolean;
+  focused?: boolean;
+  preview?: boolean;
   scheduled: boolean;
   birth_year: number | null;
   referral_sources: string[] | null;
@@ -54,8 +58,12 @@ const statusStyle = {
 const errorTextClassName = "text-[var(--error)]";
 const weekday = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", weekday: "long" });
 
-function ApplicationReviewCard({ application }: { application: MembershipApplication }) {
-  const [state, formAction, pending] = useActionState(reviewMembershipApplicationAction, initialState);
+function ApplicationReviewCard({ application, onReviewed }: { application: MembershipApplication; onReviewed: (message: string) => void }) {
+  const [state, formAction, pending] = useActionState(async (previous: ApplicationReviewState, form: FormData) => {
+    const result = await reviewMembershipApplicationAction(previous, form);
+    if (result.status === "success" && application.paid) onReviewed(result.message);
+    return result;
+  }, initialState);
   const [archiveState, archiveAction, archivePending] = useActionState(archiveMembershipApplicationAction, initialState);
   const reviewed = application.status !== "pending" || state.status === "success";
   const transition = application.active_cohort && (application.scheduled || !reviewed)
@@ -66,7 +74,7 @@ function ApplicationReviewCard({ application }: { application: MembershipApplica
     source === "기타" && application.referral_other ? `기타 (${application.referral_other})` : source
   ).join(", ");
   const summary = [
-    !reviewed && (application.returning_member ? "기존 회원 이메일 · 인터뷰 생략" : "신규 신청 · 인터뷰 확인 필요"),
+    application.paid ? (application.returning_member ? "재참여 · 입금 확인 완료" : "신규 · 입금 확인 완료") : !reviewed && (application.returning_member ? "기존 회원 이메일 · 인터뷰 생략" : "신규 신청 · 인터뷰 확인 필요"),
     transition,
     application.birth_year && `${application.birth_year}년생`,
     application.email,
@@ -76,7 +84,7 @@ function ApplicationReviewCard({ application }: { application: MembershipApplica
   ].filter(Boolean).join(" · ");
 
   return (
-    <details className="group min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--paper)]">
+    <details open={application.focused} id={"application-" + application.id} className="group min-w-0 rounded-2xl border border-[var(--line)] bg-[var(--paper)]">
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-4 py-3 font-semibold focus-visible:outline-[var(--forest)] sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 max-[820px]:flex-col">
           <span className="break-all">{application.name}</span>
@@ -104,7 +112,7 @@ function ApplicationReviewCard({ application }: { application: MembershipApplica
                 <input type="hidden" name="applicationId" value={application.id} />
                 <button
                   type="submit"
-                  disabled={archivePending}
+                  disabled={archivePending || application.preview}
                   aria-label={`${application.name} 신청 ${application.archived_at ? "복원" : "보관"}`}
                   className="inline-flex min-h-11 shrink-0 gap-1 px-3 text-sm items-center justify-center rounded-full border border-[var(--line)] text-[var(--muted)] transition hover:border-[var(--forest)] hover:text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -129,7 +137,10 @@ function ApplicationReviewCard({ application }: { application: MembershipApplica
           <div className="mt-5 border-t border-[var(--line)] pt-5 text-sm leading-6 text-[var(--muted)]">
             <p>{application.admin_note || state.message || "관리자 메모가 없습니다."}</p>
             {application.scheduled ? <p className="mt-2">재참여 승인 완료 · {application.cohort} 자리를 확보했어요. 기존 계정을 그대로 사용합니다.</p>
-              : application.status === "approved" && <p className="mt-2 text-xs">입금을 확인한 뒤 회원가입을 안내해 주세요. 이미 가입한 회원은 기존 계정으로 로그인하면 됩니다.</p>}
+              : null}
+            {application.status === "approved" && <div className="mt-3">
+              <ConfirmationCopyButton cohort={application.cohort} returning={application.returning_member} />
+            </div>}
             {application.reviewed_at && <time className="mt-2 block text-xs" dateTime={application.reviewed_at}>처리: {formatSeoulDateTime(application.reviewed_at)}</time>}
             {application.archived_at && <p className="mt-1 text-xs">보관일 · {formatSeoulDateTime(application.archived_at)}</p>}
             {archiveState.status === "error" && <p role="status" className={`mt-3 ${errorTextClassName}`}>{archiveState.message}</p>}
@@ -185,10 +196,13 @@ function ApplicationReviewCard({ application }: { application: MembershipApplica
 
 type ReferralTotal = { cohort: string; source: string; total: number };
 
-export function ApplicationReviewList({ applications, totals, archiveError = false }: { archiveError?: boolean; applications: MembershipApplication[]; totals: ReferralTotal[] | null }) {
-  const [active, setActive] = useState<"pending" | "completed" | "archived">("pending");
+export function ApplicationReviewList({ applications, totals, archiveError = false, focus }: { focus?: number; archiveError?: boolean; applications: MembershipApplication[]; totals: ReferralTotal[] | null }) {
+  const [notice, setNotice] = useState("");
+  const [reviewedId, setReviewedId] = useState<number>();
+  const selected = applications.find(a => a.id === (reviewedId ?? focus));
+  const [active, setActive] = useState<"pending" | "completed" | "archived">(selected?.archived_at ? "archived" : selected && selected.status !== "pending" ? "completed" : "pending");
   const [search, setSearch] = useState("");
-  const [cohort, setCohort] = useState<string>(currentMeeting.cohort);
+  const [cohort, setCohort] = useState<string>(selected?.cohort ?? currentMeeting.cohort);
   const cohorts = [...new Set([currentMeeting.cohort, ...applications.map(application => application.cohort), ...(totals ?? []).map(row => row.cohort)])]
     .sort((a, b) => b.localeCompare(a, "ko", { numeric: true }));
   const selectedCohort = cohorts.includes(cohort) ? cohort : currentMeeting.cohort;
@@ -196,7 +210,7 @@ export function ApplicationReviewList({ applications, totals, archiveError = fal
   const stats = totals?.filter(row => row.cohort === selectedCohort);
   const responses = stats?.find(row => !row.source)?.total ?? 0;
   const query = search.trim().toLowerCase();
-  const matches = cohortApplications.filter(item => item.name.toLowerCase().includes(query));
+  const matches = cohortApplications.map(a => a === selected ? { ...a, focused: true } : a).filter(item => item.name.toLowerCase().includes(query));
   const pending = matches.filter(item => item.status === "pending");
   const completed = matches.filter(item => item.status !== "pending" && !item.archived_at);
   const archived = matches.filter(item => item.archived_at);
@@ -239,6 +253,7 @@ export function ApplicationReviewList({ applications, totals, archiveError = fal
           </>
         )}
       </details>
+      {notice && <p role="status" className="mb-4 rounded-xl bg-[var(--sand)] p-4">{notice}</p>}
       <div role="group" aria-label="신청 처리 상태" className="mb-4 flex flex-wrap gap-2">
         {tabs.map(tab => (
           <button key={tab.id} type="button" aria-pressed={active === tab.id} onClick={() => setActive(tab.id)}
@@ -248,7 +263,7 @@ export function ApplicationReviewList({ applications, totals, archiveError = fal
         ))}
       </div>
       <div className="grid gap-2">
-        {visible.map(application => <ApplicationReviewCard key={application.id} application={application} />)}
+        {visible.map(application => <ApplicationReviewCard key={application.id} application={application} onReviewed={message => { setNotice(message); setReviewedId(application.id); setActive("completed"); }} />)}
         {visible.length === 0 && <p className="rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-6 text-center text-sm text-[var(--muted)]">
           {active === "archived" && archiveError ? "보관함을 불러오지 못했습니다. 데이터베이스 업데이트를 확인해 주세요."
             : query ? "이 탭에 일치하는 이름이 없습니다."
