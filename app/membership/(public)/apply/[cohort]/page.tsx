@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, LockKeyhole } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
+import { ApplicationReceipt, type Receipt } from "@/components/ApplicationReceipt";
+import { ReapplyPanel } from "@/components/ReapplyPanel";
 import { MembershipApplicationForm } from "@/components/MembershipApplicationForm";
 import { applicationPath, invitationPath, type Reapply } from "@/lib/membership/reapply";
 import { currentMeeting } from "@/data/currentMeeting";
@@ -13,7 +15,7 @@ import type { MembershipGroupOption } from "@/lib/membership/groupSelection";
 
 const currentCohortNumber = cohortNumberFromName(currentMeeting.cohort);
 
-type MembershipApplyPageProps = { params: Promise<{ cohort: string }>; searchParams: Promise<{ preview?: string; returning?: string; payment?: string }> };
+type MembershipApplyPageProps = { params: Promise<{ cohort: string }>; searchParams: Promise<{ preview?: string; returning?: string; payment?: string; beforePayment?: string }> };
 
 function parseCohortNumber(value: string) {
   return /^\d+$/.test(value) ? Number(value) : null;
@@ -53,8 +55,27 @@ export default async function MembershipApplyPage({ params, searchParams }: Memb
       member = data ?? null;
     }
   }
+  if (previewMember && (await searchParams).beforePayment === "1") member = {state:"preparing",cohort};
   if (member !== undefined && member?.state !== "confirmed" && cohort === currentMeeting.nextCohort) {
-    redirect(invitationPath(cohort) + "#registration");
+    if (user && (member?.state === "pending" || member?.state === "approved")) {
+      const saved = await applicationClient()?.rpc("application_receipt", {
+        p_cohort: cohort, p_user: user.id, p_payment: null
+      });
+      if (saved?.data) return <main className="section section-shell">
+        <ApplicationReceipt cohort={cohort} {...saved.data as Receipt} returning />
+      </main>;
+    }
+    return <main className="mx-auto max-w-3xl px-6 py-16 md:py-24">
+      <section className="space-y-6 rounded-[32px] border border-[var(--line)] bg-[var(--paper)] p-7 sm:p-10">
+        <p className="eyebrow">MEMBERSHIP APPLICATION</p>
+        <h1 className="font-serif text-3xl font-medium">{cohort} 참여 신청</h1>
+        {member?.state === "open" || member?.state === "preparing" ? <>
+          <p className="leading-7">아직 입금 확인 전이에요. 운영자가 입금을 확인하고 모임 일정이 공개되면 여기서 신청서를 작성할 수 있어요.</p>
+          {member.state === "preparing" && <p>회비와 입금 계좌를 준비하고 있어요.</p>}
+        </> : <ReapplyPanel info={member} groups={[]} />}
+        <Link className="button button--primary" href={invitationPath(cohort) + "#registration"}>{cohort} 초대장 보기</Link>
+      </section>
+    </main>;
   }
   let fee = member?.state === "confirmed" ? member.fee : undefined;
   if (!preview && !member && payment) {

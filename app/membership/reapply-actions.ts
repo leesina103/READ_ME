@@ -11,12 +11,18 @@ import type { Payment } from "@/lib/membership/reapply";
 
 const field = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 
-export async function saveTerms(_: string, form: FormData) {
+export async function saveTerms(cohort: string, _: string, form: FormData) {
   const db = await requireAdmin("/admin/cohorts");
   if (!db) return "관리자 로그인을 확인해 주세요.";
+  if (cohort !== currentMeeting.nextCohort) {
+    const {data,error} = await db.rpc("admin_list_cohorts");
+    if (error || !data?.some((item: {name: string}) => item.name === cohort)) return "등록된 기수를 선택해 주세요.";
+  }
+  const fee = Number(field(form,"fee").replaceAll(",", ""));
+  if (!Number.isSafeInteger(fee) || fee <= 0) return "회비를 1원 이상으로 입력해 주세요.";
   const { error } = await db.from("reapply_settings").upsert({
     ...Object.fromEntries(["opens","closes","deadline","bank","account","holder","refund"].map(k => [k,field(form,k)])),
-    cohort: currentMeeting.nextCohort, fee: Number(form.get("fee"))
+    cohort, fee
   });
   if (error) return "저장하지 못했어요. 접수 시작일, 입금 기한, 마감일 순서와 회비·계좌를 확인해 주세요.";
   revalidatePath("/", "layout");

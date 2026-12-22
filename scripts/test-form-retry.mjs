@@ -27,9 +27,10 @@ let deleted, deleteRequests;
 const approvalOnly = process.argv.includes("--approval");
 // node scripts/test-form-retry.mjs --reapply-login 으로 입금 확인 전후의 로그인 이동만 검증합니다.
 const loginOnly = process.argv.includes("--reapply-login");
-const reapply = loginOnly || approvalOnly || process.argv.includes("--reapply");
+const feeOnly = process.argv.includes("--fee");
+const reapply = feeOnly || loginOnly || approvalOnly || process.argv.includes("--reapply");
 let missingDetails = false;
-let terms, payment, scheduleReady = !reapply;
+let futureTerms, terms, payment, scheduleReady = !reapply;
 const invitationTerms = () => terms && terms.opens <= "2026-12-21" ? {...terms,report_only:!recruiting()} : null;
 const recruiting = () => !reapply || !!terms && terms.opens <= "2026-12-21" && terms.closes >= "2026-12-21";
 let application, guideGroup, noShow = false, resources = [];
@@ -106,8 +107,11 @@ const api = createServer(async (req, res) => {
       for await (const chunk of req) raw += chunk;
       const data = JSON.parse(raw || "{}");
       if (path === "reapply_settings") {
-        if (req.method === "POST") terms = data;
-        return send(terms ? [terms] : []);
+        if (req.method === "POST") {
+          if (data.cohort === "3기") futureTerms = data;
+          else terms = data;
+        }
+        return send([terms,futureTerms].filter(Boolean));
       }
       if (path === "my_reapply") return send(!reapply ? { state:"confirmed", cohort:"2기" } :
         payment ? { ...payment, defaults:missingDetails ? {name:"검증 회원"} : {name:"검증 회원",phone:"01011112222",birthYear:1990}, state: application?.status ?? (payment.confirmed_at ? (scheduleReady ? "confirmed" : "scheduling") : "waiting") } :
@@ -296,7 +300,8 @@ try {
     user.email = "member@example.test";
     const cookie = { name: "sb-127-auth-token", value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"), url: site };
     if (reapply) {
-      terms = payment = null;
+      futureTerms = terms = payment = null;
+      scheduleRequests = [];
       scheduleReady = false;
       saved = [];
       schedules = [{name:"2기",starts_at:"2027-03-01T00:00:00+09:00",ends_at:null,application_open:true,member_count:0}];
@@ -358,9 +363,9 @@ try {
             await go("/membership/apply/2"+(confirmed ? "?returning=1" : ""));
             if (!confirmed) await page.getByRole("link",{name:"기존 회원 로그인"}).click();
             await loginForApplication();
-            const destination = confirmed ? "/membership/apply/2" : "/invitation/2#registration";
+            const destination = "/membership/apply/2";
             await page.waitForURL(site + destination,{timeout:30000});
-            const content = confirmed ? page.locator("[name=groupId]").first() : page.locator("#registration").getByText("123456",{exact:true});
+            const content = confirmed ? page.locator("[name=groupId]").first() : page.getByText(/아직 입금 확인 전이에요/);
             await content.waitFor();
             await page.reload();
             await content.waitFor();
@@ -433,7 +438,19 @@ try {
         user.app_metadata.role="admin";
         await go("/admin/cohorts");
         const setting = key => page.locator('#reapply [name="'+key+'"]').inputValue();
-        assert.equal(await setting("fee"),"120000");
+        assert.equal(await setting("fee"),"120,000");
+        const feeInput = page.locator("#reapply [name=fee]");
+        await feeInput.fill("");
+        await feeInput.pressSequentially("120000");
+        assert.equal(await setting("fee"),"120,000");
+        await feeInput.evaluate(input => input.setSelectionRange(2, 2));
+        await feeInput.press("3");
+        assert.equal(await setting("fee"),"1,230,000");
+        assert.equal(await feeInput.evaluate(input => input.selectionStart),4);
+        await feeInput.press("Backspace");
+        assert.equal(await setting("fee"),"120,000");
+        await feeInput.fill("1,234,567");
+        assert.equal(await setting("fee"),"1,234,567");
         assert.equal(await setting("bank"),"카카오뱅크");
         assert.ok(await setting("account") && await setting("holder"));
         assert.match(await setting("refund"),/기수 시작 8일 전까지: 전액 환불/);
@@ -444,6 +461,15 @@ try {
           await click("모집 설정 저장");
           await page.getByText("모집 설정을 저장했습니다.").waitFor();
         };
+        if (feeOnly) {
+          await save();
+          assert.equal(terms.fee,10000);
+          await page.reload();
+          assert.equal(await setting("fee"),"10,000");
+          console.log(width,"회비 입력·중간 편집·숫자 저장·재조회 통과");
+          await context.close();
+          continue;
+        }
         await page.locator("#reapply [name=opens]").fill("2026-12-25");
         await save();
         await go("/meeting");
@@ -460,6 +486,10 @@ try {
         assert.equal(await page.getByText(/예시은행|123456/).count(),0);
         await page.getByRole("link",{name:"기존 회원 로그인"}).click();
         await loginForApplication();
+        await page.getByText(/아직 입금 확인 전이에요/).waitFor();
+        assert.equal(page.url(),site+"/membership/apply/2");
+        assert.equal(await page.locator("[name=groupId]").count(),0);
+        await page.getByRole("link",{name:"2기 초대장 보기"}).click();
         await page.waitForURL(site+"/invitation/2#registration",{timeout:60000});
         await page.getByText("123456",{exact:true}).waitFor();
         await page.getByText("예시은행 · 예금주 예시").waitFor();
@@ -483,10 +513,43 @@ try {
         assert.equal(saved.length,1);
         await context.addCookies([cookie]);
         await go("/admin/cohorts");
-        assert.equal(await setting("fee"),"10000");
+        assert.equal(await setting("fee"),"10,000");
+        const tabs = page.getByRole("navigation",{name:"기수 선택"});
+        const choose = async name => {
+          await tabs.getByRole("link",{name,exact:true}).click();
+          await tabs.locator('[aria-current="page"]').filter({hasText:name}).waitFor();
+        };
+        await choose("+ 기수 추가");
+        await fill("name","3기");
+        await fill("startDate","2027-06-01");
+        await click("기수 추가");
+        await page.getByRole("heading",{name:"READ ME 3기"}).waitFor();
+        assert.equal(await setting("account"),"123456");
+        assert.equal(await setting("refund"),"테스트 규정");
+        assert.equal(await setting("fee"),"");
+        for (const [key,value] of Object.entries({opens:"2027-04-01",closes:"2027-05-15",deadline:"2027-05-10",fee:"135000"}))
+          await page.locator('#reapply [name="'+key+'"]').fill(value);
+        await save();
+        await page.reload();
+        assert.equal(await setting("fee"),"135,000");
+        assert.equal(futureTerms.cohort,"3기");
+        assert.equal(terms.fee,10000);
+        for (const name of ["모임·일정 관리","모임별 명단","기수 관리"]) {
+          await page.getByRole("navigation",{name:"기수 관리 메뉴"}).getByRole("link",{name,exact:true}).click();
+          await page.getByRole("navigation",{name:"기수 관리 메뉴"}).locator('[aria-current="page"]').filter({hasText:name}).waitFor();
+          assert.equal(await tabs.locator('[aria-current="page"]').innerText(),"3기");
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        }
+        await choose("2기");
+        assert.equal(await setting("fee"),"10,000");
+        console.log(width,"기수 추가·모집 설정 분리·탭 이동 통과");
         assert.equal(await setting("refund"),"테스트 규정");
         assert.equal(await setting("account"),"123456");
         delete user.app_metadata.role;
+        await go("/interview/apply");
+        await page.locator('[name="slotChoice"]').first().locator("..").click();
+        assert.equal(page.url(),site+"/interview/apply");
+        assert.ok(await page.getByRole("button",{name:"이 일정으로 예약하기"}).isDisabled());
         await go("/membership");
         await page.getByRole("heading", {name:"함께 읽은 다음의 이야기"}).waitFor();
         assert.equal(await page.locator('main a[href="/membership/apply/2"]').count(),0);
@@ -705,8 +768,7 @@ try {
       failSave = true;
       if (path.endsWith("/2")) {
         await page.context().addCookies([cookie]);
-        await page.goto(site + "/interview/apply");
-        await page.waitForURL(site + path);
+        await page.goto(site + path);
       } else {
         if (path.endsWith("/apply/1") || path === "/interview/apply") {
           await page.goto("about:blank");
@@ -944,8 +1006,9 @@ try {
     await button("기수 추가").click();
     await card("READ ME 2기").waitFor();
     await page.reload();
-    assert.equal(await start.inputValue(), day(-10));
     assert.equal(await card("READ ME 2기").locator('[name=startDate]').inputValue(), day(10));
+    await page.getByRole("navigation",{name:"기수 선택"}).getByRole("link",{name:"1기",exact:true}).click();
+    assert.equal(await start.inputValue(), day(-10));
     const confirmSave = async (pattern, accept = false) => {
       let message;
       page.once("dialog", d => { message = d.message(); return accept ? d.accept() : d.dismiss(); });

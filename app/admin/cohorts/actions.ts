@@ -1,5 +1,6 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
@@ -95,7 +96,7 @@ export async function saveCohortScheduleAction(
 
   if (error) {
     if (error.message.includes("cohort_exists")) {
-      return { status: "error", message: `이미 등록된 ${name}입니다. 위의 ${name} 카드에서 수정해 주세요.` };
+      return { status: "error", message: `이미 등록된 ${name}입니다. ${name} 탭에서 수정해 주세요.` };
     }
     if (error.message.includes("cohort_changed")) {
       return { status: "error", message: "일정이 변경됐습니다. 새로고침 후 최신 일정을 확인해 주세요." };
@@ -113,5 +114,6 @@ export async function saveCohortScheduleAction(
 
   revalidatePath("/admin");
   revalidatePath("/admin/cohorts");
+  if (!original) redirect("/admin/cohorts?tab=cohorts&cohort=" + parseInt(name));
   return { status: "success", message: `${name} 일정을 저장했습니다.` };
 }

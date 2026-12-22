@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { CalendarRange, Plus, Save } from "lucide-react";
+import { Plus, Save } from "lucide-react";
 import { saveCohortScheduleAction, type CohortScheduleState } from "@/app/admin/cohorts/actions";
 import { FormField, FormMessage, inputClassName } from "@/components/FormField";
 import { cohortPhase, type CohortSchedule } from "@/lib/admin/cohorts";
@@ -10,7 +10,7 @@ import { submitWithoutReset } from "@/lib/submitWithoutReset";
 
 const initialState: CohortScheduleState = { status: "idle", message: "" };
 
-function CohortScheduleCard({ cohort, now, count }: { cohort?: CohortSchedule; now: number; count?: number }) {
+export function CohortScheduleCard({ cohort, now, suggestedName, preview = false }: { cohort?: CohortSchedule; now: number; suggestedName: string; preview?: boolean }) {
   const [state, formAction, pending] = useActionState(saveCohortScheduleAction.bind(null, cohort ?? null), initialState);
   const isNew = !cohort;
   const phase = cohort ? cohortPhase(cohort, now) : null;
@@ -38,7 +38,7 @@ function CohortScheduleCard({ cohort, now, count }: { cohort?: CohortSchedule; n
   });
 
   return (
-    <form key={count} action={formAction} onSubmit={submit} className={`rounded-[28px] border bg-[var(--paper)] p-6 sm:p-7 ${isNew ? "border-dashed border-[var(--forest)]/40" : "border-[var(--line)]"}`}>
+    <form action={preview ? undefined : formAction} onSubmit={preview ? e => e.preventDefault() : submit} className={`rounded-[28px] border bg-[var(--paper)] p-6 sm:p-7 ${isNew ? "border-dashed border-[var(--forest)]/40" : "border-[var(--line)]"}`}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         {cohort ? (
           <div>
@@ -66,7 +66,7 @@ function CohortScheduleCard({ cohort, now, count }: { cohort?: CohortSchedule; n
       <div className={`mt-5 grid gap-4 ${isNew ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
         {isNew && (
           <FormField label="기수 이름" hint="예: 2기">
-            <input className={inputClassName()} name="name" required pattern="\d+\s*기" placeholder="2기" autoComplete="off" />
+            <input className={inputClassName()} name="name" required defaultValue={suggestedName} pattern="\d+\s*기" placeholder="2기" autoComplete="off" />
           </FormField>
         )}
         <FormField label="기수 시작일" hint="1주차 질문은 기수 시작일과 관계없이 그룹의 첫 모임 14일 전 0시에 열립니다. 시작일이 지나면 회원 닉네임이 잠깁니다.">
@@ -87,24 +87,10 @@ function CohortScheduleCard({ cohort, now, count }: { cohort?: CohortSchedule; n
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
         {state.message ? <FormMessage tone={state.status === "success" ? "success" : "error"}>{state.message}</FormMessage> : <span />}
-        <button type="submit" disabled={pending} className="inline-flex items-center gap-2 rounded-full bg-[var(--ink)] px-5 py-3 text-sm font-semibold text-[var(--cream)] disabled:cursor-not-allowed disabled:opacity-50">
+        <button type="submit" disabled={pending || preview} className="inline-flex items-center gap-2 rounded-full bg-[var(--ink)] px-5 py-3 text-sm font-semibold text-[var(--cream)] disabled:cursor-not-allowed disabled:opacity-50">
           {isNew ? <Plus size={15} aria-hidden="true" /> : <Save size={15} aria-hidden="true" />} {pending ? "저장 중..." : isNew ? "기수 추가" : "일정 저장"}
         </button>
       </div>
     </form>
-  );
-}
-
-export function CohortScheduleList({ cohorts, now }: { cohorts: CohortSchedule[]; now: number }) {
-  return (
-    <div className="grid gap-5">
-      {cohorts.length === 0 && (
-        <div className="flex items-center gap-4 rounded-[28px] border border-[var(--line)] bg-[var(--paper)] p-7 text-sm text-[var(--muted)]">
-          <CalendarRange className="shrink-0 text-[var(--forest)]" /> 아직 등록된 기수가 없습니다. 아래에서 첫 기수를 추가해 주세요.
-        </div>
-      )}
-      {cohorts.map((cohort) => <CohortScheduleCard key={cohort.name} cohort={cohort} now={now} />)}
-      <CohortScheduleCard count={cohorts.length} now={now} />
-    </div>
   );
 }

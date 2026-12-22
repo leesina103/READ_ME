@@ -19,9 +19,11 @@ type InterviewApplicationFormProps = {
   slots: InterviewSlot[];
   loadFailed?: boolean;
   preview?: boolean;
+  member?: boolean;
 };
 
-export function InterviewApplicationForm({ slots, loadFailed = false, preview = false }: InterviewApplicationFormProps) {
+export function InterviewApplicationForm({ slots, loadFailed = false, preview = false, member = false }: InterviewApplicationFormProps) {
+  const disabled = preview || member;
   const [state, formAction, pending] = useActionState(submitInterviewApplicationAction, initialState);
 
   if (state.status === "success" && state.startsAt) {
@@ -68,7 +70,7 @@ export function InterviewApplicationForm({ slots, loadFailed = false, preview = 
   }
 
   return (
-    <form action={preview ? undefined : formAction} onSubmit={preview ? event => event.preventDefault() : submitWithoutReset(formAction)} className="interview-apply-form">
+    <form action={disabled ? undefined : formAction} onSubmit={disabled ? event => event.preventDefault() : submitWithoutReset(formAction)} className="interview-apply-form">
       <InterviewSchedulePicker slots={slots} disabled={pending} />
 
       <fieldset className="interview-apply-fieldset interview-contact-fields">
@@ -104,7 +106,8 @@ export function InterviewApplicationForm({ slots, loadFailed = false, preview = 
         <p role="alert" className="interview-apply-status">{state.message}</p>
       )}
 
-      <button type="submit" className="button button--primary interview-apply-submit" disabled={preview || pending || !slots.some((slot) => slot.available)}>
+      {member && <p className="text-sm leading-6">기존 회원은 인터뷰 없이 참여할 수 있어 예약 버튼이 비활성화돼요.</p>}
+      <button type="submit" className="button button--primary interview-apply-submit" disabled={disabled || pending || !slots.some((slot) => slot.available)}>
         {pending ? "예약 중..." : "이 일정으로 예약하기"}
       </button>
     </form>

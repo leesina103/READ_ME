@@ -6,7 +6,8 @@ import { MembershipHome } from "@/components/MembershipHome";
 import { MembershipNav } from "@/components/MembershipNav";
 import { CohortTransitionList } from "@/components/CohortTransitionRow";
 import { ReapplyPanel } from "@/components/ReapplyPanel";
-import { PaymentList, ReapplySettings } from "@/components/ReapplyAdmin";
+import { CohortTabs, CohortSettings, cohortSelection } from "@/components/CohortSettings";
+import { PaymentList } from "@/components/ReapplyAdmin";
 import { ApplicationReviewList } from "@/components/ApplicationReviewList";
 import type { Payment, Reapply } from "@/lib/membership/reapply";
 
@@ -21,7 +22,7 @@ const payment = { id:"one", name:"예시 회원", email:"test@example.invalid", 
 const confirmed = {...payment,id:"two",name:"예시 둘",payer:"예시 둘",confirmed_at:"2027-01-05T06:00:00Z"};
 const views = { open:"입금 안내", waiting:"확인 중", confirmed:"입금 확인 완료", guestPending:"신규 신청 완료", pending:"재참여 신청 완료", approved:"참여 확정", settings:"기수 설정", payments:"입금 관리", applications:"신청서 검토", newApproved:"신규 승인 후", returningApproved:"재참여 승인 후", transition:"회원 전환 안내", roster:"전환 예정 명단" };
 
-export default async function Preview({ searchParams }: { searchParams: Promise<{view?: string}> }) {
+export default async function Preview({ searchParams }: { searchParams: Promise<{view?: string; cohort?: string}> }) {
   if (process.env.NODE_ENV !== "development") notFound();
   const {view = "open"} = await searchParams;
   if (!Object.hasOwn(views,view)) notFound();
@@ -48,6 +49,20 @@ export default async function Preview({ searchParams }: { searchParams: Promise<
       </main>}
     </>;
   }
+  if (view === "settings") {
+    const {cohort} = await searchParams;
+    const {names,selected,schedule} = cohortSelection([
+      {name:"1기",starts_at:"2026-12-14T00:00:00+09:00",ends_at:"2027-02-14T23:59:59+09:00",member_count:6,application_open:false},
+      {name:"2기",starts_at:"2027-03-01T00:00:00+09:00",ends_at:null,member_count:0,application_open:true}
+    ],cohort);
+    const active = cohort === "new" ? "new" : selected;
+    return <main className="mx-auto max-w-5xl px-6 py-10">
+      <p>로컬 미리보기 · 일정과 회원 수는 예시이며 저장되지 않습니다.</p>
+      <h1 className="mt-6 font-serif text-3xl">기수 일정 관리</h1>
+      <CohortTabs names={names} selected={active} base="/preview/reapply?view=settings" />
+      <CohortSettings selected={active} schedule={active === "new" ? undefined : schedule} settings={[terms]} now={Date.now()} preview />
+    </main>;
+  }
   const approved = view === "newApproved" || view === "returningApproved";
   const returning = view !== "newApproved";
   const info: Reapply = view === "open" ? {...terms,state:"open",name:payment.name} : {...payment,state:view as "waiting" | "confirmed" | "pending" | "approved"};
@@ -59,7 +74,7 @@ export default async function Preview({ searchParams }: { searchParams: Promise<
     </nav>
     {view === "approved" || view === "pending" || view === "guestPending" ? <div className="py-6">
       <ApplicationReceipt cohort={terms.cohort} group={group} fee={terms.fee} name={view === "guestPending" ? "이예시" : "김예시"} returning={view !== "guestPending"} approved={view === "approved"} />
-    </div> : view === "settings" ? <ReapplySettings settings={[terms]} preview /> :
+    </div> :
       view === "payments" ? <PaymentList rows={[{...payment,source:"신규",name:"예시 신규",email:null,phone:null},confirmed,{...confirmed,id:"three",application_id:1,status:"pending",name:"예시 셋",payer:"예시 셋"},
         {...confirmed,id:"four",application_id:2,status:"approved",name:"예시 넷",payer:"예시 넷"}]} focus="one" preview /> :
       (view === "applications" || approved) ? <fieldset disabled={!approved} className="min-w-0"><ApplicationReviewList key={view} focus={1} totals={[]} applications={[{
