@@ -12,11 +12,16 @@ function interviewRow(startIndex, value, isHeading = false) {
   return { startIndex, endIndex: startIndex + value.length, paragraph: { paragraphStyle: { namedStyleType: isHeading ? 'HEADING_1' : 'NORMAL_TEXT' }, elements: [{ textRun: { content: value, textStyle: {} } }] } };
 }
 const templateTitle = interviewRow(1, '인터뷰 진행 템플릿\n', true);
+templateTitle.paragraph.paragraphStyle.headingId = 'template-heading';
 const templateBody = interviewRow(templateTitle.endIndex, '안녕하세요, ~님!\n');
 const interviewDoc = { revisionId: 'revision', body: { content: [templateTitle, templateBody] } };
 {
   const sample = { id: 'sample', name: '양해나', status: 'booked', interview_slots: { starts_at: '2026-12-12T07:00:00Z' } };
   const change = interviewDocumentChange(interviewDoc, sample);
+  const headingStyle = change.requests.find(request => request.updateParagraphStyle).updateParagraphStyle;
+  assert.deepEqual(headingStyle.paragraphStyle, { namedStyleType: 'HEADING_1' });
+  assert.equal(headingStyle.fields, 'namedStyleType');
+  assert.equal(templateTitle.paragraph.paragraphStyle.headingId, 'template-heading');
   assert.match(change.requests[0].insertText.text, /2026-12-12_양해나 \(년생\)\n안녕하세요, 해나님!/);
   const row = interviewRow(templateBody.endIndex, '2026-12-12_양해나 (년생)\n', true);
   const following = interviewRow(row.endIndex, '다음 기록\n', true);

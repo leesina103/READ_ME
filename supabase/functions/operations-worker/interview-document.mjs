@@ -49,7 +49,9 @@ export function interviewDocumentChange(doc, booking) {
       const length = value.replace(/\n$/, '').length;
       if (length && Object.keys(textStyle).length) styles.push({ updateTextStyle: { range: { startIndex: from, endIndex: from + length }, textStyle, fields: Object.keys(textStyle).join(',') } });
     }
-    const { headingId, ...paragraphStyle } = row.paragraph.paragraphStyle;
+    if (!row.paragraph.paragraphStyle) throw new Error('인터뷰 템플릿의 문단 서식 확인 필요');
+    const paragraphStyle = { ...row.paragraph.paragraphStyle };
+    delete paragraphStyle.headingId;
     styles.push({ updateParagraphStyle: { range: { startIndex, endIndex: startIndex + 1 }, paragraphStyle, fields: Object.keys(paragraphStyle).join(',') } });
   }
   requests.push({ insertText: { location: { index: end }, text: content } },
