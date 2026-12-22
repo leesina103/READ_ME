@@ -21,10 +21,12 @@ export async function saveTerms(cohort: string, _: string, form: FormData) {
   const fee = Number(field(form,"fee").replaceAll(",", ""));
   if (!Number.isSafeInteger(fee) || fee <= 0) return "회비를 1원 이상으로 입력해 주세요.";
   const { error } = await db.from("reapply_settings").upsert({
-    ...Object.fromEntries(["opens","closes","deadline","bank","account","holder","refund"].map(k => [k,field(form,k)])),
+    ...Object.fromEntries(["opens","closes","bank","account","holder","refund"].map(k => [k,field(form,k)])),
+    // 기존 필수 열은 마감일로 채우고 실제 입금 기한은 문자로 개별 안내합니다.
+    deadline: field(form,"closes"),
     cohort, fee
   });
-  if (error) return "저장하지 못했어요. 접수 시작일, 입금 기한, 마감일 순서와 회비·계좌를 확인해 주세요.";
+  if (error) return "저장하지 못했어요. 모집 시작일과 마감일 순서, 회비와 계좌를 확인해 주세요.";
   revalidatePath("/", "layout");
   return "모집 설정을 저장했습니다.";
 }

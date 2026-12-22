@@ -454,7 +454,8 @@ try {
         assert.equal(await setting("bank"),"카카오뱅크");
         assert.ok(await setting("account") && await setting("holder"));
         assert.match(await setting("refund"),/기수 시작 8일 전까지: 전액 환불/);
-        for (const [key,value] of Object.entries({opens:"2026-12-01",closes:"2027-01-02",deadline:"2027-01-01",fee:"10000",bank:"예시은행",account:"123456",holder:"예시",refund:"테스트 규정"}))
+        assert.equal(await page.locator("#reapply [name=deadline]").count(),0);
+        for (const [key,value] of Object.entries({opens:"2026-12-01",closes:"2027-01-02",fee:"10000",bank:"예시은행",account:"123456",holder:"예시",refund:"테스트 규정"}))
           await page.locator('#reapply [name="'+key+'"]').fill(value);
         assert.equal(await page.locator("#reapply [name=enabled]").count(),0);
         const save = async () => {
@@ -527,12 +528,13 @@ try {
         assert.equal(await setting("account"),"123456");
         assert.equal(await setting("refund"),"테스트 규정");
         assert.equal(await setting("fee"),"");
-        for (const [key,value] of Object.entries({opens:"2027-04-01",closes:"2027-05-15",deadline:"2027-05-10",fee:"135000"}))
+        for (const [key,value] of Object.entries({opens:"2027-04-01",closes:"2027-05-15",fee:"135000"}))
           await page.locator('#reapply [name="'+key+'"]').fill(value);
         await save();
         await page.reload();
         assert.equal(await setting("fee"),"135,000");
         assert.equal(futureTerms.cohort,"3기");
+        assert.equal(futureTerms.deadline,futureTerms.closes);
         assert.equal(terms.fee,10000);
         for (const name of ["모임·일정 관리","모임별 명단","기수 관리"]) {
           await page.getByRole("navigation",{name:"기수 관리 메뉴"}).getByRole("link",{name,exact:true}).click();
@@ -567,11 +569,13 @@ try {
         await page.waitForURL(site+"/invitation/2#registration");
         await page.getByText("123456",{exact:true}).waitFor();
         await page.getByText("예시은행 · 예금주 예시").waitFor();
+        await page.getByText(/재참여 신청 후 2~3일 이내에 입금해 주세요.*문자로/).waitFor();
         terms.closes = terms.deadline = "2026-12-20";
         await go("/meeting");
         assert.equal(await page.locator('header button:disabled').filter({hasText:"2기 재참여 신청"}).count(),2);
         await go("/invitation/2");
-        await page.getByText(/모집은 마감됐어요. 이미 입금/).waitFor();
+        await page.getByText(/모집은 마감됐어요. 이미 재참여.*문자로/).waitFor();
+        await page.getByText("123456",{exact:true}).waitFor();
         assert.equal(await page.getByText(/먼저 입금하실 수 있고|입금 확인 요청 마감/).count(),0);
         await click("입금했어요");
         assert.equal(await page.getByRole("checkbox",{name:"이름과 동일"}).count(),0);

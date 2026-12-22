@@ -10,7 +10,6 @@ import { MembershipGroupDetails } from "@/components/MembershipGroupDetails";
 import { reportPayment } from "@/app/membership/reapply-actions";
 import type { MembershipGroupOption } from "@/lib/membership/groupSelection";
 import { reapplyLink, type Reapply } from "@/lib/membership/reapply";
-import { formatSeoulDate, seoulDateKey } from "@/lib/admin/format";
 
 const messages = {
   waiting: "입금 확인을 요청했어요. 운영자가 입금을 확인한 뒤 문자로 신청서 링크를 보내드려요.",
@@ -69,16 +68,15 @@ export function ReapplyPanel({ info, groups, preview = false, guest = false }: {
       <InvitationFee cohort={info.cohort} fee={info.fee} open />
       {groups.length > 0 && <InvitationGroups groups={groups} />}
       <section className="space-y-4">
-        {info.report_only && <p>{guest ? "모집은 마감됐어요. 초대장을 받으신 분은 문자로 안내받은 기한까지 입금한 뒤 확인을 요청해 주세요." : "모집은 마감됐어요. 이미 입금하셨다면 아래에서 입금 확인을 요청해 주세요."}</p>}
+        {info.report_only && <p>모집은 마감됐어요. {guest ? "초대장을 받으신 분은" : "이미 재참여를 신청하신 분은"} 문자로 안내받은 기한까지 입금한 뒤 확인을 요청해 주세요.</p>}
         {preview && <p className={styles.paymentNote} role="status">미리보기입니다. 실제 계좌이므로 입금하지 마세요. 날짜는 예시이며 확인 요청은 전송되지 않습니다.</p>}
-        {(!info.report_only || guest) && <div className={styles.bankCard}>
+        <div className={styles.bankCard}>
           <span className="eyebrow">입금 계좌</span>
           <p className={styles.accountNumber}>{info.account}</p>
           <p>{info.bank} · 예금주 {info.holder}</p>
           <CopyAccountButton account={info.account} />
-        </div>}
-        {!info.report_only && (guest ? <p>문자로 안내받은 기한까지 입금해 주세요.</p> : <p>입금 기한 {formatSeoulDate(info.deadline)}</p>)}
-        {!info.report_only && !guest && info.deadline < seoulDateKey(new Date().toISOString()) && <p role="alert">입금 기한이 지났어요. 이미 입금한 분만 아래에서 확인을 요청해 주세요. 아직 입금하지 않았다면 운영자에게 문의해 주세요.</p>}
+        </div>
+        {!info.report_only && <p>{!guest && "재참여 신청 후 2~3일 이내에 입금해 주세요. 정확한 입금 기한은 문자로 안내해 드려요."}{guest && "문자로 안내받은 기한까지 입금해 주세요."}</p>}
         {!info.report_only && <p>입금 후 아래 버튼을 눌러 입금자명을 알려 주세요.</p>}
       </section>
       {!editing ? <button className="button button--primary" onClick={() => { if (guest && !request) setRequest(crypto.randomUUID()); setEditing(true); }}>입금했어요</button> :
