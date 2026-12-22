@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { TalkQuestions } from "@/components/TalkQuestions";
 import { findSeasonWeek, questionNotes } from "@/data/seasonWeeks";
 
+export const metadata = { title: "온라인 대화 미리보기" };
+
 export default async function TalkPreview({ searchParams }: { searchParams: Promise<{ question?: string }> }) {
   if (process.env.NODE_ENV !== "development") notFound();
   const week = findSeasonWeek(1, 3);

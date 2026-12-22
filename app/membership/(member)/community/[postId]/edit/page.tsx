@@ -7,6 +7,8 @@ import { createClient } from "@/lib/supabase/server";
 
 type EditCommunityPostPageProps = { params: Promise<{ postId: string }> };
 
+export const metadata = { title: "글 수정" };
+
 export default async function EditCommunityPostPage({ params }: EditCommunityPostPageProps) {
   const postId = Number((await params).postId);
   if (!Number.isInteger(postId) || postId < 1) notFound();

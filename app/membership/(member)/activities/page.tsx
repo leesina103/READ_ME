@@ -7,6 +7,8 @@ import { requireActiveMembership } from "@/lib/membership/access";
 import { createClient } from "@/lib/supabase/server";
 import { registrationLabel, type Activity, type ActivityRegistration } from "@/lib/membership/activities";
 
+export const metadata = { title: "멤버 활동" };
+
 export default async function ActivitiesPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const member = await requireActiveMembership();
   const activeTab = (await searchParams).tab === "gatherings" ? "gatherings" : "book-club";

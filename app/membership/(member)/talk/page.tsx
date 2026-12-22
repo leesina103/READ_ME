@@ -13,6 +13,8 @@ function ReadOnlyBadge() {
   );
 }
 
+export const metadata = { title: "온라인 대화" };
+
 export default async function TalkIndexPage() {
   const { member, pastCohorts, currentCohortEnded } = await getMemberCohortHistory();
   const { schedule, error: scheduleError } = member.cohort ? await getTalkSchedule(member.cohort) : { schedule: [], error: false };

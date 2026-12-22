@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { WithdrawalForm } from "@/components/WithdrawalForm";
 
+export const metadata = { title: "회원 탈퇴 미리보기" };
+
 export default function PreviewPage() {
   if (process.env.NODE_ENV !== "development") notFound();
   return <main className="mx-auto max-w-3xl px-6 py-16">

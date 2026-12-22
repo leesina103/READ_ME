@@ -3,6 +3,8 @@ import { requireAdmin, supabaseNotConfiguredMessage } from "@/lib/admin/access";
 import { ActivityCard, ActivityDataError } from "@/components/activities/ActivityContent";
 import { activityDate, type Activity, type ActivityProposal, type ActivityRegistration } from "@/lib/membership/activities";
 
+export const metadata = { title: "북토의·소모임 관리" };
+
 export default async function AdminActivitiesPage() {
   const db = await requireAdmin("/admin/activities");
   if (!db) return <main className="activity-page">{supabaseNotConfiguredMessage}</main>;

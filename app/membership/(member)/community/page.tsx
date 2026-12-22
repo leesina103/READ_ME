@@ -13,6 +13,8 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric" }).format(new Date(value));
 }
 
+export const metadata = { title: "멤버 커뮤니티" };
+
 export default async function CommunityPage({ searchParams }: CommunityPageProps) {
   const query = await searchParams;
   const activeTab = parseCommunityCategory(query.tab);

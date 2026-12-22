@@ -10,6 +10,8 @@ import { activityDate, registrationLabel, refundLabel, won, type Activity, type 
 function ReviewForm({ registration, operation, label, confirmation }: { registration: ActivityRegistration; operation: string; label: string; confirmation: string }) {
   return <ActivityActionForm action={reviewRegistrationAction} label={label} confirmation={confirmation}><input type="hidden" name="registrationId" value={registration.id} /><input type="hidden" name="operation" value={operation} /></ActivityActionForm>;
 }
+export const metadata = { title: "모임 상세 관리" };
+
 export default async function AdminActivityDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
   const { id } = await params;
   const db = await requireAdmin(`/admin/activities/${id}`);

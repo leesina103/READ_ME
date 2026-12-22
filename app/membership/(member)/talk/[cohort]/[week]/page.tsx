@@ -25,7 +25,7 @@ function TalkDataError() {
   );
 }
 
-export default async function TalkPage({ params, searchParams }: TalkPageProps) {
+async function talkWeek(params: TalkPageProps["params"]) {
   const { cohort: cohortParam, week: weekParam } = await params;
   const cohortNumber = Number(cohortParam);
   const week = Number(weekParam);
@@ -33,6 +33,16 @@ export default async function TalkPage({ params, searchParams }: TalkPageProps) 
   if (!Number.isInteger(cohortNumber) || cohortNumber < 1 || cohortNumber > 99) notFound();
   const weekInfo = findSeasonWeek(cohortNumber, week);
   if (!weekInfo) notFound();
+  return { cohortNumber, week, weekInfo };
+}
+
+export async function generateMetadata({ params }: TalkPageProps) {
+  const { cohortNumber, week } = await talkWeek(params);
+  return { title: `${cohortNumber}기 ${week}주차 · 온라인 대화` };
+}
+
+export default async function TalkPage({ params, searchParams }: TalkPageProps) {
+  const { cohortNumber, week, weekInfo } = await talkWeek(params);
 
   // 진행 중인 현재 기수만 읽기·쓰기. 지난 기수와 종료일이 지난 기수는 읽기만 허용하고, 그 외 기수는 멤버십 홈으로 보낸다.
   const { member, cohortNames } = await getMemberCohortHistory();

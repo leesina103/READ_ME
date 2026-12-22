@@ -9,6 +9,8 @@ import { createClient } from "@/lib/supabase/server";
 type CommunityPostPageProps = { params: Promise<{ postId: string }> };
 function formatDate(value: string) { return new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value)); }
 
+export const metadata = { title: "게시글 보기" };
+
 export default async function CommunityPostPage({ params }: CommunityPostPageProps) {
   const postId = Number((await params).postId);
   if (!Number.isInteger(postId) || postId < 1) notFound();

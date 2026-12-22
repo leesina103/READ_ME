@@ -5,6 +5,8 @@ import type { CommunityCategory } from "@/app/membership/community-actions";
 
 type NewCommunityPostPageProps = { searchParams: Promise<{ category?: string }> };
 
+export const metadata = { title: "글쓰기" };
+
 export default async function NewCommunityPostPage({ searchParams }: NewCommunityPostPageProps) {
   const requestedCategory = (await searchParams).category;
   const category: CommunityCategory = requestedCategory === "writing" ? "writing" : "books";

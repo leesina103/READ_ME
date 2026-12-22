@@ -6,6 +6,8 @@ import { requireActiveMembership } from "@/lib/membership/access";
 import { createClient } from "@/lib/supabase/server";
 import { activityChatHref, activityDate, activityKindLabel, activityPhase, refundDeadline, refundLabel, registrationLabel, won, type Activity, type ActivityRegistration } from "@/lib/membership/activities";
 
+export const metadata = { title: "모임 상세" };
+
 export default async function ActivityDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const member = await requireActiveMembership();
   const { id } = await params;
