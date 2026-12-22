@@ -1,7 +1,7 @@
 import { themeForCohort } from "@/data/cohortThemes";
 import type { Theme } from "@/data/themes";
 
-export type QuestionNote = { title: string; quote?: string; intro?: string; hint?: string; prompt?: string };
+export type QuestionNote = { title: string; chapter?: string; context?: string; quote?: string; speaker?: string; intro?: string; hint?: string; prompt?: string };
 
 const firstWeekNotes: QuestionNote[] = [
   { title: "책에서 건진 생각" },
@@ -15,6 +15,29 @@ const firstWeekNotes: QuestionNote[] = [
     quote: "“누가 당신의 문제나 잘못을 바로 지적하면 당신은 잘 받아들이는가?”",
     intro: "아끼는 사람이 힘들어하면 그가 겪는 시간을 조금이라도 줄여주고 싶어집니다. 내가 먼저 겪어본 일이라면 더욱 그렇습니다. 한참을 헤맨 끝에 알게 된 것을, 이 사람만큼은 처음부터 알고 가면 좋겠으니까요.\n\n다만 같은 이야기를 나누면서도 두 사람은 서로 다른 곳에 마음을 두곤 합니다. 한 사람은 이제부터 어떻게 하면 좋을지 생각하고, 한 사람은 어제의 일이 왜 그토록 서러웠는지 이제야 말해보려 합니다.\n\n그러다 문득 누군가가 아는 방법 하나가 간절해지는 날도 있습니다. 건네는 말은 비슷한데, 그 말을 기다려온 시간은 저마다 다릅니다."
   },
+];
+
+const readingPrompt = "이번 책에서 가장 기억에 남은 대목은 어디였나요?";
+const thirdWeekNotes: QuestionNote[] = [
+  { title: "책에서 건진 생각" },
+  {
+    title: "나는 원래 이런 사람이니까",
+    chapter: "《미움받을 용기》 첫 번째 밤\n인간은 끊임없이 ‘변하지 않겠다’고 결심한다",
+    context: "철학자는 지금의 생활양식에 불만이 있더라도 익숙한 방식대로 살아가는 편이 마음은 더 편하다고 이야기합니다. 오래 타온 자동차가 조금 덜거덕거리더라도 어떻게 운전해야 하는지 잘 알고 있는 것처럼 말입니다.\n\n반면 새로운 삶의 방식을 선택하면 앞으로 어떤 일이 벌어질지, 그때 어떻게 대처해야 할지 알 수 없습니다. 어쩌면 지금보다 더 힘들어질지도 모릅니다.\n\n청년은 변하고 싶으면서도 변하는 것이 두렵다는 뜻이냐고 되묻습니다.",
+    quote: "“변함으로써 생기는 ‘불안’을 선택할 것이냐, 변하지 않아서 따르는 ‘불만’을 선택할 것이냐.”",
+    speaker: "철학자",
+    intro: "오랫동안 나를 지켜봐 온 사람은 아마 나 자신일 겁니다. 어떤 일에 쉽게 마음이 움직이는지, 어떤 자리에서 유독 말수가 줄어드는지, 무엇을 시작하면 얼마쯤 지나 흥미를 잃는지도 제법 잘 알고 있습니다.\n\n그래서인지 아직 해보지 않은 일 앞에서도 내가 어떻게 행동할지 짐작이 갑니다. 지난번에도 그랬고, 그전에도 그랬으니까요.\n\n그런데 가만히 생각해 보면, 내가 나에 대해 알고 있는 것들은 대부분 어제까지의 내가 보여준 모습들입니다.",
+    prompt: "“나는 원래 이런 사람이야”라는 말로 무언가를 시도하지 않거나 포기했던 적이 있나요?"
+  },
+  {
+    title: "유독 듣고 싶었던 한마디",
+    chapter: "《미움받을 용기》 세 번째 밤\n‘그 사람’의 기대를 만족시키기 위해 살지 말라",
+    context: "청년은 다른 사람에게 인정받을 때 자신이 가치 있는 사람이라는 사실을 실감할 수 있다고 이야기합니다. 자신 역시 부모님께 인정받고 싶었지만 그러지 못했던 경험을 털어놓습니다.\n\n그러자 철학자는 직장에서 쓰레기를 치우는 사람을 예로 듭니다. 매일 쓰레기를 치워도 아무도 알아주지 않고 고맙다는 말조차 건네지 않는다면, 그래도 계속 쓰레기를 치우겠느냐고 묻습니다.\n\n청년은 자신이 이야기하고 싶은 것은 그런 문제가 아니라며 반박합니다.",
+    quote: "“좋아하는 사람에게 인정받고 싶은 것, 가까운 사람에게 사랑받고 싶은 것, 이는 당연한 욕구라고요!”",
+    speaker: "청년",
+    intro: "여러 사람에게 잘했다는 말을 듣고도 어쩐지 아쉬움이 남는 날이 있습니다. 정작 그 말을 가장 듣고 싶었던 사람은 아무런 이야기가 없어서요.\n\n반대로 누군가 무심코 건넨 짧은 한마디에 그동안의 고생이 눈 녹듯 사라지는 날도 있습니다. 다른 사람들에게서 이미 여러 번 들었던 말인데도 말입니다.\n\n어쩌면 우리는 오래전부터 듣고 싶었던 말과 함께, 그 말을 해주었으면 하는 사람까지 마음속에 정해두고 있었는지도 모릅니다.",
+    prompt: "여러분에게도 유독 인정받고 싶었던 사람이 있었나요? 그 사람에게 어떤 말을 듣고 싶었나요?"
+  }
 ];
 
 const outputNotes: QuestionNote[] = [
@@ -45,6 +68,7 @@ const secondWeekNotes: QuestionNote[] = [
 export function questionNotes(cohort: number, week: number): QuestionNote[] | undefined {
   if (cohort !== 1) return undefined;
   if (week === 2) return secondWeekNotes;
+  if (week === 3) return thirdWeekNotes;
   if (week === 8) return [...outputNotes, { title: "두 달 전의 나, 지금의 나" }];
   return week === 1 ? firstWeekNotes : week % 2 === 0 ? outputNotes : undefined;
 }
@@ -94,10 +118,10 @@ export function seasonWeeksForCohort(cohortNumber: number) {
     if (cohortNumber === 1 && week.type === "output") {
       return { ...week, prompt: "지난 모임에서 나눈 이야기 중, 집에 돌아와서도 생각난 말은 무엇이었나요?" };
     }
-    if (cohortNumber === 1 && week.week === 1) {
+    if (cohortNumber === 1 && (week.week === 1 || week.week === 3)) {
       return {
         ...week,
-        prompt: "이번 책에서 가장 기억에 남은 대목은 어디였나요?"
+        prompt: readingPrompt
       };
     }
     return week;

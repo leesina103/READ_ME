@@ -5,6 +5,7 @@ import Image from "next/image";
 import remi from "@/app/icon.png";
 import { questionNotes } from "@/data/seasonWeeks";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check } from "lucide-react";
 import { TalkComposer } from "@/components/TalkComposer";
 import { TalkAnswer } from "@/components/TalkMessages";
@@ -29,7 +30,7 @@ export function TalkQuestions({ cohortNumber, week, questions, answers, previewN
   const required = questions.filter(q => !q.is_optional);
   const hasWritten = (number: number) => example ? Boolean(examples[number]) : answers.some(a => a.mine && a.question === number);
   const written = required.filter(q => hasWritten(q.question_number)).length;
-  const path = `/membership/talk/${cohortNumber}/${week}`;
+  const path = usePathname();
   const questionUrl = (number: number) => `${path}?question=${number}${example ? "&preview=1" : ""}`;
   const index = questions.findIndex(q => q.question_number === selected);
   const question = questions[index];
@@ -85,10 +86,13 @@ export function TalkQuestions({ cohortNumber, week, questions, answers, previewN
     </div> : <>
       {(note?.quote || note?.intro) && <div className="border-t border-[var(--line)] px-6 pt-5 pb-4 max-[430px]:px-4">
         <div className="space-y-4 rounded-xl border border-[var(--line)] bg-[var(--cream)] px-5 py-4">
-          {note.quote && <figure>
+          {note.chapter && <p className="whitespace-pre-line break-keep text-sm font-semibold leading-6 text-[var(--forest)]">{note.chapter}</p>}
+          {note.context && <p className="max-w-[520px] whitespace-pre-line break-keep leading-7">{note.context}</p>}
+          {note.quote && <figure className={note.context ? "border-l-2 border-[var(--sage)] pl-4" : undefined}>
             <blockquote className="break-keep font-[family-name:var(--font-serif)] leading-7">{note.quote}</blockquote>
-            <figcaption className="mt-2 text-xs text-[var(--muted)]">— 문요한, 『관계의 언어』</figcaption>
+            <figcaption className="mt-2 text-xs text-[var(--muted)]">— {note.speaker ?? "문요한, 『관계의 언어』"}</figcaption>
           </figure>}
+          {note.context && <hr className="border-[var(--line)]" />}
           {note.intro && <p className="max-w-[520px] whitespace-pre-line break-keep leading-7">{note.intro}</p>}
         </div>
       </div>}
