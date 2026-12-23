@@ -118,6 +118,7 @@ export function TalkGroupManager({ availableGuides, guideLoadError, cohort, grou
             <label className="text-sm">그룹 이름<input key={group.name} name="name" defaultValue={group.name} required maxLength={40} className={inputClassName()} /></label>
           </GroupForm>
           <section className="grid gap-4"><h4 className="font-semibold">회차별 확정 장소</h4>
+            <p className="text-sm">장소나 시간을 변경할 때는 저장 후 참여자에게 직접 안내해 주세요.</p>
             {meetings.filter(m => m.group_id === group.id).sort((a,b) => a.week_number-b.week_number).map(m => {
               const [name, ...address] = (m.venue || "").split("\n");
               return <GroupForm key={m.week_number + (m.venue || "")} cohort={cohort} operation="venue" groupId={group.id} label="장소 저장" compact>

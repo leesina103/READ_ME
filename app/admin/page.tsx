@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, CalendarClock, CalendarRange, ClipboardList, LockKeyhole, UserRound, UsersRound } from "lucide-react";
 import { logoutAction } from "@/app/auth/actions";
+import { notificationsLive, notificationsTest } from "@/lib/membership/notificationMode";
 import { requireAdmin } from "@/lib/admin/access";
 import { isUpcomingInterview } from "@/lib/interview/calendar";
 
@@ -50,6 +51,8 @@ export default async function AdminPage() {
     { href: "/admin/roles", icon: UsersRound, title: "가이드 권한 관리", description: "가이드 초대와 승인, 담당 모임 배정 및 권한 해제를 관리합니다.", badge: null },
     { href: "/guide", icon: UsersRound, title: "가이드 모임 관리", description: "전체 모임의 가이드 화면과 명단·안내를 확인합니다.", badge: null },
     { href: "/admin/activities", icon: CalendarRange, title: "북토의·소모임 관리", description: "모임 등록과 신청자 입금 확인, 환불 처리, 회원 제안을 관리합니다.", badge: null },
+    ...(notificationsTest ? [{ href: "/admin/notifications", icon: ClipboardList, title: "알림 테스트", description: "현재 기기에만 예시 알림을 보냅니다.", badge: "테스트 모드" }] : []),
+    ...(notificationsLive ? [{ href: "/admin/notices", icon: ClipboardList, title: "회원 공지", description: "전체 회원의 알림에 공지를 올리거나 삭제합니다.", badge: null }] : []),
     { href: "/admin/privacy", icon: LockKeyhole, title: "개인정보 관리", description: "회원 탈퇴 신청과 파기 후보, 처리 이력을 확인합니다.", badge: withdrawalCount ? `탈퇴 신청 ${withdrawalCount}건` : reviewCount === null ? null : `파기 검토 ${reviewCount}건` }
   ];
 

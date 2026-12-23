@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { currentMeeting, recruitmentTheme } from "@/data/currentMeeting";
 import { communityCategories, communityCategoryKeys } from "@/data/communityCategories";
 import { isInvitationPath } from "@/lib/invitationPath";
+import { NotificationBell } from "./NotificationBell";
 
 const publicMenuItems = [
   { href: "/about", label: "READ ME 소개", description: "우리가 책을 읽고 대화하는 방식", live: false },
@@ -38,6 +39,8 @@ type HeaderProps = {
   isMember?: boolean;
   recruitment: { label: string; href: string };
   isAdmin?: boolean;
+  notificationsLive?: boolean;
+  notificationsTest?: boolean;
   accountLabel?: string;
 };
 
@@ -72,7 +75,7 @@ function MembershipMenuContent({ enabled, onNavigate }: MembershipMenuContentPro
   );
 }
 
-export function Header({ recruiting, recruitment, isAuthenticated = false, isMember = false, isAdmin = false, accountLabel = "로그인" }: HeaderProps) {
+export function Header({ recruiting, recruitment, isAuthenticated = false, isMember = false, isAdmin = false, notificationsLive, notificationsTest, accountLabel = "로그인" }: HeaderProps) {
   const pathname = usePathname();
   const { href: applyHref, label: applyLabel } = recruitment;
   const disabled = !applyHref;
@@ -141,6 +144,7 @@ export function Header({ recruiting, recruitment, isAuthenticated = false, isMem
           </div>
         </details>
 
+        {((notificationsLive && isMember) || (notificationsTest && isAdmin)) && <NotificationBell testMode={notificationsTest} />}
         <Link href={accountHref} className="mobile-account-link" aria-label={accountAriaLabel} title={accountLabel}><span>{accountLabel}</span><UserRound size={20} aria-hidden="true" /></Link>
       </div>
     </header>

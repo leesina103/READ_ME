@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { sendMemberPush } from "@/lib/membership/push";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { activityDefaultDetails, type Activity, type ActivityActionState } from "@/lib/membership/activities";
@@ -107,6 +109,9 @@ export async function saveActivityAction(_: ActivityActionState, form: FormData)
   if (!["draft", "open", "closed"].includes(String(data.status))) return fail("모집 상태를 선택해 주세요.");
   const { data: savedId, error } = await db.rpc("save_activity", { p_id: id || null, p_data: data });
   if (error || typeof savedId !== "string") return fail(errorMessage(error?.message ?? ""));
+  if (kind === "gatherings" && data.status === "open") {
+    after(async () => { await sendMemberPush("activity", savedId); });
+  }
   revalidatePath("/membership/activities", "layout");
   revalidatePath("/admin/activities", "layout");
   redirect(`/admin/activities/${savedId}?saved=1`);

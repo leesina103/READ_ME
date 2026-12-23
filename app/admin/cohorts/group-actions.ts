@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { sendMemberPush } from "@/lib/membership/push";
 import { requireAdmin } from "@/lib/admin/access";
 import { parseSeoulInput } from "@/lib/membership/talkDeadlines";
 import type { TalkFormState } from "@/lib/membership/talkDeadlines";
@@ -77,6 +79,9 @@ export async function manageTalkGroup(_previous: TalkFormState, form: FormData):
     ({ error } = await supabase.rpc("admin_save_talk_group", { p_group_id: groupId, p_cohort: cohort, p_host_name: group.host_name, p_host_style: group.host_style, p_venue: venue, p_duration_minutes: durationMinutes, p_application_open: (cohort !== "1기" || group.application_open) && meetings.every(item => Date.parse(item.starts_at!) > now), p_meetings: meetings.map(({ week_number, starts_at }) => ({ week_number, starts_at })) }));
   } else return failure("요청을 확인해주세요.");
   if (error) return failure(error.message.includes("talk_group_full") ? "가입을 기다리는 승인자를 포함해 한 그룹에는 최대 6명까지 확정할 수 있어요." : error.message.includes("duplicate") ? "같은 이름의 그룹이 이미 있어요." : error.message.includes("foreign key") ? "신청 또는 승인 내역이 연결된 그룹은 삭제할 수 없어요." : "저장하지 못했어요. 기수와 회원 정보를 확인해주세요.");
+  if (operation === "venue" || operation === "save") {
+    after(async () => { await sendMemberPush("change", groupId); });
+  }
   revalidatePath("/admin/cohorts");
   revalidatePath("/membership", "layout");
   revalidatePath("/my");

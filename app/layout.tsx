@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Noto_Sans_KR, Noto_Serif_KR } from "next/font/google";
 import "./globals.css";
 import { Header } from "@/components/Header";
+import { notificationsLive, notificationsTest } from "@/lib/membership/notificationMode";
 import { Footer } from "@/components/Footer";
 import { getHeaderState, recruitmentLink, recruitmentOpen } from "@/lib/supabase/header-state";
 
@@ -42,5 +43,5 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const headerState = await getHeaderState();
 
-  return <html lang="ko" className={`${notoSansKr.variable} ${notoSerifKr.variable}`}><body><Header {...headerState} recruiting={await recruitmentOpen()} recruitment={await recruitmentLink()} />{children}<Footer /></body></html>;
+  return <html lang="ko" className={`${notoSansKr.variable} ${notoSerifKr.variable}`}><body><Header {...headerState} notificationsLive={notificationsLive} notificationsTest={notificationsTest} recruiting={await recruitmentOpen()} recruitment={await recruitmentLink()} />{children}<Footer /></body></html>;
 }

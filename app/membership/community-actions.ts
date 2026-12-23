@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { sendMemberPush } from "@/lib/membership/push";
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
@@ -85,6 +87,7 @@ export async function createCommunityPostAction(
 
   if (error || typeof postId !== "number") return { status: "error", message: databaseErrorMessage(error?.code) };
 
+  after(async () => { await sendMemberPush("post", String(postId)); });
   revalidatePath("/membership/community");
   redirect(`/membership/community/${postId}`);
 }
