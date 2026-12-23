@@ -2,7 +2,7 @@
 
 import { ArrowLeft, Bell, Settings, X } from "lucide-react";
 import { pushKinds } from "@/data/pushKinds";
-import { isPushKind, pushSamples, testLink } from "@/data/pushSamples";
+import { isPushKind, pushSamples } from "@/data/pushSamples";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { notifications, pushDevice, type MemberNotification } from "@/app/notification-actions";
@@ -121,7 +121,7 @@ export function NotificationBell({ examples, settings = false, testMode = false 
         const kind = (event as CustomEvent).detail;
         if (!isPushKind(kind)) return;
         const sample = { item: "test:" + kind, title: "[테스트] " + pushKinds[kind], detail: pushSamples[kind],
-          href: testLink(kind), posted_at: new Date().toISOString(), seen: false };
+          href: "/admin/notifications/" + kind, posted_at: new Date().toISOString(), seen: false };
         setItems(list => [sample, ...(list ?? []).filter(i => i.item !== sample.item)]);
       }
       setItems(list => list ?? []);

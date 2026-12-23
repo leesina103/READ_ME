@@ -145,9 +145,24 @@ export async function runBrowser(db, uid, asUser, feed) {
       }
       assert.equal(outgoing.length,9);
       assert.ok(outgoing.every(item=>item.path==="/fcm/send/only-this-phone" && item.bytes>0));
-      await admin.locator(".bell-toggle").click();
-      assert.equal(await admin.locator("dialog .bell-row").count(),9);
-      await admin.locator("dialog .bell-row").first().click();
+      const testBell = admin.locator(".bell-toggle");
+      const rows = admin.locator("dialog .bell-row");
+      const labels = await select.locator("option").allTextContents();
+      await testBell.click();
+      assert.equal(await rows.count(),9);
+      for (const [index,kind] of values.entries()) {
+        const row = admin.locator('[id="test:'+kind+'"] .bell-row');
+        await row.click();
+        await admin.waitForURL(base+"/admin/notifications/"+kind);
+        await admin.getByText("알림 상세 화면으로 이동했어요.").waitFor();
+        assert.equal(await admin.locator("main h1").innerText(),labels[index]);
+        assert.equal(await admin.locator("dialog.bell-panel").isVisible(),false);
+        await testBell.click();
+        assert.equal(await row.getAttribute("data-unread"),"false");
+        assert.equal(await admin.locator('dialog .bell-row[data-unread="true"]').count(),values.length-index-1);
+      }
+      await admin.getByRole("button",{name:"알림 닫기"}).click();
+      await admin.getByText("알림 테스트로 돌아가기").click();
       await admin.waitForURL(/notifications[?]sample=record/);
       assert.equal(await select.inputValue(),"record");
       for(const width of [320,390,1280]) {
