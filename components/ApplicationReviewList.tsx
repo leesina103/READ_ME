@@ -223,6 +223,7 @@ export function ApplicationReviewList({ applications, totals, archiveError = fal
 
   return (
     <div>
+      <h2 className="mb-4 text-xl font-semibold">신청서 검토</h2>
       <div className="mb-4 flex flex-wrap items-center gap-3">
       <label className="flex items-center gap-3 text-sm font-semibold">
         신청 기수

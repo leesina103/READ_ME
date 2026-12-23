@@ -44,8 +44,8 @@ export default async function AdminPage() {
 
   const sections = [
     { href: "/admin/interviews", icon: CalendarClock, title: "인터뷰 예약", description: "예약된 인터뷰 일정과 신청자 연락처를 확인합니다.", badge: upcomingInterviews === null ? null : `다가오는 인터뷰 ${upcomingInterviews}건` },
-    { href: payments || signups ? "/admin/applications?tab=payments" : "/admin/applications", icon: UsersRound, title: "가입 신청 관리", description: "신규·재참여 입금 요청을 확인하고 가입 신청을 검토합니다.", badge: pendingApplications === null ? null : `${signups ? "입금 대기 " + signups + "건 · " : ""}${payments === null ? "" : `입금 확인 대기 ${payments}건 · `}가입 승인 대기 ${pendingApplications}건` },
-    { href: "/admin/cohorts", icon: CalendarRange, title: "기수 일정 관리", description: "기수 시작일·종료일과 가입 신청 접수 여부를 관리합니다.", badge: null },
+    { href: payments || signups ? "/admin/applications?tab=payments" : "/admin/applications", icon: UsersRound, title: "참여 신청 관리", description: "신규·재참여 현황을 확인하고 가입 신청서를 검토합니다.", badge: pendingApplications === null ? null : `${signups ? "입금 대기 " + signups + "건 · " : ""}${payments === null ? "" : `입금 확인 대기 ${payments}건 · `}가입 승인 대기 ${pendingApplications}건` },
+    { href: "/admin/cohorts", icon: CalendarRange, title: "기수 일정 관리", description: "기수별 모집 기간과 모임 일정, 참여 명단을 관리합니다.", badge: null },
     { href: "/admin/members", icon: ClipboardList, title: "기수 회원 명단", description: "기수별 승인 명단과 가입 상태를 확인합니다.", badge: null },
     { href: "/admin/roles", icon: UsersRound, title: "가이드 권한 관리", description: "가이드 초대와 승인, 담당 모임 배정 및 권한 해제를 관리합니다.", badge: null },
     { href: "/guide", icon: UsersRound, title: "가이드 모임 관리", description: "전체 모임의 가이드 화면과 명단·안내를 확인합니다.", badge: null },

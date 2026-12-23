@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { currentMeeting } from "@/data/currentMeeting";
-import { currentTheme, themes } from "@/data/themes";
+import { currentMeeting, recruitmentTheme } from "@/data/currentMeeting";
+import { recruitmentOpen } from "@/lib/supabase/header-state";
+import { themes } from "@/data/themes";
 
 export const metadata: Metadata = {
   title: "주제별 소개",
@@ -11,7 +12,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/themes" }
 };
 
-export default function ThemesPage() {
+export default async function ThemesPage() {
+  const recruiting = await recruitmentOpen();
   return (
     <main>
       <section className="themes-hero section-shell">
@@ -23,11 +25,11 @@ export default function ThemesPage() {
       <section className="section section--paper">
         <div className="section-shell">
           <div className="section-heading-row">
-            <div><div className="season-current__label"><p className="eyebrow">CURRENT SEASON</p>{currentMeeting.recruiting && <span className="season-current__badge">{currentMeeting.recruitingLabel}</span>}</div><h2 className="themes-section-title">지금 함께 읽는 주제</h2></div>
+            <div><div className="season-current__label"><p className="eyebrow">NEXT SEASON</p>{recruiting && <span className="season-current__badge">{currentMeeting.recruitingLabel}</span>}</div><h2 className="themes-section-title">2기에서 함께 읽을 주제</h2></div>
           </div>
           <article className="current-theme-card">
-            <div><span>{currentMeeting.cohort}</span><p>현재 기수</p></div>
-            <div><p className="current-theme-card__name">{currentTheme.name}</p><h3>{currentTheme.subtitle}</h3></div>
+            <div><span>{currentMeeting.nextCohort}</span><p>모집 기수</p></div>
+            <div><p className="current-theme-card__name">{recruitmentTheme.name}</p><h3>{recruitmentTheme.subtitle}</h3></div>
             <div className="current-theme-card__actions">
               <Link href="/themes/self" className="button button--light">2기 도서 보기 <ArrowRight size={16} /></Link>
               <Link href="/meeting" className="button button--outline-light">{currentMeeting.meetingLabel}</Link>

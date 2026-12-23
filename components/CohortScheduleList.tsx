@@ -18,17 +18,13 @@ export function CohortScheduleCard({ cohort, now, suggestedName, preview = false
     const today = seoulDateKey(new Date().toISOString());
     const start = String(data.get("startDate"));
     const end = String(data.get("endDate"));
-    const open = data.has("applicationOpen");
     const warnings = [];
     if (cohort && seoulDateKey(cohort.starts_at) <= today && start !== seoulDateKey(cohort.starts_at)) {
       warnings.push(`이미 시작한 기수의 시작일을 ${start}로 바꿉니다. 회원의 닉네임 변경 가능 기간에 영향을 줄 수 있어요.`);
     }
     if (end && end >= start && end <= today && end !== (cohort?.ends_at && seoulDateKey(cohort.ends_at))) {
       warnings.push(`종료일은 ${end}입니다. ${end === today ? "오늘이 끝나면" : "저장 즉시"} 대화방이 읽기 전용으로 바뀝니다. 전환 예약이 있으면 다음 기수로 이동하며, 종료일을 되돌려도 이미 완료된 전환은 취소되지 않아요.`);
-      if (open) warnings.push("기수가 종료되면 유입 경로와 기타 설명은 삭제되고 기수별 통계만 남습니다. 원문은 복원되지 않습니다.");
-    }
-    if (open !== (cohort?.application_open ?? false)) {
-      warnings.push(open ? "이 기수의 가입 신청 접수를 엽니다." : "이 기수의 가입 신청 접수를 닫습니다. 신청서의 유입 경로와 기타 설명은 삭제되고 기수별 통계만 남습니다. 접수를 다시 열어도 원문은 복원되지 않습니다.");
+      warnings.push("기수가 종료되면 유입 경로와 기타 설명은 삭제되고 기수별 통계만 남습니다. 원문은 복원되지 않습니다.");
     }
     if (warnings.length) {
       if (!confirm([`READ ME ${data.get("name")} 일정을 저장할까요?`, ...warnings].join("\n\n"))) return;
@@ -45,7 +41,6 @@ export function CohortScheduleCard({ cohort, now, suggestedName, preview = false
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-xl font-semibold">READ ME {cohort.name}</h2>
               {phase && <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold tracking-wide ${phase.className}`}>{phase.label}</span>}
-              {cohort.application_open && <span className="inline-flex rounded-full bg-[var(--forest)] px-2.5 py-1 text-[11px] font-bold tracking-wide text-[var(--cream)]">신청 접수 중</span>}
             </div>
             <p className="mt-2 text-sm text-[var(--muted)]">
               {formatSeoulDate(cohort.starts_at)} 시작{cohort.ends_at ? ` · ${formatSeoulDate(cohort.ends_at)} 종료` : " · 종료일 미정"} · 참여 회원 {cohort.member_count}명
@@ -77,13 +72,9 @@ export function CohortScheduleCard({ cohort, now, suggestedName, preview = false
         </FormField>
       </div>
 
-      <label className="mt-5 flex items-start gap-3 text-sm">
-        <input type="checkbox" name="applicationOpen" defaultChecked={cohort?.application_open ?? false} className="mt-1 size-4 accent-[var(--forest)]" />
-        <span>
-          <span className="font-medium">가입 신청서 접수 중</span>
-          <span className="mt-1 block text-xs leading-5 text-[var(--muted)]">입금 확인 후 작성하는 가입 신청서를 엽니다. 인터뷰 예약과 재참여 신청은 모집 기간에 맞춰 함께 열립니다.</span>
-        </span>
-      </label>
+      <p className="mt-5 text-sm leading-6 text-[var(--muted)]">
+        기본 지역과 앞으로 진행할 모임 4회 일정을 저장하면 입금이 확인된 분이 가입 신청서를 작성할 수 있어요. 정원이 찼거나 첫 모임이 시작된 그룹은 선택할 수 없어요.
+      </p>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
         {state.message ? <FormMessage tone={state.status === "success" ? "success" : "error"}>{state.message}</FormMessage> : <span />}

@@ -223,6 +223,8 @@ try {
   await db.exec(await source("20261222071949_returning_application_defaults.sql"));
   await db.exec(await source("20261222084000_application_receipt.sql"));
   await db.exec(await source("20261222115647_approved_application_receipt.sql"));
+  await db.exec(await source("20261222132651_reapply_signups.sql"));
+  await db.exec(await source("20261223020000_automatic_group_selection.sql"));
   const recruitment = "select public.recruitment_open('2기')";
   await login(null);
   equal(await one(recruitment),true);
@@ -248,8 +250,17 @@ try {
   await login(1);
   await db.exec("update public.reapply_settings set opens=current_date-1; update public.talk_groups set application_open=false where cohort='2기'");
   equal(await one(recruitment),true);
+  const available = "select count(*)::int from public.membership_group_options('2기')";
+  equal(await one(available),1);
+  await db.exec("update public.talk_groups set venue='' where cohort='2기'");
+  equal(await one(available),0);
+  await db.exec("update public.talk_groups set venue='서울' where cohort='2기'");
+  await db.exec(`update public.talk_meetings set starts_at=now()-interval '1 day' where group_id='${gid(3)}' and week_number=1`);
+  equal(await one(available),0);
   await login(2);
   equal(await one("select count(*)::int from public.reapply_settings"),0);
+  await fails(report,/reapply_unavailable/);
+  equal(await one("select public.signup_reapply('2기','01012345678')->>'fee'"),'10000');
   equal(await one(mine),'open');
   await fails("select public.admin_reapply()",/admin_required/);
   equal(await one("select public.my_reapply('2기')->>'report_only'"),'false');
@@ -291,7 +302,7 @@ try {
   const fresh = await one(issue);
   equal(old !== fresh,true);
   await login(1);
-  await db.exec("update public.reapply_settings set opens=current_date-5,closes=current_date-2,deadline=current_date-2; update public.talk_groups set application_open=true where cohort='2기'");
+  await db.exec("update public.reapply_settings set opens=current_date-5,closes=current_date-2,deadline=current_date-2; update public.talk_meetings set starts_at=now()+interval '2 days' where group_id in (select id from public.talk_groups where cohort='2기') and week_number=1");
   equal(await one(recruitment),false);
   await login(2);
   equal(await one(mine),'confirmed');

@@ -129,7 +129,7 @@ export default function AboutPage() {
             <p>READ ME의 목적은 책을 많이 읽게 만드는 데 있지 않습니다. 한 권의 책을 매개로 나를 이해하고, 다른 사람을 이해하며, 삶을 조금 더 잘 살아가는 데 있습니다.</p>
           </div>
           <ReadingJourneyFlow className="about-process-flow" />
-          <Link href="/meeting#program-guide" className="about-process__link">실제 {currentMeeting.cohort} 진행 방식 자세히 보기 <ArrowRight size={16} /></Link>
+          <Link href="/meeting#program-guide" className="about-process__link">{currentMeeting.nextCohort} 진행 방식 자세히 보기 <ArrowRight size={16} /></Link>
         </div>
       </section>
 

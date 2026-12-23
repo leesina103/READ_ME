@@ -4,15 +4,14 @@ import Link from "next/link";
 import { ArrowRight, BookOpen, ChevronDown, LockKeyhole, Menu, UserRound, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { currentMeeting } from "@/data/currentMeeting";
+import { currentMeeting, recruitmentTheme } from "@/data/currentMeeting";
 import { communityCategories, communityCategoryKeys } from "@/data/communityCategories";
-import { currentTheme } from "@/data/themes";
 import { isInvitationPath } from "@/lib/invitationPath";
 
 const publicMenuItems = [
   { href: "/about", label: "READ ME 소개", description: "우리가 책을 읽고 대화하는 방식", live: false },
-  { href: "/themes", label: "주제별 소개", description: `현재 ${currentMeeting.cohort} · ${currentTheme.name}, 여섯 주제의 질문`, live: false },
-  { href: "/meeting", label: currentMeeting.meetingTitle, description: "이번 기수 일정과 진행 방식", live: currentMeeting.recruiting },
+  { href: "/themes", label: "주제별 소개", description: `${currentMeeting.nextCohort} · ${recruitmentTheme.name}, 여섯 주제의 질문`, live: false },
+  { href: "/meeting", label: currentMeeting.meetingTitle, description: "이번 기수 일정과 진행 방식", live: true },
   { href: "/interview", label: "인터뷰 안내", description: "인터뷰 진행 방식과 준비 안내", live: false },
   { href: "/story", label: "독서모임을 해보고 느낀 것", description: "독서모임을 해본 사람들이 느낀 것", live: false }
 ] as const;
@@ -34,6 +33,7 @@ const membershipGroups = [
 ] as const;
 
 type HeaderProps = {
+  recruiting: boolean;
   isAuthenticated?: boolean;
   isMember?: boolean;
   recruitment: { label: string; href: string };
@@ -72,7 +72,7 @@ function MembershipMenuContent({ enabled, onNavigate }: MembershipMenuContentPro
   );
 }
 
-export function Header({ recruitment, isAuthenticated = false, isMember = false, isAdmin = false, accountLabel = "로그인" }: HeaderProps) {
+export function Header({ recruiting, recruitment, isAuthenticated = false, isMember = false, isAdmin = false, accountLabel = "로그인" }: HeaderProps) {
   const pathname = usePathname();
   const { href: applyHref, label: applyLabel } = recruitment;
   const disabled = !applyHref;
@@ -108,7 +108,7 @@ export function Header({ recruitment, isAuthenticated = false, isMember = false,
           {publicMenuItems.map((link) => (
             <Link key={link.href} href={link.href}>
               {link.label}
-              {link.live && <span className="season-current__badge nav-badge">{currentMeeting.recruitingLabel}</span>}
+              {recruiting && link.live && <span className="season-current__badge nav-badge">{currentMeeting.recruitingLabel}</span>}
             </Link>
           ))}
           <details ref={membershipMenuRef} className="desktop-membership-menu">
@@ -128,7 +128,7 @@ export function Header({ recruitment, isAuthenticated = false, isMember = false,
             <nav aria-label="모바일 주요 메뉴">
               {publicMenuItems.map((item) => (
                 <Link key={item.href} href={item.href} data-current={pathname === item.href || pathname.startsWith(`${item.href}/`)} onClick={closeMobileMenu}>
-                  <span className="main-menu__copy"><strong>{item.label}{item.live && <span className="season-current__badge nav-badge">{currentMeeting.recruitingLabel}</span>}</strong><span>{item.description}</span></span><ArrowRight size={18} aria-hidden="true" />
+                  <span className="main-menu__copy"><strong>{item.label}{recruiting && item.live && <span className="season-current__badge nav-badge">{currentMeeting.recruitingLabel}</span>}</strong><span>{item.description}</span></span><ArrowRight size={18} aria-hidden="true" />
                 </Link>
               ))}
               <details className="main-menu__membership">

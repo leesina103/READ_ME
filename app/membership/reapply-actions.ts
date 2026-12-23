@@ -43,7 +43,7 @@ export async function signupReapply(_: string, form: FormData) {
       await sendAdminReviewEmail({
         recipient: process.env.REAPPLY_ADMIN_EMAIL?.trim() || "readmebook.kr@gmail.com",
         subject: cohort + " 재참여 신청 · " + data.name,
-        message: "입금 대기 중입니다. 입금 관리에서 안내 문자를 복사해 보내 주세요.",
+        message: "입금 대기 중입니다. 참여 현황에서 안내 문자를 복사해 보내 주세요.",
         details: [data.name,formatSeoulDateTime(data.signed_at),"회비 " + data.fee.toLocaleString("ko-KR") + "원"],
         path: `/admin/applications?tab=payments&payment=${data.id}`, linkLabel: "입금 안내 문자 확인", idempotencyKey: "signup-" + data.id
       });

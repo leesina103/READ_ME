@@ -63,7 +63,6 @@ function GroupEditor({ group, meetings }: { group: TalkGroup; meetings: TalkMeet
     </div>
     <button type="button" className="min-h-11 justify-self-start text-sm font-semibold text-[var(--forest)] underline underline-offset-4" onClick={repeatFirst} disabled={!parseSeoulInput(dates[0])}>1주차 기준으로 2주 간격 채우기</button>
     <p className="text-xs leading-6 text-[var(--muted)]">자동으로 채운 뒤 특정 주차만 바꿀 수 있어요. 1주차 질문은 첫 모임 14일 전 0시에 열려요. 매 모임 다음 날 0시에 실천 기록이 열리고, 다음 회차가 있으면 그 사전 질문도 함께 열려요.</p>
-    <label className="flex items-start gap-3 text-sm leading-6"><input type="checkbox" name="applicationOpen" defaultChecked={group.application_open} className="mt-1 accent-[var(--forest)]" />가입 신청서에서 이 모임 선택 허용</label>
     <p className="text-xs leading-6 text-[var(--muted)]">안내와 일정을 함께 저장합니다. 확정 정원은 가입 대기자를 포함해 6명입니다. 신청 후 일정이나 가이드가 바뀌면 신청자에게 별도로 안내해주세요.</p>
   </GroupForm>;
 }
@@ -75,7 +74,7 @@ export function TalkGroupManager({ availableGuides, guideLoadError, cohort, grou
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   return <section className="mt-6 rounded-[28px] border border-[var(--line)] bg-[var(--paper)] p-6 max-[430px]:p-4">
     <h3 className="text-xl font-semibold">{cohort} 그룹과 작성 일정</h3>
-    <p className="mt-2 text-sm leading-7 text-[var(--muted)]">장소와 네 번의 일정을 등록한 뒤 신청 접수를 켜주세요. 담당 가이드는 그룹을 만들 때 선택하거나 <Link href="/admin/roles" className="underline">가이드 권한 관리에서 배정</Link>해 주세요. 신청서에는 일정과 가이드 닉네임이 표시됩니다. 가입 신청을 승인하면 신청자가 고른 모임으로 연결됩니다. 같은 시간에도 여러 그룹을 열 수 있고, 그룹 이름은 운영자에게만 표시합니다.</p>
+    <p className="mt-2 text-sm leading-7 text-[var(--muted)]">기본 지역과 앞으로 진행할 모임 4회 일정을 저장하면 가입 신청서에 자동으로 표시됩니다. 첫 모임이 시작되거나 정원 6명이 차면 선택할 수 없습니다. 담당 가이드는 그룹을 만들 때 선택하거나 <Link href="/admin/roles" className="underline">가이드 권한 관리에서 배정</Link>해 주세요. 신청서에는 일정과 가이드 닉네임이 표시됩니다. 가입 신청을 승인하면 신청자가 고른 모임으로 연결됩니다. 같은 시간에도 여러 그룹을 열 수 있고, 그룹 이름은 운영자에게만 표시합니다.</p>
     {ended ? <p className="mt-5 text-sm text-[var(--muted)]">종료된 기수의 그룹 배정과 일정은 변경할 수 없어요.</p> : <>
       <details className="mt-6 border-t border-[var(--line)] pt-5">
         <summary className="min-h-11 cursor-pointer font-semibold">+ 그룹 추가</summary>

@@ -143,11 +143,11 @@ export function PaymentList({ rows, focus, preview = false }: { rows: Payment[];
   const list = payments.filter(r => r.cohort === cohort).sort((a,b) => Number(b === selected) - Number(a === selected) || stage(a)-stage(b));
   const visible = list.filter(r => !filter || stage(r) === filter);
   return <section className="space-y-4">
-    <h2 className="text-xl font-semibold">입금 관리</h2>
+    <h2 className="text-xl font-semibold">참여 현황</h2>
     {!!rows.length && <label className="block max-w-52">신청 기수<select className={input} value={cohort} onChange={e => {setCohort(e.target.value); setFilter(0);}}>{cohorts.map(c => <option key={c}>{c}</option>)}</select></label>}
     <div className="flex flex-wrap gap-2">{stages.map((label,i) => <button key={i} aria-pressed={filter === i} onClick={() => setFilter(i)} className={filter === i ? "button button--primary" : "button button--ghost"}>{label} {list.filter(r => !i || stage(r) === i).length}</button>)}</div>
     {visible.map(row => row.awaiting_payment ? <SignupCard key={row.id} item={row} focused={row === selected} /> : <PaymentCard key={row.id} row={row} focused={row === selected}
       onPreview={preview ? updated => setSamples(old => old.map(r => r.id === updated.id ? updated : r)) : undefined} />)}
-    {!visible.length && <p>해당하는 입금 확인 요청이 없습니다.</p>}
+    {!visible.length && <p>해당하는 참여 신청이 없습니다.</p>}
   </section>;
 }

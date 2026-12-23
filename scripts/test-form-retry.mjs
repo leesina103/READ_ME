@@ -71,6 +71,23 @@ const api = createServer(async (req, res) => {
       return send([booking]);
     }
     case "admin_list_cohorts": return send(schedules);
+    case "talk_groups": {
+      const group = {...groups[0],name:"토요일 오후",cohort:"2기",venue:scheduleReady?"서울":"",application_open:scheduleReady};
+      return send(req.url.includes("id=eq.") ? group : req.url.includes("cohort=eq.2") ? [group] : []);
+    }
+    case "talk_meetings": return send(scheduleReady ? groups[0].meetings.map(m=>({...m,group_id:groups[0].id})) : []);
+    case "admin_save_talk_group": {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const input = JSON.parse(body);
+      assert.equal(input.p_cohort,"2기");
+      assert.equal(input.p_application_open,true);
+      assert.equal(input.p_venue,"서울");
+      assert.equal(input.p_meetings.length,4);
+      groups[0].meetings = input.p_meetings;
+      scheduleReady = true;
+      return send(null);
+    }
     case "admin_save_cohort": {
       let body = "";
       for await (const chunk of req) body += chunk;
@@ -535,6 +552,7 @@ try {
           await tabs.locator('[aria-current="page"]').filter({hasText:name}).waitFor();
         };
         await choose("+ 기수 추가");
+        assert.equal(await page.locator("[name=applicationOpen]").count(),0);
         await fill("name","3기");
         await fill("startDate","2027-06-01");
         await click("기수 추가");
@@ -547,6 +565,8 @@ try {
         await save();
         await page.reload();
         assert.equal(await setting("fee"),"135,000");
+        assert.equal(scheduleRequests.at(-1).p_application_open,true);
+        assert.equal(await page.locator("[name=applicationOpen]").count(),0);
         assert.equal(futureTerms.cohort,"3기");
         assert.equal(futureTerms.deadline,futureTerms.closes);
         assert.equal(terms.fee,10000);
@@ -646,7 +666,21 @@ try {
         delete user.app_metadata.role;
         await go("/membership/apply/2");
         await page.getByText(/입금을 확인했어요. 아직 선택할 수 있는 모임/).waitFor();
-        scheduleReady = true;
+        user.app_metadata.role="admin";
+        await go("/admin/cohorts?tab=groups&cohort=2");
+        const groupButton = page.getByRole("button",{name:/토요일 오후.*확정/});
+        await groupButton.click();
+        assert.equal(await page.locator("[name=applicationOpen]").count(),0);
+        await fill("venue","서울");
+        await fill("week1","2027-03-06T15:00");
+        await click("1주차 기준으로 2주 간격 채우기");
+        await click("모임 정보 저장");
+        await page.getByRole("button",{name:"장소 저장",exact:true}).nth(3).waitFor();
+        await page.reload();
+        await groupButton.click();
+        assert.equal(await page.locator('[name=week7]').inputValue(),"2027-04-17T15:00");
+        assert.equal(await page.locator('[name=venue]').inputValue(),"서울");
+        delete user.app_metadata.role;
         await context.clearCookies();
         await go("/membership/apply/2");
         assert.equal(await page.locator("[name=groupId]").count(),0);
@@ -683,7 +717,7 @@ try {
         await checkText("/membership");
         await go(manage);
         await click("신청서 제출 0");
-        await page.getByText("해당하는 입금 확인 요청이 없습니다.").waitFor();
+        await page.getByText("해당하는 참여 신청이 없습니다.").waitFor();
         await click("참여 확정 1");
         await page.locator("summary").filter({hasText:"테스트입금"}).waitFor();
         await checkText("/membership");
@@ -736,7 +770,7 @@ try {
         await context.addCookies([cookie]);
         await go("/admin/interviews");
         assert.equal(await page.getByText("2기 가입 신청서 링크 복사").count(),0);
-        await page.getByRole("link",{name:"2기 입금 관리로 이동"}).click();
+        await page.getByRole("link",{name:"2기 참여 현황로 이동"}).click();
         await page.getByText("신규회원 · 입금자 "+expectedPayer).click();
         assert.equal(await page.getByText("가입 신청서 링크 복사").count(),0);
         await click("입금 확인");
@@ -1036,7 +1070,7 @@ try {
     const current = card("READ ME 1기");
     const start = current.locator('[name=startDate]');
     const end = current.locator('[name=endDate]');
-    const open = current.locator('[name=applicationOpen]');
+    assert.equal(await page.locator('[name=applicationOpen]').count(),0);
     const save = current.getByRole("button", { name: "일정 저장" });
     await add.locator('[name=name]').fill("1기");
     await add.locator('[name=startDate]').fill(day(10));
@@ -1064,26 +1098,20 @@ try {
     await start.fill(day(-9));
     await confirmSave(/이미 시작한 기수/);
     await start.fill(day(-10));
-    await open.uncheck();
-    await confirmSave(/접수를 닫습니다/);
     assert.equal(scheduleRequests.length, 2);
-    await open.check();
     await save.click();
     await current.getByText(/1기 일정을 저장했습니다/).waitFor();
     assert.equal(scheduleRequests.at(-1).p_confirmed, false);
     await page.reload();
     assert.equal(await end.inputValue(), day(7));
-    assert.ok(await open.isChecked());
+    assert.equal(scheduleRequests.at(-1).p_application_open,true);
     await end.fill(day(0));
-    await open.uncheck();
-    await confirmSave(/오늘이 끝나면[\s\S]*접수를 닫습니다/, true);
+    await confirmSave(/오늘이 끝나면[\s\S]*유입 경로/, true);
     await current.getByText(/1기 일정을 저장했습니다/).waitFor();
     assert.equal(scheduleRequests.at(-1).p_confirmed, true);
     await page.reload();
     assert.equal(await end.inputValue(), day(0));
-    assert.equal(await open.isChecked(), false);
-    await open.check();
-    await confirmSave(/접수를 엽니다/);
+    assert.equal(await current.locator("[name=applicationOpen]").count(),0);
     assert.equal(scheduleRequests.length, 4);
     schedules = [];
     console.log(width, "기수 중복 추가 차단·일정 변경 확인 및 취소·미래 일정 바로 저장·재조회 통과");

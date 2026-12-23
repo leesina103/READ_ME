@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
+import { seoulDateKey } from "@/lib/admin/format";
 import { requireAdmin } from "@/lib/admin/access";
 import type { CohortSchedule } from "@/lib/admin/cohorts";
 
@@ -49,7 +50,6 @@ export async function saveCohortScheduleAction(
   const name = original?.name ?? textValue(formData, "name").replace(/\s+/g, "");
   const startDate = textValue(formData, "startDate");
   const endDate = textValue(formData, "endDate");
-  const applicationOpen = formData.get("applicationOpen") === "on";
 
   if (!cohortNamePattern.test(name)) {
     return { status: "error", message: "기수 이름은 2기처럼 숫자와 '기'로 입력해 주세요." };
@@ -89,9 +89,10 @@ export async function saveCohortScheduleAction(
     p_name: name,
     p_starts_at: startsAt.toISOString(),
     p_ends_at: endsAt ? endsAt.toISOString() : null,
-    p_application_open: applicationOpen,
+    // 새 기수의 접수 여부는 모임별 일정과 정원으로 결정합니다. 기존 기수의 유입 통계 설정은 보존합니다.
+    p_application_open: original?.application_open ?? true,
     p_original: original,
-    p_confirmed: formData.get("confirmed") === "yes"
+    p_confirmed: formData.get("confirmed") === "yes" || (!original && (!endDate || endDate > seoulDateKey(new Date().toISOString())))
   });
 
   if (error) {

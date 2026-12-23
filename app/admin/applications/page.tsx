@@ -7,8 +7,8 @@ import { ApplicationReviewList, type MembershipApplication } from "@/components/
 import { requireAdmin, supabaseNotConfiguredMessage } from "@/lib/admin/access";
 
 export const metadata: Metadata = {
-  title: "가입 신청 관리",
-  description: "READ ME 가입 신청을 검토하고 승인합니다.",
+  title: "참여 신청 관리",
+  description: "READ ME 참여 현황을 확인하고 가입 신청서를 검토합니다.",
   robots: { index: false, follow: false }
 };
 
@@ -46,13 +46,13 @@ export default async function AdminApplicationsPage({ searchParams }: { searchPa
       </Link>
       <div className="mt-8">
         <p className="eyebrow">MEMBERSHIP APPLICATIONS</p>
-        <h1 className="mt-5 font-serif text-4xl font-medium tracking-[-0.04em] sm:text-5xl">가입 신청 관리</h1>
+        <h1 className="mt-5 font-serif text-4xl font-medium tracking-[-0.04em] sm:text-5xl">참여 신청 관리</h1>
         <p className="mt-4 max-w-2xl text-[var(--muted)]">입금을 확인한 뒤 가입 신청서 링크를 복사해 문자로 보내 주세요. 신청서를 승인한 뒤 참여 확정 문자를 복사해 직접 보내 주세요. 재참여 회원은 다음 모임의 자리를 먼저 확보하고 현재 기수가 끝나면 기존 계정으로 전환됩니다.</p>
 
       </div>
-      <nav aria-label="신청 관리" className="my-8 flex flex-wrap gap-3">
-        <Link className={paymentsTab ? "button button--primary" : "button button--ghost"} href={path}>입금 관리 {payments?.error ? "" : rows.filter(r => !r.confirmed_at).length}</Link>
-        <Link className={!paymentsTab ? "button button--primary" : "button button--ghost"} href="/admin/applications">가입 신청 관리 {applications.filter(a => a.status === "pending").length}</Link>
+      <nav aria-label="참여 신청 관리" className="my-8 flex flex-wrap gap-3">
+        <Link className={paymentsTab ? "button button--primary" : "button button--ghost"} href={path}>참여 현황 {payments?.error ? "" : rows.filter(r => !r.confirmed_at).length}</Link>
+        <Link className={!paymentsTab ? "button button--primary" : "button button--ghost"} href="/admin/applications">신청서 검토 {applications.filter(a => a.status === "pending").length}</Link>
       </nav>
       {payments?.error && <p role="alert">입금 내역을 불러오지 못했습니다. 입금 상태를 확인한 후 승인해 주세요.</p>}
       <section className="mt-10">

@@ -7,7 +7,7 @@ export default function PreviewPage() {
   if (process.env.NODE_ENV !== "development") notFound();
   return (
     <main className="mx-auto w-full max-w-5xl px-6 py-16 md:py-24">
-      <h1 className="font-serif text-4xl">가입 신청 관리</h1>
+      <h1 className="font-serif text-4xl">참여 신청 관리</h1>
       <p className="mb-8 mt-4 text-[var(--muted)]">로컬 미리보기 · 기수별 예시 통계입니다. 유입 경로 통계를 눌러 펼쳐 보세요.</p>
       <ApplicationReviewList applications={[]} totals={[
         { cohort: "1기", source: "", total: 10 },

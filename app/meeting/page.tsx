@@ -1,4 +1,6 @@
 import { RecruitmentLink } from "@/components/RecruitmentLink";
+import Image from "next/image";
+import { bookCovers } from "@/data/bookCovers";
 import { CohortLabel } from "@/components/CohortLabel";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -6,21 +8,14 @@ import { ArrowRight } from "lucide-react";
 import { ProgramGuide } from "@/components/ProgramGuide";
 import { FaqList } from "@/components/FaqList";
 import { invitationPath } from "@/lib/membership/reapply";
-import { currentMeeting } from "@/data/currentMeeting";
-import { currentTheme } from "@/data/themes";
+import { currentMeeting, recruitmentTheme } from "@/data/currentMeeting";
+import { recruitmentOpen } from "@/lib/supabase/header-state";
 
 export const metadata: Metadata = {
-  title: currentMeeting.recruiting ? "모집 안내" : "모임 안내",
-  description: `READ ME ${currentMeeting.cohort} ${currentMeeting.recruiting ? "모집 정보" : "진행 방식"}와 ${currentMeeting.schedule.duration} 동안 함께 읽고 나눌 네 번의 이야기를 안내합니다.`,
+  title: currentMeeting.meetingTitle,
+  description: `READ ME ${currentMeeting.nextCohort} 모집 정보와 ${currentMeeting.schedule.duration} 동안 함께 읽고 나눌 네 번의 이야기를 안내합니다.`,
   alternates: { canonical: "/meeting" }
 };
-
-const sessionFocus = [
-  "가까운 사이에서도 우리는 상대의 마음을 안다고 쉽게 단정합니다. 나와 상대의 마음을 헤아리는 태도를 통해 관계를 회복하는 방법을 담은 책입니다.",
-  "철학자와 청년의 대화로 아들러 심리학을 풀어낸 책입니다. 타인의 기대와 인정에 얽매이지 않고 자신의 삶을 선택할 용기를 이야기합니다.",
-  "대화를 방해하는 습관을 돌아보고, 상대의 이야기를 듣고 이해하는 태도를 살펴봅니다. 호기심을 갖고 질문하며 서로의 이야기에 집중하는 방법을 소개합니다.",
-  "사랑을 배우고 연습해야 하는 능력으로 바라보는 책입니다. 누군가를 사랑한다는 것이 무엇인지, 사랑에는 어떤 태도와 노력이 필요한지 탐구합니다."
-] as const;
 
 const faqs = [
   {
@@ -43,32 +38,33 @@ const faqs = [
   }
 ];
 
-export default function MeetingPage() {
+export default async function MeetingPage() {
+  const recruiting = await recruitmentOpen();
   return (
     <main>
       <section className="meeting-hero section-shell">
         <div className="meeting-hero__label">
-          <p className="eyebrow">CURRENT MEETING</p>
-          {currentMeeting.recruiting && <span className="season-current__badge">{currentMeeting.recruitingLabel}</span>}
+          <p className="eyebrow">NEXT SEASON</p>
+          {recruiting && <span className="season-current__badge">{currentMeeting.recruitingLabel}</span>}
         </div>
-        <h1>READ ME {currentMeeting.cohort}</h1>
-        <p className="meeting-hero__theme">이번 기수의 주제: {currentTheme.name}</p>
-        <p className="meeting-hero__question">{currentTheme.subtitle}</p>
-        <p className="meeting-hero__summary">{currentTheme.summary}</p>
+        <h1>READ ME {currentMeeting.nextCohort}</h1>
+        <p className="meeting-hero__theme">이번 기수의 주제: {recruitmentTheme.name}</p>
+        <p className="meeting-hero__question">{recruitmentTheme.subtitle}</p>
+        <p className="meeting-hero__summary">{recruitmentTheme.summary}</p>
         <RecruitmentLink className="button button--primary" />
         <div><Link href="/interview" className="text-link">인터뷰 안내 보기 <ArrowRight size={15} /></Link></div>
       </section>
 
       <section className="section section--paper">
         <div className="section-shell">
-          <p className="eyebrow">{currentMeeting.recruiting ? "RECRUITING" : "MEETING"}</p>
-          <h2 className="themes-section-title">{currentMeeting.recruiting ? "모집 정보" : "모임 정보"}</h2>
+          <p className="eyebrow">{recruiting ? "RECRUITING" : "MEETING"}</p>
+          <h2 className="themes-section-title">{recruiting ? "모집 정보" : "모임 정보"}</h2>
           <dl className="meeting-recruiting-facts">
             {currentMeeting.facts.map((fact) => (
               <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>
             ))}
           </dl>
-          <p className="meeting-facts__note">처음 참여하는 분께는 인터뷰 후 회비를 안내합니다. 기존 회원은 인터뷰 없이 재참여할 수 있어요.<br /><Link href={"/login?next=" + encodeURIComponent(invitationPath(currentMeeting.nextCohort))} className="underline">재참여 일정과 입금 안내 보기</Link><br />입금 확인 후 받은 가입 신청서에서 참여할 일정을 선택합니다. 운영자 승인으로 모임이 확정되면 기수 동안 같은 요일과 시간에 격주로 만납니다.<br />인터뷰는 {currentMeeting.interview.duration} 동안 진행되며, 결과는 {currentMeeting.interview.resultTiming} 안에 개별 안내합니다.</p>
+          <p className="meeting-facts__note">처음 참여하는 분께는 인터뷰 후 회비를 안내합니다. 기존 회원은 인터뷰 없이 재참여할 수 있어요.<br /><Link href={"/login?next=" + encodeURIComponent(invitationPath(currentMeeting.nextCohort))} className="underline">재참여 일정과 입금 안내 보기</Link><br />모임 일정이 공개되면 입금 확인 후 받은 가입 신청서에서 참여할 일정을 선택합니다. 운영자 승인으로 모임이 확정되면 기수 동안 같은 요일과 시간에 격주로 만납니다.<br />인터뷰는 {currentMeeting.interview.duration} 동안 진행되며, 결과는 {currentMeeting.interview.resultTiming} 안에 개별 안내합니다.</p>
         </div>
       </section>
 
@@ -83,12 +79,12 @@ export default function MeetingPage() {
               <p className="section-heading-row__lead">한 가지 질문만 반복하면 대화도 비슷해집니다.<br />삶은 여러 주제가 맞물려 있기에, 서로 맞닿은 네 개의 질문을 따라가며 회차마다 다른 이야기를 나눕니다.</p>
             </div>
             <div className="meeting-curriculum__theme">
-              <Link href={`/themes/${currentTheme.slug}`} className="text-link">{currentTheme.name} 주제 자세히 보기 <ArrowRight size={15} /></Link>
+              <Link href={`/themes/${recruitmentTheme.slug}`} className="text-link">‘{recruitmentTheme.name}’ 주제 자세히 보기 <ArrowRight size={15} /></Link>
               <small>* 기수마다 주제가 바뀝니다.</small>
             </div>
           </div>
           <ol className="meeting-curriculum">
-            {currentMeeting.sessions.map((session, index) => (
+            {currentMeeting.sessions.map((session) => (
               <li key={session.order}>
                 <div className="meeting-curriculum__order">
                   <span>{session.order}회차</span>
@@ -97,11 +93,16 @@ export default function MeetingPage() {
                 <div className="meeting-curriculum__body">
                   <h3>{session.title}</h3>
                   <p className="meeting-curriculum__question">{session.question}</p>
-                  <p className="meeting-curriculum__focus">{sessionFocus[index]}</p>
+                  <p className="meeting-curriculum__focus">{session.description}</p>
                 </div>
-                <div className="meeting-curriculum__meta">
-                  <p className="meeting-curriculum__book">『{session.book}』 · {session.author}</p>
-                </div>
+                <figure className="meeting-curriculum__meta">
+                  {bookCovers[session.book] && (
+                    <Image src={bookCovers[session.book]} alt={`${session.book} 표지`} width={96} height={136} sizes="96px" />
+                  )}
+                  <figcaption className="meeting-curriculum__book">
+                    『{session.book}』<small>{session.author}</small>
+                  </figcaption>
+                </figure>
               </li>
             ))}
           </ol>

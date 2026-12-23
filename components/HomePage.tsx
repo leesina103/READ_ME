@@ -7,8 +7,8 @@ import { HomeValues } from "@/components/HomeValues";
 import { SectionTitle } from "@/components/SectionTitle";
 import { StoryCarousel } from "@/components/StoryCarousel";
 import { TalkRoomPreview } from "@/components/TalkRoomPreview";
-import { currentMeeting } from "@/data/currentMeeting";
-import { currentTheme } from "@/data/themes";
+import { currentMeeting, recruitmentTheme } from "@/data/currentMeeting";
+import { recruitmentOpen } from "@/lib/supabase/header-state";
 import { coreDifferences } from "@/data/differences";
 import { MultilineText } from "@/components/MultilineText";
 import { FaqList } from "@/components/FaqList";
@@ -38,12 +38,13 @@ const faqs = [
 
 const detailLinks = [
   { href: "/about", eyebrow: "ABOUT", title: "READ ME는 어떤 곳인가요?", text: "READ ME가 시작된 이유와 중요하게 생각하는 가치를 소개합니다.", icon: HeartHandshake },
-  { href: "/meeting", eyebrow: "MEETING", title: `${currentMeeting.cohort}는 어떻게 진행되나요?`, text: `모임 일정부터 ${currentMeeting.schedule.duration}의 진행 방식과 커리큘럼까지 확인합니다.`, icon: CalendarDays },
-  { href: `/themes/${currentTheme.slug}`, eyebrow: "CURRENT THEME", title: "어떤 책과 질문을 만나나요?", text: `${currentMeeting.cohort} ${currentTheme.name} 주제에 담긴 네 번의 질문을 자세히 살펴봅니다.`, icon: MessageCircle },
+  { href: "/meeting", eyebrow: "MEETING", title: `${currentMeeting.nextCohort}는 어떻게 진행되나요?`, text: `${currentMeeting.schedule.duration} 동안의 진행 방식과 회차별 주제를 확인합니다.`, icon: CalendarDays },
+  { href: `/themes/${recruitmentTheme.slug}`, eyebrow: "NEXT THEME", title: "어떤 책과 질문을 만나나요?", text: `${currentMeeting.nextCohort} ‘${recruitmentTheme.name}’ 주제에 담긴 네 번의 질문을 자세히 살펴봅니다.`, icon: MessageCircle },
   { href: "/themes#themes", eyebrow: "ALL THEMES", title: "다른 주제들도 보고 싶어요", text: "READ ME가 앞으로 함께 읽고 이야기할 주제를 둘러봅니다.", icon: Repeat },
 ];
 
-export function HomePage() {
+export async function HomePage() {
+  const recruiting = await recruitmentOpen();
   return (
     <main>
       <section className="hero section-shell">
@@ -76,10 +77,10 @@ export function HomePage() {
         <div className="participation-flow"><strong>참여 흐름</strong><p>책 읽기 <ArrowRight size={15} /> 사전 질문 <ArrowRight size={15} /> 오프라인 대화 <ArrowRight size={15} /> 기록 <ArrowRight size={15} /> 온라인 세션</p></div>
         <div className="home-talk-preview"><div><div className="home-talk-preview__label"><p className="eyebrow">READ ME TALK ROOM</p><span>사전 질문 예시</span></div><h3>대화에서 얻은 생각을<br />온라인에서 이어갑니다.</h3><p>책을 읽으며 떠오른 생각을 먼저 적고, 함께 나눈 대화를 삶에 적용해 기록합니다.</p></div><TalkRoomPreview /></div>
         <article className="season-current">
-          <div className="season-current__label"><p className="eyebrow">CURRENT SEASON</p>{currentMeeting.recruiting && <span className="season-current__badge">{currentMeeting.recruitingLabel}</span>}</div>
-          <h3>{currentMeeting.cohort} — {currentTheme.name}, {currentTheme.subtitle}</h3>
-          <ol className="season-current__questions">{currentTheme.sessions.map((session, index) => <li key={session.title}><span className="season-current__num">{String(index + 1).padStart(2, "0")}</span><span className="season-current__topic">{session.title}</span><span className="season-current__q">{session.question}</span><span className="season-current__book"><strong>『{session.book}』</strong><small>{session.author}</small></span></li>)}</ol>
-          <div className="season-current__actions"><Link href={`/themes/${currentTheme.slug}`} className="button button--primary">{currentTheme.name} 주제 자세히 보기 <ArrowRight size={15} /></Link><Link href="/meeting" className="button button--ghost">{currentMeeting.cohort} 상세 안내 보기</Link></div>
+          <div className="season-current__label"><p className="eyebrow">NEXT SEASON</p>{recruiting && <span className="season-current__badge">{currentMeeting.recruitingLabel}</span>}</div>
+          <h3>{currentMeeting.nextCohort} — {recruitmentTheme.name}, {recruitmentTheme.subtitle}</h3>
+          <ol className="season-current__questions">{recruitmentTheme.sessions.map((session, index) => <li key={session.title}><span className="season-current__num">{String(index + 1).padStart(2, "0")}</span><span className="season-current__topic">{session.title}</span><span className="season-current__q">{session.question}</span><span className="season-current__book"><strong>『{session.book}』</strong><small>{session.author}</small></span></li>)}</ol>
+          <div className="season-current__actions"><Link href={`/themes/${recruitmentTheme.slug}`} className="button button--primary">‘{recruitmentTheme.name}’ 주제 자세히 보기 <ArrowRight size={15} /></Link><Link href="/meeting" className="button button--ghost">{currentMeeting.nextCohort} 상세 안내 보기</Link></div>
           <p className="season-current__next">READ ME는 매 기수 새로운 주제와 질문으로 진행합니다.</p>
           <Link href="/themes#themes" className="button button--ghost season-current__themes">전체 주제 보기 <ArrowRight size={15} /></Link>
         </article>
@@ -109,7 +110,7 @@ export function HomePage() {
 
       <section className="section faq-section"><div className="section-shell faq-layout"><div><p className="eyebrow">FAQ</p><h2>참여하기 전에<br />궁금한 것들</h2><p>처음이라도 편안하게 시작할 수 있도록 자주 묻는 내용을 정리했습니다.</p><Link href="/meeting#faq" className="text-link">인원·일정·온라인 진행 안내 보기 <ArrowRight size={14} /></Link></div><FaqList items={faqs} /></div></section>
 
-      <section className="section cta-section"><div className="section-shell cta-card cta-card--compact-title"><NotebookPen size={30} strokeWidth={1.4}/><p className="eyebrow">AN INVITATION</p><h2>삶의 답은 내가 찾지만,<br />그 과정을 혼자 걸을 필요는 없으니까.</h2><p>{currentMeeting.recruiting ? <>READ ME와 함께하는 첫걸음,<br />편안한 인터뷰로 시작해요.</> : currentMeeting.newsMessage}</p><div className="cta-actions"><RecruitmentLink className="button button--light" /><Link href="/themes/self" className="button button--outline-light">2기 도서 보기</Link></div></div></section>
+      <section className="section cta-section"><div className="section-shell cta-card cta-card--compact-title"><NotebookPen size={30} strokeWidth={1.4}/><p className="eyebrow">AN INVITATION</p><h2>삶의 답은 내가 찾지만,<br />그 과정을 혼자 걸을 필요는 없으니까.</h2><p>{recruiting ? <>READ ME와 함께하는 첫걸음,<br />편안한 인터뷰로 시작해요.</> : currentMeeting.newsMessage}</p><div className="cta-actions"><RecruitmentLink className="button button--light" /><Link href="/themes/self" className="button button--outline-light">2기 도서 보기</Link></div></div></section>
     </main>
   );
 }
