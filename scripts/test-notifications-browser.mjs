@@ -49,7 +49,7 @@ export async function runBrowser(db, uid, asUser, feed) {
           await db.query("update auth.users set last_sign_in_at=now() where id=$1",[id]);
           return send({access_token:token,refresh_token:"fixture",expires_in:3600,token_type:"bearer",user:{id}});
         }
-        case "claim_push_guide": return send((await asUser(n,"select claim_push_guide() as show_guide"))[0].show_guide);
+        case "push_guide_account": return send((await asUser(n,"select push_guide_account() as account"))[0].account);
         case "user": return send(user);
         case "profiles": {
           const row = {display_name:"독서친구",cohort:"1기",onboarding_completed_at:new Date()};
@@ -224,8 +224,9 @@ export async function runBrowser(db, uid, asUser, feed) {
     }
     assert.equal((await fetch(base+"/api/member-push",{method:"POST"})).status,401);
     assert.equal((await fetch(base+"/api/member-push",{method:"POST",headers:{authorization:"Bearer test-only"}})).status,204);
-    async function login(token,width) {
-      const page = await browser.newPage({viewport:{width,height:840}});
+    async function login(token,width,page) {
+      page ??= await browser.newPage({viewport:{width,height:840}});
+      await page.context().clearCookies();
       page.setDefaultTimeout(15000);
       await page.goto(base+"/login?next=/membership/community");
       await page.locator('[name="email"]').fill(token+"@example.test");
@@ -234,7 +235,7 @@ export async function runBrowser(db, uid, asUser, feed) {
       await page.waitForURL(base+"/membership/community");
       return page;
     }
-    for (const [token,width] of [["reader",390],["admin",1280]]) {
+    for (const [token,width] of [["reader",390],["reader",1280],["admin",1280]]) {
       const page = await login(token,width);
       const guide = page.getByRole("dialog",{name:"푸시 알림 안내"});
       await guide.waitFor();
@@ -242,16 +243,19 @@ export async function runBrowser(db, uid, asUser, feed) {
       if(token==="reader") {
         await guide.getByText("알림 설정하기").click();
         await page.getByRole("dialog",{name:"푸시 알림 설정"}).getByText("푸시 켜기").waitFor();
+        await page.evaluate(()=>{Notification.requestPermission=async()=>"denied";});
+        await page.getByText("푸시 켜기",{exact:true}).click();
+        await page.getByText(/시크릿 창이라면/).waitFor();
         await page.getByLabel("알림 닫기").click();
       } else await guide.getByText("닫기",{exact:true}).click();
       await guide.waitFor({state:"hidden"});
-      await page.close();
-      const again = await login(token,width);
+      const again = await login(token,width,page);
       await again.waitForLoadState("networkidle");
       assert.equal(await again.locator("dialog[open]").count(),0);
       await again.close();
     }
-    console.log("첫 로그인 안내, 설정 진입, 닫기 및 다른 브라우저 세션 재로그인 시 미표시 통과");
+    await db.exec("update auth.users set last_sign_in_at=null");
+    console.log("기기별 첫 로그인 안내, 설정 진입, 닫기 및 같은 브라우저 재로그인 시 미표시 통과");
     const admin = await member("admin",1280);
     await admin.goto(base+"/admin");
     await admin.locator('a[href="/admin/notices"]').click();
@@ -371,7 +375,12 @@ export async function runBrowser(db, uid, asUser, feed) {
     assert.match(shown[0].body,/인생책/);
     assert.match(shown[2].body,/글 나눔/);
     assert.equal(shown.length,18);
+    const otherDevice = await login("reader",390);
+    await otherDevice.getByRole("dialog",{name:"푸시 알림 안내"}).waitFor();
+    await otherDevice.close();
     await reader.reload();
+    await reader.waitForLoadState("networkidle");
+    assert.equal(await reader.locator("dialog[open]").count(),0);
     await bell.getByText("8",{exact:true}).waitFor();
     await bell.click();
     await gear.click();

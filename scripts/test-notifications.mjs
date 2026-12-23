@@ -56,12 +56,12 @@ try {
   await db.exec((await migration("20260920071950_meeting_based_talk_deadlines")).split("create or replace function public.talk_week_opens_at")[0]);
   await db.exec(await migration("20261223000000_member_notifications"));
   await db.exec(await migration("20261223053000_push_guide"));
-  const guide = async n => (await asUser(n,"select claim_push_guide() as show_guide"))[0].show_guide;
-  assert.equal(await guide(2),false);
+  await db.exec(await migration("20261223060000_device_push_guide"));
+  const guide = async n => (await asUser(n,"select push_guide_account() as account"))[0].account;
+  assert.equal(await guide(2),null);
   await db.exec("update auth.users set last_sign_in_at=now()");
-  assert.equal(await guide(3),false);
-  assert.equal(await guide(2),true);
-  assert.equal(await guide(2),false);
+  assert.equal(await guide(3),null);
+  assert.equal(await guide(2),uid(2));
   // 예약 등록 및 호출 본문은 가짜 Vault와 로컬 함수로 확인한다.
   await db.exec(`
     create schema vault; create schema cron; create schema net;
@@ -81,7 +81,7 @@ try {
   await assert.rejects(asUser(2,"select * from member_push_devices"), /permission denied/);
   await assert.rejects(asUser(2,"select * from claim_member_push('scheduled')"), /permission denied/);
   await db.exec("insert into member_push_devices(endpoint,user_id,auth,p256dh) select id::text,id,'a','p' from auth.users");
-  assert.equal(await guide(1),false);
+  assert.equal(await guide(1),uid(1));
   const claim = async (kind,id=null,at=null) => (await db.query("select * from claim_member_push($1,$2,coalesce($3::timestamptz,now()))",[kind,id,at])).rows;
   const scheduled = at => claim("scheduled",null,"2035-01-"+at+"+09");
   assert.equal((await scheduled("01 08:59")).length,0);
@@ -152,8 +152,7 @@ try {
   assert.match((await claim("change",uid(4)))[0].body,/소요 시간 변경.*130분/);
   await db.query("update talk_meetings set starts_at='2035-01-02 14:00+09', venue=$2 where group_id=$1 and week_number=1",[uid(4),"테스트 서점\n서울시 테스트로 1"]);
   await db.exec("delete from private.meeting_changes; delete from member_push_devices");
-  assert.equal(await guide(1),false);
-  await db.exec("delete from private.notification_reads where item='guide:push'; update auth.users set last_sign_in_at=null");
+  await db.exec("update auth.users set last_sign_in_at=null");
   assert.ok((await feed(2,[post.item])).find(i=>i.item===post.item).seen);
   assert.ok((await feed(2)).find(i=>i.item===post.item).seen);
   assert.equal((await feed(1)).length,1);

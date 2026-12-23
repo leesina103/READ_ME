@@ -5,12 +5,19 @@ import { pushKinds } from "@/data/pushKinds";
 import { isPushKind, pushSamples } from "@/data/pushSamples";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { claimPushGuide, notifications, pushDevice, type MemberNotification } from "@/app/notification-actions";
+import { pushGuideAccount, notifications, pushDevice, type MemberNotification } from "@/app/notification-actions";
 
 const pushGroups = [
   { label: "바로 받기", kinds: ["books", "writing", "activity", "notice", "change"] },
   { label: "오전 9시 · 한국 시간", kinds: ["question", "deadline", "record", "meeting"] }
 ] as const;
+
+async function currentDeviceSettings() {
+  if (!("serviceWorker" in navigator && "PushManager" in window)) return false;
+  const registration = await navigator.serviceWorker.getRegistration("/");
+  const sub = await registration?.pushManager.getSubscription();
+  return sub ? pushDevice("check", sub.toJSON()) : false;
+}
 
 function PushSetting({ publicKey, preview, previewGuide }: { publicKey: string | null; preview: boolean; previewGuide: boolean }) {
   const [enabled, setEnabled] = useState(preview && !previewGuide);
@@ -21,9 +28,7 @@ function PushSetting({ publicKey, preview, previewGuide }: { publicKey: string |
   useEffect(() => {
     if (!publicKey || !supported) return;
     async function check() {
-      const registration = await navigator.serviceWorker.getRegistration("/");
-      const sub = await registration?.pushManager.getSubscription();
-      const active = sub ? await pushDevice("check", sub.toJSON()) : false;
+      const active = await currentDeviceSettings();
       if (active === null) throw new Error();
       setEnabled(!!active);
       setMuted(active || []);
@@ -38,7 +43,7 @@ function PushSetting({ publicKey, preview, previewGuide }: { publicKey: string |
     setMessage("");
     try {
       if (!enabled && await Notification.requestPermission() !== "granted") {
-        setMessage("기기 또는 브라우저 설정에서 READ ME 알림을 허용해 주세요.");
+        setMessage("시크릿 창이라면 일반 창에서 다시 시도해 주세요. 일반 창에서는 브라우저의 사이트 설정에서 READ ME 알림을 허용해 주세요.");
         return;
       }
       await navigator.serviceWorker.register("/member-push.js");
@@ -107,9 +112,22 @@ export function NotificationBell({ examples, settings = false, testMode = false,
   const unread = items?.filter(i => !i.seen) ?? [];
   useEffect(() => {
     if (!key || document.querySelector("dialog[open]")) return;
-    void claimPushGuide().then(show => {
-      if (show && !document.querySelector("dialog[open]")) guide.current?.showModal();
-    }).catch(() => {});
+    let cancelled = false;
+    async function showGuide() {
+      const account = await pushGuideAccount();
+      if (!account || cancelled) return;
+      const marker = "readme:push-guide:" + account;
+      if (localStorage.getItem(marker)) return;
+      const active = await currentDeviceSettings();
+      if (cancelled || active === null || !guide.current || localStorage.getItem(marker)) return;
+      if (!active) {
+        if (document.querySelector("dialog[open]")) return;
+        guide.current.showModal();
+      }
+      localStorage.setItem(marker, "1");
+    }
+    void showGuide().catch(() => {});
+    return () => { cancelled = true; };
   }, [key]);
   const load = useCallback(async (read: string[] = []) => {
     if (examples || testMode) {

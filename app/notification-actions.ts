@@ -18,11 +18,11 @@ export async function notifications(read: string[] = []) {
   return { items: data as MemberNotification[], key: pushServer()?.vapidDetails.publicKey ?? null };
 }
 
-export async function claimPushGuide() {
-  if (!notificationsLive) return false;
+export async function pushGuideAccount() {
+  if (!notificationsLive) return null;
   const db = await createClient();
-  const { data } = await db.rpc("claim_push_guide");
-  return data === true;
+  const { data } = await db.rpc("push_guide_account");
+  return typeof data === "string" ? data : null;
 }
 
 export async function pushDevice(action: "check" | "enable" | "disable" | "update", subscription: PushSubscriptionJSON, muted: string[] = []): Promise<string[] | null | false> {
