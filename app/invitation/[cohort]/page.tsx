@@ -73,7 +73,7 @@ export default async function InvitationPage({ params, searchParams }: { params:
   if (!invitation && cohort !== "2") notFound();
   const preview = !invitation && process.env.NODE_ENV === "development" && (await searchParams).preview === "1";
   const member = !invitation && (preview ? (await searchParams).member === "1" : (await getHeaderState()).isMember);
-  const currentMeeting = invitation?.meeting ?? { cohort: "2기", facts: published.facts.filter(f => ["진행 주기", "오프라인 토의", "온라인 실천·기록", "회차별 소요", "그룹당 인원"].includes(f.label)) };
+  const currentMeeting = invitation?.meeting ?? { cohort: "2기", facts: published.facts };
   const payment = invitation ? null : await loadInvitationPayment({
     cohort: currentMeeting.cohort, member, preview, closed: preview && (await searchParams).closed === "1"
   });

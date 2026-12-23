@@ -11,8 +11,6 @@ const schedule = {
   offlineSessions: "4회",
   onlineSessions: "4회",
   sessionDuration: "3시간",
-  groupTimes: "요일과 시간은 추후 안내",
-  location: "확정 후 안내",
   groupSize: "4~6명",
   fee: "인터뷰 후 안내"
 } as const;
@@ -39,13 +37,10 @@ export const currentMeeting = {
   applyHref: "/interview/apply",
   applyLabel: `${nextCohort} 인터뷰 예약`,
   facts: [
-    { label: "진행 기간", value: `${schedule.duration} · ${schedule.start}` },
     { label: "진행 주기", value: schedule.cadence },
     { label: "오프라인 토의", value: schedule.offlineSessions },
     { label: "온라인 실천·기록", value: schedule.onlineSessions },
     { label: "회차별 소요", value: schedule.sessionDuration },
-    { label: "모임 시간", value: schedule.groupTimes },
-    { label: "장소", value: schedule.location },
     { label: "그룹당 인원", value: schedule.groupSize }
   ],
   sessions: recruitmentTheme.sessions.map((session, index) => ({ order: index + 1, ...session }))

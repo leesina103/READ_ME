@@ -8,6 +8,7 @@ import { SectionTitle } from "@/components/SectionTitle";
 import { StoryCarousel } from "@/components/StoryCarousel";
 import { TalkRoomPreview } from "@/components/TalkRoomPreview";
 import { currentMeeting, recruitmentTheme } from "@/data/currentMeeting";
+import { recruitmentSchedule } from "@/lib/membership/recruitmentSchedule";
 import { recruitmentOpen } from "@/lib/supabase/header-state";
 import { coreDifferences } from "@/data/differences";
 import { MultilineText } from "@/components/MultilineText";
@@ -43,8 +44,8 @@ const detailLinks = [
   { href: "/themes#themes", eyebrow: "ALL THEMES", title: "다른 주제들도 보고 싶어요", text: "READ ME가 앞으로 함께 읽고 이야기할 주제를 둘러봅니다.", icon: Repeat },
 ];
 
-export async function HomePage() {
-  const recruiting = await recruitmentOpen();
+export async function HomePage({ preview }: { preview?: string }) {
+  const [recruiting, schedule] = await Promise.all([recruitmentOpen(), recruitmentSchedule(preview)]);
   return (
     <main>
       <section className="hero section-shell">
@@ -66,7 +67,7 @@ export async function HomePage() {
       <section className="section meeting-format-section"><div className="section-shell">
         <SectionTitle eyebrow="HOW IT WORKS" title={<>{currentMeeting.schedule.duration} 동안,<br />함께 깊게 읽습니다.</>} />
         <div className="meeting-overview">
-          <div className="meeting-facts">{meetingFacts.map(({ icon: Icon, ...fact }) => <article key={fact.label}><Icon size={20} strokeWidth={1.5} /><strong>{fact.value}</strong><span>{fact.label}</span></article>)}</div>
+          <div className="meeting-facts">{meetingFacts.map(({ icon: Icon, ...fact }) => <article key={fact.label}><Icon size={20} strokeWidth={1.5} /><strong>{Icon === Clock3 ? schedule.duration : fact.value}</strong><span>{fact.label}</span></article>)}</div>
           <div className="meeting-rhythm">
             <div className="meeting-rhythm__step"><span>1주차 · INPUT</span><strong>오프라인 토의</strong><p>책과 질문으로 깊게 대화합니다.</p></div>
             <ArrowRight className="meeting-rhythm__arrow" size={22} aria-hidden="true" />
@@ -76,11 +77,16 @@ export async function HomePage() {
         </div>
         <div className="participation-flow"><strong>참여 흐름</strong><p>책 읽기 <ArrowRight size={15} /> 사전 질문 <ArrowRight size={15} /> 오프라인 대화 <ArrowRight size={15} /> 기록 <ArrowRight size={15} /> 온라인 세션</p></div>
         <div className="home-talk-preview"><div><div className="home-talk-preview__label"><p className="eyebrow">READ ME TALK ROOM</p><span>사전 질문 예시</span></div><h3>대화에서 얻은 생각을<br />온라인에서 이어갑니다.</h3><p>책을 읽으며 떠오른 생각을 먼저 적고, 함께 나눈 대화를 삶에 적용해 기록합니다.</p></div><TalkRoomPreview /></div>
-        <article className="season-current">
+        <article className="season-current" id="recruitment">
           <div className="season-current__label"><p className="eyebrow">NEXT SEASON</p>{recruiting && <span className="season-current__badge">{currentMeeting.recruitingLabel}</span>}</div>
           <h3>{currentMeeting.nextCohort} — {recruitmentTheme.name}, {recruitmentTheme.subtitle}</h3>
+          <div className="mt-4 space-y-1 leading-7 [overflow-wrap:anywhere]">
+            {schedule.sample && <p className="font-semibold">미리보기 · 아래 일정과 지역은 예시입니다.</p>}
+            <p className="font-semibold">{schedule.start}</p>
+            {schedule.lines.map(line => <p key={line}>{line}</p>)}
+          </div>
           <ol className="season-current__questions">{recruitmentTheme.sessions.map((session, index) => <li key={session.title}><span className="season-current__num">{String(index + 1).padStart(2, "0")}</span><span className="season-current__topic">{session.title}</span><span className="season-current__q">{session.question}</span><span className="season-current__book"><strong>『{session.book}』</strong><small>{session.author}</small></span></li>)}</ol>
-          <div className="season-current__actions"><Link href={`/themes/${recruitmentTheme.slug}`} className="button button--primary">‘{recruitmentTheme.name}’ 주제 자세히 보기 <ArrowRight size={15} /></Link><Link href="/meeting" className="button button--ghost">{currentMeeting.nextCohort} 상세 안내 보기</Link></div>
+          <div className="season-current__actions"><Link href={`/themes/${recruitmentTheme.slug}`} className="button button--primary">‘{recruitmentTheme.name}’ 주제 자세히 보기 <ArrowRight size={15} /></Link><Link href={schedule.sample ? "/meeting?preview=schedule" : "/meeting"} className="button button--ghost">{currentMeeting.nextCohort} 상세 안내 보기</Link></div>
           <p className="season-current__next">READ ME는 매 기수 새로운 주제와 질문으로 진행합니다.</p>
           <Link href="/themes#themes" className="button button--ghost season-current__themes">전체 주제 보기 <ArrowRight size={15} /></Link>
         </article>

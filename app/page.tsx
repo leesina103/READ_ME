@@ -5,6 +5,6 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" }
 };
 
-export default function Home() {
-  return <HomePage />;
+export default async function Home({ searchParams }: { searchParams: Promise<{ preview?: string }> }) {
+  return <HomePage preview={(await searchParams).preview} />;
 }

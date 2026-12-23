@@ -28,7 +28,8 @@ const approvalOnly = process.argv.includes("--approval");
 // node scripts/test-form-retry.mjs --reapply-login 으로 입금 확인 전후의 로그인 이동만 검증합니다.
 const loginOnly = process.argv.includes("--reapply-login");
 const feeOnly = process.argv.includes("--fee");
-const reapply = feeOnly || loginOnly || approvalOnly || process.argv.includes("--reapply");
+const scheduleOnly = process.argv.includes("--schedule");
+const reapply = scheduleOnly || feeOnly || loginOnly || approvalOnly || process.argv.includes("--reapply");
 let missingDetails = false;
 let signup, futureTerms, terms, payment, scheduleReady = !reapply;
 const invitationTerms = () => terms && terms.opens <= "2026-12-21" ? {...terms,report_only:!recruiting()} : null;
@@ -102,6 +103,13 @@ const api = createServer(async (req, res) => {
       if (existing) Object.assign(existing, row);
       else schedules.push(row);
       return send(null);
+    }
+    case "recruitment_schedule": {
+      assert.equal(req.headers.apikey,"local-secret");
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const cohort = schedules.find(s => s.name === JSON.parse(body).p_cohort);
+      return send(cohort ? {starts_at:cohort.starts_at,groups:scheduleReady ? [{region:"서울",minutes:180,meetings:groups[0].meetings}] : []} : null);
     }
     case "recruitment_open": return send(recruiting());
     case "application_receipt": {
@@ -376,6 +384,40 @@ try {
         assert.equal(await receipt.getByRole("link",{name:approved?"멤버십 홈으로 이동":"홈으로 돌아가기"}).getAttribute("href"),approved?"/membership":"/");
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       };
+      const checkPublicSchedule = async () => {
+        user.app_metadata.role="admin";
+        await go("/admin/cohorts?tab=cohorts&cohort=2");
+        await fill("startDate","2027-03-02");
+        await click("일정 저장");
+        await page.getByText(/2기 일정을 저장했습니다/).waitFor();
+        await page.reload();
+        assert.equal(await page.locator("[name=startDate]").inputValue(),"2027-03-02");
+        await go("/meeting");
+        assert.match(await page.locator("#schedule").innerText(),/2027년 3월 2일.*시작/);
+        await page.getByText("일정과 지역은 확정 후 안내해 드려요.").waitFor();
+        await go("/admin/cohorts?tab=groups&cohort=2");
+        const groupButton = page.getByRole("button",{name:/토요일 오후.*확정/});
+        await groupButton.click();
+        assert.equal(await page.locator("[name=applicationOpen]").count(),0);
+        await fill("venue","서울");
+        await fill("week1","2027-03-06T15:00");
+        await click("1주차 기준으로 2주 간격 채우기");
+        await click("모임 정보 저장");
+        await page.getByRole("button",{name:"장소 저장",exact:true}).nth(3).waitFor();
+        await page.reload();
+        await groupButton.click();
+        assert.equal(await page.locator('[name=week7]').inputValue(),"2027-04-17T15:00");
+        assert.equal(await page.locator('[name=venue]').inputValue(),"서울");
+        delete user.app_metadata.role;
+        await context.clearCookies();
+        for (const [url,selector] of [["/","#recruitment"],["/meeting","#schedule"]]) {
+          await go(url);
+          const notice = await page.locator(selector).innerText();
+          assert.match(notice,/2027년 3월 2일.*시작/);
+          assert.ok(notice.includes("토요일 15:00–18:00 · 서울"),notice);
+        }
+        console.log(width,"기수 시작일·모임 시간·기본 지역 공개 연동 통과");
+      };
       if (!loginOnly) groups[0].meetings = [1,3,5,7].map((week_number,i)=>({week_number,starts_at:new Date(Date.UTC(2027,2,6+14*i,6)).toISOString()}));
       const loginForApplication = async () => {
         await page.waitForURL(site+"/login?next=%2Fmembership%2Fapply%2F2");
@@ -384,6 +426,11 @@ try {
         await page.locator('main form button[type="submit"]').click();
       };
       try {
+        if (scheduleOnly) {
+          await checkPublicSchedule();
+          await context.close();
+          continue;
+        }
         if (loginOnly) {
           terms = {cohort:"2기",opens:"2026-12-01",closes:"2027-01-02",deadline:"2027-01-01",fee:120000,bank:"예시은행",account:"123456",holder:"예시",refund:"테스트 규정"};
           scheduleReady = true;
@@ -589,8 +636,12 @@ try {
         await go("/membership");
         await page.getByRole("heading", {name:"함께 읽은 다음의 이야기"}).waitFor();
         assert.equal(await page.locator('main a[href="/membership/apply/2"]').count(),0);
-        if(width < 820) await page.locator('summary[aria-label="주요 메뉴 열기"]').click();
-        await page.locator('header a[href="/invitation/2"]:visible').first().click();
+        const menuToggle = page.locator('summary[aria-label="주요 메뉴 열기"]');
+        if (await menuToggle.isVisible()) await menuToggle.click();
+        const invitation = page.locator("header").getByRole("link",{name:"2기 재참여 안내"});
+        assert.equal(await invitation.getAttribute("href"),"/invitation/2");
+        await invitation.click();
+        await page.waitForURL(site+"/invitation/2",{timeout:60000});
         await page.getByRole("heading",{name:"함께할 마음이 드셨다면."}).waitFor();
         const refund = page.locator("#registration details");
         assert.equal(await refund.evaluate(el=>el.open),false);
@@ -598,7 +649,6 @@ try {
         await refund.getByText("테스트 규정").waitFor();
         await refund.locator("summary").click();
         assert.equal(await page.locator("#registration").getByText(/선정 도서 보기|모임 일정 안내/).count(),0);
-        assert.equal(page.url(),site+"/invitation/2");
         await page.getByRole("link",{name:"참가비 및 입금 안내 ↓"}).click();
         await page.waitForURL(site+"/invitation/2#registration");
         assert.equal(signup,null);
@@ -666,21 +716,7 @@ try {
         delete user.app_metadata.role;
         await go("/membership/apply/2");
         await page.getByText(/입금을 확인했어요. 아직 선택할 수 있는 모임/).waitFor();
-        user.app_metadata.role="admin";
-        await go("/admin/cohorts?tab=groups&cohort=2");
-        const groupButton = page.getByRole("button",{name:/토요일 오후.*확정/});
-        await groupButton.click();
-        assert.equal(await page.locator("[name=applicationOpen]").count(),0);
-        await fill("venue","서울");
-        await fill("week1","2027-03-06T15:00");
-        await click("1주차 기준으로 2주 간격 채우기");
-        await click("모임 정보 저장");
-        await page.getByRole("button",{name:"장소 저장",exact:true}).nth(3).waitFor();
-        await page.reload();
-        await groupButton.click();
-        assert.equal(await page.locator('[name=week7]').inputValue(),"2027-04-17T15:00");
-        assert.equal(await page.locator('[name=venue]').inputValue(),"서울");
-        delete user.app_metadata.role;
+        await checkPublicSchedule();
         await context.clearCookies();
         await go("/membership/apply/2");
         assert.equal(await page.locator("[name=groupId]").count(),0);

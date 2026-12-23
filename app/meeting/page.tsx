@@ -9,6 +9,7 @@ import { ProgramGuide } from "@/components/ProgramGuide";
 import { FaqList } from "@/components/FaqList";
 import { invitationPath } from "@/lib/membership/reapply";
 import { currentMeeting, recruitmentTheme } from "@/data/currentMeeting";
+import { recruitmentSchedule } from "@/lib/membership/recruitmentSchedule";
 import { recruitmentOpen } from "@/lib/supabase/header-state";
 
 export const metadata: Metadata = {
@@ -38,8 +39,9 @@ const faqs = [
   }
 ];
 
-export default async function MeetingPage() {
-  const recruiting = await recruitmentOpen();
+export default async function MeetingPage({ searchParams }: { searchParams: Promise<{ preview?: string }> }) {
+  const { preview } = await searchParams;
+  const [recruiting, schedule] = await Promise.all([recruitmentOpen(), recruitmentSchedule(preview)]);
   return (
     <main>
       <section className="meeting-hero section-shell">
@@ -59,12 +61,22 @@ export default async function MeetingPage() {
         <div className="section-shell">
           <p className="eyebrow">{recruiting ? "RECRUITING" : "MEETING"}</p>
           <h2 className="themes-section-title">{recruiting ? "모집 정보" : "모임 정보"}</h2>
-          <dl className="meeting-recruiting-facts">
+          {schedule.sample && <p className="mt-4 font-semibold">미리보기 · 아래 일정과 지역은 예시입니다.</p>}
+          <dl className="meeting-recruiting-facts" id="schedule">
+            <div>
+              <dt>진행 기간</dt>
+              <dd>{currentMeeting.schedule.duration} · {schedule.start}</dd>
+              <dt className="mt-5">모임 시간 · 지역</dt>
+              <dd className="[overflow-wrap:anywhere]">
+                {schedule.lines.length ? schedule.lines.map(line => <span className="block" key={line}>{line}</span>) : "일정과 지역은 확정 후 안내해 드려요."}
+              </dd>
+            </div>
             {currentMeeting.facts.map((fact) => (
-              <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>
+              <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.label === "회차별 소요" ? schedule.duration : fact.value}</dd></div>
             ))}
+            <div><dt>신규 회원 인터뷰</dt><dd>{currentMeeting.interview.duration}</dd></div>
           </dl>
-          <p className="meeting-facts__note">처음 참여하는 분께는 인터뷰 후 회비를 안내합니다. 기존 회원은 인터뷰 없이 재참여할 수 있어요.<br /><Link href={"/login?next=" + encodeURIComponent(invitationPath(currentMeeting.nextCohort))} className="underline">재참여 일정과 입금 안내 보기</Link><br />모임 일정이 공개되면 입금 확인 후 받은 가입 신청서에서 참여할 일정을 선택합니다. 운영자 승인으로 모임이 확정되면 기수 동안 같은 요일과 시간에 격주로 만납니다.<br />인터뷰는 {currentMeeting.interview.duration} 동안 진행되며, 결과는 {currentMeeting.interview.resultTiming} 안에 개별 안내합니다.</p>
+          <p className="meeting-facts__note">처음 참여하는 분께는 인터뷰 후 회비를 안내합니다. 기존 회원은 인터뷰 없이 재참여할 수 있어요.<br /><Link href={"/login?next=" + encodeURIComponent(invitationPath(currentMeeting.nextCohort))} className="underline">재참여 일정과 입금 안내 보기</Link><br />모임 일정이 공개되면 입금 확인 후 받은 가입 신청서에서 참여할 일정을 선택합니다. 운영자 승인으로 모임이 확정되면 기수 동안 같은 요일과 시간에 격주로 만납니다.<br />인터뷰 결과는 {currentMeeting.interview.resultTiming} 안에 개별 안내합니다.</p>
         </div>
       </section>
 
