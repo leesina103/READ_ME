@@ -52,7 +52,7 @@ export default async function CommunityPage({ searchParams }: CommunityPageProps
       </div>
 
       <section className="mt-5 rounded-[28px] border border-[var(--line)] bg-[var(--paper)] p-7 md:p-8" aria-label={active.label}>
-        <p className="leading-7 text-[var(--muted)]">{active.description}</p>
+        <p className="whitespace-pre-line break-keep text-balance leading-7 text-[var(--muted)]">{active.description}</p>
         {error ? (
           <CommunityDataError
             className="mt-6"

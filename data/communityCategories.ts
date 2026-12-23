@@ -21,7 +21,7 @@ export const communityCategories: Readonly<Record<CommunityCategory, CommunityCa
   writing: {
     label: "글 나눔",
     eyebrow: "SHARED WRITING",
-    description: "직접 쓴 글이나 함께 읽고 싶은 외부 글을 편하게 나누는 공간입니다.",
+    description: "일상에서 문득 떠오른 생각부터 아직 쓰다 만 글까지, 형식에 구애받지 않고 편하게 나눠보세요.\n서로의 글을 읽고 생각을 자유롭게 나누는 공간입니다.",
     empty: "아직 나눈 글이 없어요.",
     icon: NotebookPen
   }
