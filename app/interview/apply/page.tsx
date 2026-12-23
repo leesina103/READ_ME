@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { InterviewApplicationForm } from "@/components/InterviewApplicationForm";
-import { invitationPath } from "@/lib/membership/reapply";
 import { currentMeeting } from "@/data/currentMeeting";
 import { loadInterviewSlots } from "@/lib/interview/slots";
 import { getHeaderState, recruitmentOpen } from "@/lib/supabase/header-state";
@@ -18,7 +17,6 @@ export default async function InterviewApplyPage({ searchParams }: { searchParam
   const preview = process.env.NODE_ENV === "development" && (await searchParams).preview === "1";
   const header = preview ? null : await getHeaderState();
   const member = preview ? (await searchParams).member === "1" : !!header?.isMember;
-  const invitation = invitationPath(currentMeeting.nextCohort);
   const open = preview || await recruitmentOpen();
   const { slots, loadFailed } = preview ? {
     loadFailed: false,
@@ -43,7 +41,6 @@ export default async function InterviewApplyPage({ searchParams }: { searchParam
             </aside>
           )}
           <aside className="interview-apply-note" aria-label="인터뷰 예약 및 변경 안내">
-            <p>기존 회원은 인터뷰를 예약하지 않으셔도 돼요.<br /><Link href={member ? invitation : "/login?next=" + encodeURIComponent(invitation)} className="underline">재참여 신청 및 입금 안내 보기</Link></p>
             <h2>1:1 온라인 · {currentMeeting.interview.duration}</h2>
             <p>편한 날짜와 시간을 선택해 주세요.<br />예약 시간과 안내 페이지는 문자로 보내드려요.</p>
             <p className="interview-apply-note__manage"><strong>이미 예약하셨나요?</strong><br />예약 완료 화면이나 문자로 받은<br />‘예약 변경·취소’ 링크로 접속해 주세요.</p>

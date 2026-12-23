@@ -6,7 +6,7 @@ export const instagramUrl = "https://www.instagram.com/readmebook_kr/";
 
 const schedule = {
   duration: "8주",
-  start: "시작일 추후 안내",
+  start: "2월 중 예정",
   cadence: "격주",
   offlineSessions: "4회",
   onlineSessions: "4회",

@@ -576,6 +576,7 @@ try {
         await go("/meeting");
         await page.locator('main a[href="/interview/apply"]').first().click();
         await page.locator(".interview-calendar__header").waitFor();
+        assert.doesNotMatch(await page.locator(".interview-apply-note").innerText(),/기존 회원|재참여/);
         await page.locator('[name="slotChoice"]').first().locator("..").click();
         await fill("name","신규 회원");
         await fill("phone","01000000000");
@@ -632,6 +633,8 @@ try {
         await go("/interview/apply");
         await page.locator('[name="slotChoice"]').first().locator("..").click();
         assert.equal(page.url(),site+"/interview/apply");
+        assert.doesNotMatch(await page.locator(".interview-apply-note").innerText(),/기존 회원|재참여/);
+        await page.getByText(/기존 회원은 인터뷰 없이 참여할 수 있어/).waitFor();
         assert.ok(await page.getByRole("button",{name:"이 일정으로 예약하기"}).isDisabled());
         await go("/membership");
         await page.getByRole("heading", {name:"함께 읽은 다음의 이야기"}).waitFor();

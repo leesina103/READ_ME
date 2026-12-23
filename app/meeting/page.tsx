@@ -7,7 +7,6 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { ProgramGuide } from "@/components/ProgramGuide";
 import { FaqList } from "@/components/FaqList";
-import { invitationPath } from "@/lib/membership/reapply";
 import { currentMeeting, recruitmentTheme } from "@/data/currentMeeting";
 import { recruitmentSchedule } from "@/lib/membership/recruitmentSchedule";
 import { recruitmentOpen } from "@/lib/supabase/header-state";
@@ -76,7 +75,11 @@ export default async function MeetingPage({ searchParams }: { searchParams: Prom
             ))}
             <div><dt>신규 회원 인터뷰</dt><dd>{currentMeeting.interview.duration}</dd></div>
           </dl>
-          <p className="meeting-facts__note">처음 참여하는 분께는 인터뷰 후 회비를 안내합니다. 기존 회원은 인터뷰 없이 재참여할 수 있어요.<br /><Link href={"/login?next=" + encodeURIComponent(invitationPath(currentMeeting.nextCohort))} className="underline">재참여 일정과 입금 안내 보기</Link><br />모임 일정이 공개되면 입금 확인 후 받은 가입 신청서에서 참여할 일정을 선택합니다. 운영자 승인으로 모임이 확정되면 기수 동안 같은 요일과 시간에 격주로 만납니다.<br />인터뷰 결과는 {currentMeeting.interview.resultTiming} 안에 개별 안내합니다.</p>
+          <div className="meeting-facts__note break-keep">
+            <p>처음 참여하시는 분은 인터뷰를 예약해 주세요. 유료 모임이며, 회비는 인터뷰 후 안내합니다.</p>
+            <p>입금 확인 후 받은 가입 신청서에서 참여할 일정을 선택합니다. 운영자 승인으로 모임이 확정되면 기수 동안 같은 요일과 시간에 격주로 만납니다.</p>
+            <p>인터뷰는 {currentMeeting.interview.duration} 동안 진행되며, 결과는 {currentMeeting.interview.resultTiming} 안에 개별 안내합니다.</p>
+          </div>
         </div>
       </section>
 

@@ -74,7 +74,6 @@ const membershipBenefits = [
 ] as const;
 
 const faqs = [
-  ["기존 회원도 인터뷰를 다시 봐야 하나요?", "아니요. 기존 계정으로 로그인한 뒤 멤버십 홈에서 다음 기수 가입 신청서만 작성해 주세요. 신청서는 접수가 열리면 보여요."],
   ["인터뷰는 합격자를 가리는 시험인가요?", "아니요. READ ME가 지향하는 대화 방식과 참여자가 기대하는 경험이 서로 맞는지 확인하는 시간입니다."],
   ["책을 많이 읽어야 하나요?", "독서량은 기준이 아닙니다. 한 문장을 오래 생각하고 자신의 언어로 나눌 마음이 있다면 충분합니다."],
   ["무엇을 준비해야 하나요?", "따로 준비할 자료는 없습니다. 카메라와 마이크가 되는 조용한 곳에서 접속해 주시고, 위의 ‘이야기 나누기 전, 가볍게 떠올려볼 질문’ 세 가지만 한 번 읽고 생각해보시면 충분합니다."],
@@ -110,7 +109,7 @@ export default function InterviewPage() {
           <article><strong className="proof-strip__duration">{currentMeeting.interview.duration}</strong><span>예상 소요 시간</span><small>충분히 생각하며 이야기해요</small></article>
           <article><strong className="proof-strip__online">ONLINE</strong><span>화상 미팅</span><small>확정 링크는 개별 안내해요</small></article>
         </div>
-        <p className="section-shell proof-strip__note">READ ME는 {currentMeeting.schedule.groupSize}이 함께하는 유료 모임입니다.<br />처음 참여하는 분은 인터뷰 후 회비를 안내받아요. 기존 회원은 인터뷰 없이 <Link href="/membership" className="underline">멤버십 홈</Link>에서 재참여를 신청해 주세요.</p>
+        <p className="section-shell proof-strip__note">READ ME는 {currentMeeting.schedule.groupSize}이 함께하는 유료 모임입니다.<br />처음 참여하시는 분은 인터뷰를 예약해 주세요. 회비는 인터뷰 후 안내합니다.</p>
       </section>
 
       <section className="section section--paper interview-purpose">
