@@ -43,6 +43,13 @@ export async function runBrowser(db, uid, asUser, feed) {
     const send = value => { res.setHeader("Content-Type","application/json"); res.end(JSON.stringify(value)); };
     try {
       switch (name) {
+        case "token": {
+          const token = args.email==="reader@example.test" ? "reader" : "admin";
+          const id = uid(token==="reader" ? 2 : 1);
+          await db.query("update auth.users set last_sign_in_at=now() where id=$1",[id]);
+          return send({access_token:token,refresh_token:"fixture",expires_in:3600,token_type:"bearer",user:{id}});
+        }
+        case "claim_push_guide": return send((await asUser(n,"select claim_push_guide() as show_guide"))[0].show_guide);
         case "user": return send(user);
         case "profiles": {
           const row = {display_name:"독서친구",cohort:"1기",onboarding_completed_at:new Date()};
@@ -156,7 +163,7 @@ export async function runBrowser(db, uid, asUser, feed) {
         await admin.waitForURL(base+"/admin/notifications/"+kind);
         await admin.getByText("알림 상세 화면으로 이동했어요.").waitFor();
         assert.equal(await admin.locator("main h1").innerText(),labels[index]);
-        assert.equal(await admin.locator("dialog.bell-panel").isVisible(),false);
+        assert.equal(await admin.locator("dialog.bell-panel[open]").count(),0);
         await testBell.click();
         assert.equal(await row.getAttribute("data-unread"),"false");
         assert.equal(await admin.locator('dialog .bell-row[data-unread="true"]').count(),values.length-index-1);
@@ -217,6 +224,34 @@ export async function runBrowser(db, uid, asUser, feed) {
     }
     assert.equal((await fetch(base+"/api/member-push",{method:"POST"})).status,401);
     assert.equal((await fetch(base+"/api/member-push",{method:"POST",headers:{authorization:"Bearer test-only"}})).status,204);
+    async function login(token,width) {
+      const page = await browser.newPage({viewport:{width,height:840}});
+      page.setDefaultTimeout(15000);
+      await page.goto(base+"/login?next=/membership/community");
+      await page.locator('[name="email"]').fill(token+"@example.test");
+      await page.locator('[name="password"]').fill("fixture-only");
+      await page.locator('form button[type="submit"]').click();
+      await page.waitForURL(base+"/membership/community");
+      return page;
+    }
+    for (const [token,width] of [["reader",390],["admin",1280]]) {
+      const page = await login(token,width);
+      const guide = page.getByRole("dialog",{name:"푸시 알림 안내"});
+      await guide.waitFor();
+      assert.ok(await guide.evaluate(el=>el.scrollWidth<=el.clientWidth));
+      if(token==="reader") {
+        await guide.getByText("알림 설정하기").click();
+        await page.getByRole("dialog",{name:"푸시 알림 설정"}).getByText("푸시 켜기").waitFor();
+        await page.getByLabel("알림 닫기").click();
+      } else await guide.getByText("닫기",{exact:true}).click();
+      await guide.waitFor({state:"hidden"});
+      await page.close();
+      const again = await login(token,width);
+      await again.waitForLoadState("networkidle");
+      assert.equal(await again.locator("dialog[open]").count(),0);
+      await again.close();
+    }
+    console.log("첫 로그인 안내, 설정 진입, 닫기 및 다른 브라우저 세션 재로그인 시 미표시 통과");
     const admin = await member("admin",1280);
     await admin.goto(base+"/admin");
     await admin.locator('a[href="/admin/notices"]').click();

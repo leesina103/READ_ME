@@ -18,6 +18,13 @@ export async function notifications(read: string[] = []) {
   return { items: data as MemberNotification[], key: pushServer()?.vapidDetails.publicKey ?? null };
 }
 
+export async function claimPushGuide() {
+  if (!notificationsLive) return false;
+  const db = await createClient();
+  const { data } = await db.rpc("claim_push_guide");
+  return data === true;
+}
+
 export async function pushDevice(action: "check" | "enable" | "disable" | "update", subscription: PushSubscriptionJSON, muted: string[] = []): Promise<string[] | null | false> {
   const server = pushServer();
   if (!server) return null;

@@ -1356,8 +1356,18 @@ textarea.introduction-form__input { resize: vertical; min-height: 120px; }
 .bell-heading button:disabled { opacity: .5; cursor: default; }
 .bell-info, .bell-body { padding: 0 20px 18px; font-size: 14px; white-space: pre-wrap; }
 .bell-row, .bell-push { display: grid; width: 100%; gap: 5px; padding: 16px 20px; text-align: left; font-size: 14px; border-top: 1px solid var(--line); }
-.bell-row { cursor: pointer; }
-.bell-row:hover { background: var(--cream); }
+.bell-row { cursor: pointer; color: var(--muted); background: var(--paper); }
+.bell-row strong { font-weight: 400; }
+.bell-row[data-unread=true] { color: var(--ink); background: color-mix(in srgb, var(--sage) 24%, var(--paper)); }
+.bell-row[data-unread=true] strong { font-weight: 700; }
+.bell-row[data-unread=true] small { color: var(--forest); }
+@media (hover: hover) {
+  .bell-row:hover { background: var(--cream); }
+  .bell-row[data-unread=true]:hover { background: color-mix(in srgb, var(--sage) 34%, var(--paper)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bell-row { transition: background-color .18s, color .18s; }
+}
 .bell-row[data-unread=true] strong::before { content: ""; display: inline-block; width: 8px; height: 8px; background: var(--forest); border-radius: 50%; margin-right: 7px; }
 .bell-info, .bell-row small, .bell-push p { color: var(--muted); font-size: 13px; }
 .bell-heading .bell-switch { display: grid; place-items: center; min-width: 32px; }

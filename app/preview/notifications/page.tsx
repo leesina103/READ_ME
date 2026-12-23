@@ -5,7 +5,7 @@ export const metadata = { title: "회원 알림 미리보기", robots: { index: 
 
 export default async function Preview({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   if (process.env.NODE_ENV !== "development") notFound();
-  const settings = (await searchParams).view === "settings";
+  const { view } = await searchParams;
   const examples = [
     ["2회차 장소 변경", "1월 9일 14:00 · 새봄서점 · 서울시 예시로 12"],
     ["[공지] 모임 준비물 안내", "이번 모임에는 책과 필기구를 가져와 주세요."],
@@ -15,11 +15,11 @@ export default async function Preview({ searchParams }: { searchParams: Promise<
     ["내일 독서모임이 있어요", "토요일 · 1월 9일 14:00 · 새봄서점 · 서울시 예시로 12"]
   ].map(([title,detail],i) => ({
     item: "sample-" + i, title, detail, href: i === 1 ? null : "#",
-    posted_at: new Date(Date.UTC(2027,0,8,4-i)).toISOString(), seen: i > 3
+    posted_at: new Date(Date.UTC(2027,0,8,4-i)).toISOString(), seen: i >= 2
   }));
   return <main className="section section-shell">
     <h1 className="text-2xl font-semibold">회원 알림 미리보기</h1>
     <p className="my-4">종을 누르면 예시 알림창이 다시 열려요. 실제 푸시는 발송되지 않아요.</p>
-    <NotificationBell examples={examples} settings={settings} />
+    <NotificationBell examples={examples} settings={view === "settings"} previewGuide={view === "guide"} />
   </main>;
 }

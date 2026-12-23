@@ -5,15 +5,15 @@ import { pushKinds } from "@/data/pushKinds";
 import { isPushKind, pushSamples } from "@/data/pushSamples";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { notifications, pushDevice, type MemberNotification } from "@/app/notification-actions";
+import { claimPushGuide, notifications, pushDevice, type MemberNotification } from "@/app/notification-actions";
 
 const pushGroups = [
   { label: "바로 받기", kinds: ["books", "writing", "activity", "notice", "change"] },
   { label: "오전 9시 · 한국 시간", kinds: ["question", "deadline", "record", "meeting"] }
 ] as const;
 
-function PushSetting({ publicKey, preview }: { publicKey: string | null; preview: boolean }) {
-  const [enabled, setEnabled] = useState(preview);
+function PushSetting({ publicKey, preview, previewGuide }: { publicKey: string | null; preview: boolean; previewGuide: boolean }) {
+  const [enabled, setEnabled] = useState(preview && !previewGuide);
   const [muted, setMuted] = useState<string[]>([]);
   const [busy, setBusy] = useState(!preview);
   const [message, setMessage] = useState("");
@@ -93,10 +93,11 @@ function PushSetting({ publicKey, preview }: { publicKey: string | null; preview
   </section>;
 }
 
-export function NotificationBell({ examples, settings = false, testMode = false }: { examples?: MemberNotification[]; settings?: boolean; testMode?: boolean }) {
+export function NotificationBell({ examples, settings = false, testMode = false, previewGuide = false }: { examples?: MemberNotification[]; settings?: boolean; testMode?: boolean; previewGuide?: boolean }) {
   const path = usePathname();
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
+  const guide = useRef<HTMLDialogElement>(null);
   const [showSettings, setShowSettings] = useState(settings);
   const listScroll = useRef(0);
   const [items, setItems] = useState<MemberNotification[]>();
@@ -104,6 +105,12 @@ export function NotificationBell({ examples, settings = false, testMode = false 
   const [error, setError] = useState(false);
   const [expanded, setExpanded] = useState("");
   const unread = items?.filter(i => !i.seen) ?? [];
+  useEffect(() => {
+    if (!key || document.querySelector("dialog[open]")) return;
+    void claimPushGuide().then(show => {
+      if (show && !document.querySelector("dialog[open]")) guide.current?.showModal();
+    }).catch(() => {});
+  }, [key]);
   const load = useCallback(async (read: string[] = []) => {
     if (examples || testMode) {
       setItems(list => list?.map(i => read.includes(i.item) ? { ...i, seen: true } : i));
@@ -130,7 +137,8 @@ export function NotificationBell({ examples, settings = false, testMode = false 
     }
     if (examples) {
       setItems(examples);
-      dialog.current?.showModal();
+      if (previewGuide) guide.current?.showModal();
+      else dialog.current?.showModal();
       setShowSettings(settings);
       return;
     }
@@ -153,7 +161,7 @@ export function NotificationBell({ examples, settings = false, testMode = false 
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [path, load, examples, settings, testMode]);
+  }, [path, load, examples, settings, testMode, previewGuide]);
   useEffect(() => {
     const panel = dialog.current;
     if (!panel?.open) return;
@@ -207,7 +215,21 @@ export function NotificationBell({ examples, settings = false, testMode = false 
       </div>)}
       </div>
       <div hidden={!showSettings}>
-        {(showSettings || examples) && <PushSetting publicKey={key} preview={!!examples} />}
+        {(showSettings || examples) && <PushSetting publicKey={key} preview={!!examples} previewGuide={previewGuide} />}
+      </div>
+    </dialog>
+    <dialog ref={guide} className="bell-panel" aria-label="푸시 알림 안내">
+      <div className="grid gap-4 p-6 text-left">
+        <Bell className="text-[var(--forest)]" aria-hidden />
+        <h2 className="text-xl font-semibold break-keep">독서모임 소식을 휴대폰으로 받아보세요</h2>
+        <p className="text-sm leading-6 break-keep">사전 질문이 열리면 알려드려요. 모임 전날에는 시간과 장소도 보내드려요.</p>
+        <p className="text-sm leading-6 break-keep text-[var(--muted)]">나중에 상단 종 아이콘의 설정에서 원하는 알림만 골라 받을 수 있어요.</p>
+        <button type="button" className="button button--primary" onClick={() => {
+          guide.current?.close();
+          setShowSettings(true);
+          dialog.current?.showModal();
+        }}>알림 설정하기</button>
+        <button type="button" className="min-h-11 cursor-pointer text-sm" onClick={() => guide.current?.close()}>닫기</button>
       </div>
     </dialog>
   </>;
