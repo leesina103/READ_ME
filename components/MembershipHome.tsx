@@ -36,7 +36,7 @@ export function MembershipHome({ member, transition, schedule, currentCohortEnde
             <Icon className="text-[var(--forest)]" size={26} />
             <p className="mt-8 text-xs font-bold tracking-[.14em] text-[var(--forest)]">{eyebrow}</p>
             <h2 className="mt-3 text-xl font-semibold">{title}</h2>
-            <p className="mt-3 text-sm leading-7 text-[var(--muted)]">{description}</p>
+            <p className="membership-card-description mt-3 text-sm leading-7 text-[var(--muted)]">{description}</p>
             <span className="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-[var(--forest)]">{href === "/membership/events/zelok" ? "참여 방법과 예시 글 보기" : "들어가기"} <ArrowRight size={15} /></span>
           </Link>
         ))}

@@ -42,7 +42,7 @@ export default async function CommunityPage({ searchParams }: CommunityPageProps
       <h1 className="mt-5 font-serif text-4xl font-medium tracking-[-0.04em] sm:text-5xl">책과 글 나눔</h1>
       <p className="mt-5 max-w-2xl leading-8 text-[var(--muted)]">다른 기수 멤버들과도 인생책과 직접 쓴 글을 나눠보세요.</p>
 
-      <div className="mt-10 flex flex-wrap items-center justify-between gap-4">
+      <div className="community-tools mt-10 flex flex-wrap items-center justify-between gap-4">
         <CategoryTabs
           ariaLabel="책과 글 나눔 분류"
           activeKey={activeTab}
