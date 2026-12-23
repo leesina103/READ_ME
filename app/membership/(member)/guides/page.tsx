@@ -5,7 +5,7 @@ import { guideAnchor } from "@/lib/membership/guides";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
-  title: "함께하는 가이드",
+  title: "가이드 소개",
   robots: { index: false, follow: false }
 };
 
@@ -19,7 +19,7 @@ export default async function GuidesPage() {
     <main className="section">
       <div className="section-shell">
         <p className="eyebrow">READ ME GUIDES</p>
-        <h1 className="mt-5 font-serif text-4xl tracking-[-0.04em]">함께하는 가이드</h1>
+        <h1 className="mt-5 font-serif text-4xl tracking-[-0.04em]">가이드 소개</h1>
         <p className="mt-5 leading-8 text-[var(--muted)]">책과 질문으로 만남을 이어가는 가이드들을 소개해요.</p>
         <div className="mt-10 grid grid-cols-2 gap-5 max-[820px]:grid-cols-1">
           {error ? <p role="alert">가이드 소개를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.</p>

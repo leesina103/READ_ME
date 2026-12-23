@@ -25,7 +25,7 @@ export function WithdrawalReview({ rows, preview }: { rows: Withdrawal[] | null;
       {visible?.map(row => (
         <details key={row.revision} className="border-t border-[var(--line)] pt-4">
           <summary className="cursor-pointer font-semibold">{row.full_name} · {row.email} · {formatSeoulDateTime(row.requested_at)}</summary>
-          <p className="mt-4">커뮤니티 게시글 {row.post_count}건 · 작성자는 ‘탈퇴한 회원’으로 표시됩니다.</p>
+          <p className="mt-4">‘책과 글 나눔’ 게시글 {row.post_count}건 · 작성자는 ‘탈퇴한 회원’으로 표시됩니다.</p>
           {row.blocked ? <p role="alert">{row.blocked}</p> :
             <form className="mt-4 space-y-4" onSubmit={event => {
               event.preventDefault();

@@ -32,7 +32,7 @@ export default async function GuidePage() {
       {profile?.error && <p role="alert">가이드 프로필을 불러오지 못했어요.</p>}
       {profile?.data && <section className="guide-card grid min-w-0 gap-4">
         <h2>내 가이드 프로필</h2>
-        <p>닉네임과 소개는 담당 모임이 배정되면 회원의 ‘내 모임’과 ‘함께하는 가이드’에 보여요.</p>
+        <p>닉네임과 소개는 담당 모임이 배정되면 회원의 ‘내 모임’과 ‘가이드 소개’에 보여요.</p>
         <ProfileField name="displayName" label="닉네임" value={profile.data.display_name ?? ""} minLength={2} maxLength={30} locked={nicknameLocked} note={nicknameLocked ? "기수가 시작되어 닉네임을 바꿀 수 없어요." : undefined} />
         <ProfileField name="guideIntroduction" label="가이드 소개" value={profile.data.guide_introduction ?? ""} minLength={0} maxLength={600} multiline />
       </section>}

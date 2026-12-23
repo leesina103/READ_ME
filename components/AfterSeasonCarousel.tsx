@@ -27,15 +27,15 @@ const afterSeasonItems = [
     description: <p>한 기수를 마친 뒤에도 전 기수의 멤버들과 다양한 활동으로 계속 만날 수 있도록 멤버십으로 연결합니다.</p>,
     image: "/after-membership-preview-v5.jpg",
     imageHeight: 598,
-    alt: "온라인 대화와 멤버 활동을 모아둔 READ ME 멤버십 홈 화면"
+    alt: "‘책과 글 나눔’과 ‘모임과 활동’이 보이는 READ ME 멤버십 홈 화면"
   },
   {
     timing: "전 기수와 함께 · 온라인",
-    title: "멤버십 커뮤니티",
-    description: <><p>함께한 기수가 달라도, 다음 질문과 일상을 나누며 서로의 생각과 변화를 이어갑니다.</p><p>인생책을 소개하거나 직접 쓴 글을 공유하는 등, 각자의 읽기와 쓰기를 편하게 나눌 수 있는 커뮤니티를 운영합니다.</p></>,
+    title: "책과 글 나눔",
+    description: <><p>함께한 기수가 달라도, 다음 질문과 일상을 나누며 서로의 생각과 변화를 이어갑니다.</p><p>멤버들에게 인생책을 소개하거나 직접 쓴 글을 나눌 수 있어요.</p></>,
     image: "/after-community-preview-v5.jpg",
     imageHeight: 648,
-    alt: "인생책과 글 나눔 탭이 보이는 READ ME 멤버십 커뮤니티 화면"
+    alt: "인생책과 글 나눔 탭이 보이는 READ ME ‘책과 글 나눔’ 화면"
   },
   {
     timing: "원하는 책으로 · 멤버십 오프라인",

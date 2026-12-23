@@ -112,7 +112,7 @@ export default function MeetingPage() {
         <div className="section-shell">
           <div className="meeting-after-note">
             <p className="eyebrow">AFTER THE SEASON</p>
-            <p>기수가 끝난 뒤에도 나의 서재에 기록이 남고, READ ME 파티와 멤버십 활동을 통해 사람과 관계를 이어갑니다.</p>
+            <p>기수가 끝난 뒤에도 나의 서재에 기록이 남고, READ ME 파티와 ‘모임과 활동’을 통해 사람과 관계를 이어갑니다.</p>
             <Link href="/#after-season" className="text-link">이어지는 활동 자세히 보기 <ArrowRight size={15} /></Link>
           </div>
         </div>

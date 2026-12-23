@@ -57,7 +57,7 @@ function validatePost(formData: FormData): ValidationResult {
 
 function databaseErrorMessage(code?: string) {
   return code === "PGRST202" || code === "42P01"
-    ? "커뮤니티 데이터베이스 마이그레이션 적용이 필요합니다."
+    ? "‘책과 글 나눔’ 데이터베이스 마이그레이션 적용이 필요합니다."
     : "글을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
 }
 

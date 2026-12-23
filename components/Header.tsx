@@ -19,12 +19,12 @@ const publicMenuItems = [
 
 const membershipGroups = [
   {
-    label: "멤버 커뮤니티",
+    label: "책과 글 나눔",
     href: "/membership/community",
     items: communityCategoryKeys.map((key) => ({ label: communityCategories[key].label, href: `/membership/community?tab=${key}` }))
   },
   {
-    label: "멤버 활동",
+    label: "모임과 활동",
     href: "/membership/activities",
     items: [
       { label: "북토의", href: "/membership/activities?tab=book-club" },
@@ -132,7 +132,7 @@ export function Header({ recruitment, isAuthenticated = false, isMember = false,
                 </Link>
               ))}
               <details className="main-menu__membership">
-                <summary><span className="main-menu__copy"><small>회원 전용</small><strong>READ ME 멤버십</strong><span>커뮤니티와 멤버 활동</span></span><ChevronDown size={18} aria-hidden="true" /></summary>
+                <summary><span className="main-menu__copy"><small>회원 전용</small><strong>READ ME 멤버십</strong><span>책과 글 나눔 · 모임과 활동</span></span><ChevronDown size={18} aria-hidden="true" /></summary>
                 <MembershipMenuContent enabled={isMember} onNavigate={closeMobileMenu} />
               </details>
             </nav>

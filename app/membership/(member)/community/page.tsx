@@ -13,7 +13,7 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric" }).format(new Date(value));
 }
 
-export const metadata = { title: "멤버 커뮤니티" };
+export const metadata = { title: "책과 글 나눔" };
 
 export default async function CommunityPage({ searchParams }: CommunityPageProps) {
   const query = await searchParams;
@@ -39,12 +39,12 @@ export default async function CommunityPage({ searchParams }: CommunityPageProps
   return (
     <main className="mx-auto max-w-5xl px-6 py-16 md:py-24">
       <p className="eyebrow">MEMBERSHIP COMMUNITY</p>
-      <h1 className="mt-5 font-serif text-4xl font-medium tracking-[-0.04em] sm:text-5xl">읽고 쓴 것을 나누는 곳</h1>
-      <p className="mt-5 max-w-2xl leading-8 text-[var(--muted)]">기수를 넘어 서로의 책과 글을 발견하는 멤버십 커뮤니티입니다.</p>
+      <h1 className="mt-5 font-serif text-4xl font-medium tracking-[-0.04em] sm:text-5xl">책과 글 나눔</h1>
+      <p className="mt-5 max-w-2xl leading-8 text-[var(--muted)]">다른 기수 멤버들과도 인생책과 직접 쓴 글을 나눠보세요.</p>
 
       <div className="mt-10 flex flex-wrap items-center justify-between gap-4">
         <CategoryTabs
-          ariaLabel="커뮤니티 분류"
+          ariaLabel="책과 글 나눔 분류"
           activeKey={activeTab}
           tabs={communityCategoryKeys.map((key) => ({ key, label: communityCategories[key].label, icon: communityCategories[key].icon, href: `/membership/community?tab=${key}` }))}
         />
@@ -56,7 +56,7 @@ export default async function CommunityPage({ searchParams }: CommunityPageProps
         {error ? (
           <CommunityDataError
             className="mt-6"
-            message={migrationMissing ? "커뮤니티 데이터베이스 마이그레이션 적용이 필요합니다." : "게시물을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요."}
+            message={migrationMissing ? "‘책과 글 나눔’ 데이터베이스 마이그레이션 적용이 필요합니다." : "게시물을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요."}
           />
         ) : visiblePosts.length > 0 ? (
           <>
@@ -76,7 +76,7 @@ export default async function CommunityPage({ searchParams }: CommunityPageProps
               ))}
             </ol>
             {(currentPage > 1 || hasNextPage) && (
-              <nav className="mt-6 flex items-center justify-between gap-4" aria-label="커뮤니티 페이지 이동">
+              <nav className="mt-6 flex items-center justify-between gap-4" aria-label="책과 글 나눔 페이지 이동">
                 <div>{currentPage > 1 && <Link href={pageHref(currentPage - 1)} className="button button--ghost">이전</Link>}</div>
                 <p className="text-sm text-[var(--muted)]">{currentPage}페이지</p>
                 <div>{hasNextPage && <Link href={pageHref(currentPage + 1)} className="button button--ghost">다음</Link>}</div>
