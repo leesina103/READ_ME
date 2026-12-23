@@ -13,20 +13,11 @@ self.addEventListener("notificationclick", event => {
   const target = new URL(event.notification.data, self.location.origin);
   event.notification.close();
   if (target.origin !== self.location.origin) return;
-  event.waitUntil(openNotification(target));
-});
-
-async function openNotification(target) {
-  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  const existing = windows.find(client => client.url === target.href ||
-    (target.pathname === "/admin/notifications" && new URL(client.url).pathname === target.pathname));
-  if (existing) {
-    try {
-      const page = target.pathname === "/admin/notifications" ? await existing.navigate(target.href) : existing;
-      if (page) return await page.focus();
-    } catch {
-      // 탭이 닫혔거나 이동할 수 없으면 새 창으로 연다.
-    }
+  // 이전 버전에서도 수신할 수 있도록 푸시 주소 형식은 유지한다.
+  const sample = target.searchParams.get("sample");
+  if (target.pathname === "/admin/notifications" && sample && /^[a-z]+$/.test(sample)) {
+    target.pathname += "/" + sample;
+    target.search = "";
   }
-  return self.clients.openWindow(target.href);
-}
+  event.waitUntil(self.clients.openWindow(target.href));
+});

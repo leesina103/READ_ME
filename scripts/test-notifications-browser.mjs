@@ -105,7 +105,8 @@ export async function runBrowser(db, uid, asUser, feed) {
     await once(server,"listening");
     browser = await chromium.launch({channel:"chrome"});
     async function member(token,width) {
-      const page = await browser.newPage({viewport:{width,height:840}});
+      const context = await browser.newContext({viewport:{width,height:840}});
+      const page = await context.newPage();
       page.setDefaultTimeout(15000);
       page.on("pageerror",e=>console.error(e.message));
       const session = {access_token:token,refresh_token:"fixture",expires_at:Math.floor(Date.now()/1000)+3600,user:{id:uid(token==="reader"?2:1)}};
@@ -120,6 +121,9 @@ export async function runBrowser(db, uid, asUser, feed) {
       assert.equal(await reader.locator(".bell-toggle").count(),0);
       await reader.goto(base+"/admin/notifications");
       assert.notEqual(new URL(reader.url()).pathname,"/admin/notifications");
+      await reader.goto(base+"/admin/notifications/writing");
+      const blocked = new URL(reader.url());
+      assert.ok(blocked.pathname==="/my" || (blocked.pathname==="/login" && blocked.searchParams.get("next")==="/my"));
       const admin = await member("admin",390);
       const device = webpush.generateVAPIDKeys();
       await admin.addInitScript(keys => {
@@ -151,36 +155,49 @@ export async function runBrowser(db, uid, asUser, feed) {
         assert.ok(await admin.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         if(width===390) await admin.screenshot({path:"outputs/admin-push-test.png"});
       }
+      const detail = await admin.context().newPage();
+      assert.equal((await detail.goto(base+"/admin/notifications/unknown")).status(),404);
+      await detail.goto(base+"/admin/notifications?sample=books&from=push");
+      await detail.getByRole("heading",{name:"인생책 소개",exact:true}).waitFor();
       const start = Date.now();
       await admin.getByText("30초 뒤 이 기기로 받기").click();
       await admin.getByRole("status").filter({hasText:"예약했어요"}).waitFor();
       assert.equal(outgoing.length,9);
       const worker = admin.context().serviceWorkers().find(w=>w.url().endsWith("/member-push.js"));
-      const destination = await worker.evaluate(async () => {
-        let focused;
-        self.clients.matchAll = async () => [{
-          url:self.location.origin+"/admin/notifications?sample=record",
-          navigate:async url=>({focus:async()=>{focused=url;}})
-        }];
-        self.clients.openWindow = async () => { throw Error("기존 탭 이동 실패"); };
-        let pending;
-        const click = new Event("notificationclick");
-        Object.assign(click,{notification:{data:"/admin/notifications?sample=writing&from=push",close(){}},waitUntil(p){pending=p;}});
-        self.dispatchEvent(click);
-        await pending;
-        return focused;
-      });
-      assert.equal(destination,base+"/admin/notifications?sample=writing&from=push");
-      await admin.goto(destination);
-      await admin.getByText("푸시 알림에서 해당 예시로 이동했어요.").waitFor();
-      assert.equal(await select.inputValue(),"writing");
+      for (const kind of values) {
+        const destination = await worker.evaluate(async kind => {
+          let notification, pending, opened;
+          self.clients.openWindow = async url => { opened=url; };
+          self.registration.showNotification = async (_,options) => { notification=options; };
+          const href="/admin/notifications?sample="+kind+"&from=push";
+          const push=new PushEvent("push",{data:JSON.stringify({body:kind,href,tag:kind})});
+          push.waitUntil=p=>{pending=p;};
+          self.dispatchEvent(push);
+          await pending;
+          const click=new Event("notificationclick");
+          Object.assign(click,{notification:{...notification,close(){}},waitUntil(p){pending=p;}});
+          self.dispatchEvent(click);
+          await pending;
+          return opened;
+        },kind);
+        assert.equal(destination,base+"/admin/notifications/"+kind);
+        await detail.goto(destination);
+        const name=await select.locator('option[value="'+kind+'"]').innerText();
+        await detail.getByRole("heading",{name,exact:true}).waitFor();
+        await detail.getByText("알림 상세 화면으로 이동했어요.").waitFor();
+        assert.ok(await detail.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      }
+      await detail.getByText("알림 테스트로 돌아가기").click();
+      await detail.waitForURL(/notifications[?]sample=record/);
+      await detail.close();
+      assert.equal(await select.inputValue(),"record");
       await admin.close();
       while(outgoing.length===9 && Date.now()-start<40000) await new Promise(resolve=>setTimeout(resolve,250));
       assert.equal(outgoing.length,10);
       assert.ok(outgoing[9].time-start>=30000 && outgoing[9].path==="/fcm/send/only-this-phone");
       assert.deepEqual(pushes,[]);
       assert.equal((await db.query("select * from member_push_devices")).rows.length,0);
-      console.log("테스트 모드 · 회원 차단, 관리자 9종, 기존 탭 이동, 탭 종료 뒤 30초 단일 기기 전송 대역 통과");
+      console.log("테스트 모드 · 회원 차단, 관리자 9종 상세 화면, 탭 종료 뒤 30초 단일 기기 전송 대역 통과");
       return;
     }
     assert.equal((await fetch(base+"/api/member-push",{method:"POST"})).status,401);
@@ -287,7 +304,6 @@ export async function runBrowser(db, uid, asUser, feed) {
       const results = [];
       self.registration.showNotification = async (title,options)=>results.push(options);
       self.clients.openWindow = async path=>results.push(path);
-      self.clients.matchAll = async () => [];
       for (const [body,href] of [["새 인생책","/membership/community/7"],["글 나눔","/membership/community/8"],
         ["모임 전날","/my#my-confirmed-group"],["사전 질문","/membership/talk/1/3"],["새 소모임","/membership/activities/7"],["공지","/membership?notice=7"],["모임 변경","/my#my-confirmed-group"],["마감","/membership/talk/1/3"],["실천 기록","/membership/talk/1/2"]]) {
         const push = new PushEvent("push",{data:JSON.stringify({body,href,tag:body})});
