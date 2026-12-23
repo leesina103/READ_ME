@@ -18,7 +18,7 @@ export async function runBrowser(db, uid, asUser, feed) {
   if (testMode) https.request = function(options, callback) {
     if (options.hostname !== "fcm.googleapis.com") return originalRequest.apply(this,arguments);
     const req = new EventEmitter();
-    req.write = body => outgoing.push({path:options.path,bytes:body.length});
+    req.write = body => outgoing.push({path:options.path,bytes:body.length,time:Date.now()});
     req.end = () => {
       const res = Object.assign(new EventEmitter(),{statusCode:201,headers:{}});
       callback(res);
@@ -151,9 +151,36 @@ export async function runBrowser(db, uid, asUser, feed) {
         assert.ok(await admin.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         if(width===390) await admin.screenshot({path:"outputs/admin-push-test.png"});
       }
+      const start = Date.now();
+      await admin.getByText("30초 뒤 이 기기로 받기").click();
+      await admin.getByRole("status").filter({hasText:"예약했어요"}).waitFor();
+      assert.equal(outgoing.length,9);
+      const worker = admin.context().serviceWorkers().find(w=>w.url().endsWith("/member-push.js"));
+      const destination = await worker.evaluate(async () => {
+        let focused;
+        self.clients.matchAll = async () => [{
+          url:self.location.origin+"/admin/notifications?sample=record",
+          navigate:async url=>({focus:async()=>{focused=url;}})
+        }];
+        self.clients.openWindow = async () => { throw Error("기존 탭 이동 실패"); };
+        let pending;
+        const click = new Event("notificationclick");
+        Object.assign(click,{notification:{data:"/admin/notifications?sample=writing&from=push",close(){}},waitUntil(p){pending=p;}});
+        self.dispatchEvent(click);
+        await pending;
+        return focused;
+      });
+      assert.equal(destination,base+"/admin/notifications?sample=writing&from=push");
+      await admin.goto(destination);
+      await admin.getByText("푸시 알림에서 해당 예시로 이동했어요.").waitFor();
+      assert.equal(await select.inputValue(),"writing");
+      await admin.close();
+      while(outgoing.length===9 && Date.now()-start<40000) await new Promise(resolve=>setTimeout(resolve,250));
+      assert.equal(outgoing.length,10);
+      assert.ok(outgoing[9].time-start>=30000 && outgoing[9].path==="/fcm/send/only-this-phone");
       assert.deepEqual(pushes,[]);
       assert.equal((await db.query("select * from member_push_devices")).rows.length,0);
-      console.log("테스트 모드 · 일반 회원 차단, 공지와 자동 발송 차단, 관리자 알림 9종 단일 기기 전송 대역과 클릭 이동 통과");
+      console.log("테스트 모드 · 회원 차단, 관리자 9종, 기존 탭 이동, 탭 종료 뒤 30초 단일 기기 전송 대역 통과");
       return;
     }
     assert.equal((await fetch(base+"/api/member-push",{method:"POST"})).status,401);
@@ -260,15 +287,18 @@ export async function runBrowser(db, uid, asUser, feed) {
       const results = [];
       self.registration.showNotification = async (title,options)=>results.push(options);
       self.clients.openWindow = async path=>results.push(path);
+      self.clients.matchAll = async () => [];
       for (const [body,href] of [["새 인생책","/membership/community/7"],["글 나눔","/membership/community/8"],
         ["모임 전날","/my#my-confirmed-group"],["사전 질문","/membership/talk/1/3"],["새 소모임","/membership/activities/7"],["공지","/membership?notice=7"],["모임 변경","/my#my-confirmed-group"],["마감","/membership/talk/1/3"],["실천 기록","/membership/talk/1/2"]]) {
         const push = new PushEvent("push",{data:JSON.stringify({body,href,tag:body})});
         push.waitUntil = () => {};
         self.dispatchEvent(push);
         const click = new Event("notificationclick");
-        Object.assign(click,{notification:{data:results.at(-1).data,close(){}},waitUntil(){}});
+        let pending;
+        Object.assign(click,{notification:{data:results.at(-1).data,close(){}},waitUntil(p){pending=p;}});
         self.dispatchEvent(click);
-        if(results.at(-1)!==href) throw Error("알림 이동 실패");
+        await pending;
+        if(results.at(-1)!==self.location.origin+href) throw Error("알림 이동 실패");
       }
       return results;
     });
