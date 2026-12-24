@@ -68,7 +68,23 @@ export async function checkBrowser(base,member) {
     await exact(area,"제 생각도 그래요").waitFor();
     assert.equal(await heart.getAttribute("aria-pressed"),"true");
     assert.ok(await reader.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const articleUrl = author.url();
+    await author.goto(list);
+    const bell = author.locator(".bell-toggle");
+    const dialog = author.locator('dialog[aria-label="회원 알림"]');
+    const comment = dialog.locator(".bell-row").filter({hasText:"독서친구님이 내 글에 댓글을 남겼어요"});
+    const empathy = dialog.locator(".bell-row").filter({hasText:"누군가 내 글에 공감했어요"});
+    await bell.click();
+    await empathy.waitFor();
+    assert.equal(await comment.getAttribute("data-unread"),"true");
+    assert.ok(!(await empathy.innerText()).includes("독서친구"));
+    await comment.click();
+    await author.waitForURL(articleUrl+"#comments");
     await author.reload();
+    await bell.click();
+    await dialog.locator('.bell-row[data-unread="false"]').filter({hasText:"내 글에 댓글을 남겼어요"}).waitFor();
+    await empathy.click();
+    await dialog.waitFor({state:"hidden"});
     await exact(author,"제 생각도 그래요").waitFor();
     assert.equal(await author.locator("#comments article button").count(),0);
     await exact(area,"수정").click();
@@ -90,6 +106,10 @@ export async function checkBrowser(base,member) {
     await exact(area,"공감 0").waitFor();
     await exact(area,"댓글 0").waitFor();
     assert.equal(await area.locator("article").count(),0);
+    await bell.click();
+    await comment.waitFor({state:"detached"});
+    await empathy.waitFor({state:"detached"});
+    await author.getByLabel("알림 닫기").click();
     console.log(category,"작성·수정 글자 수, 공감·취소, 댓글 작성·수정·삭제·재조회 및 목록 집계 통과");
   }
 }

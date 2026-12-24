@@ -67,10 +67,13 @@ export async function saveFeedback(postId: number, action: "react" | "undo" | "a
     return "댓글은 1~1,000자로 입력해 주세요.";
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc("save_community_feedback", {
+  const { data: newComment, error } = await supabase.rpc("save_community_feedback", {
     p_post: postId, p_action: action, p_comment: commentId ?? null, p_content: body
   });
   if (error) return error.code === "42501" ? "로그인 상태와 작성 권한을 확인해 주세요." : "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+  if (action === "add" && Number.isSafeInteger(newComment)) {
+    after(async () => { await sendMemberPush("comment", String(newComment)); });
+  }
   revalidatePath("/membership/community");
   revalidatePath(`/membership/community/${postId}`);
   return "";

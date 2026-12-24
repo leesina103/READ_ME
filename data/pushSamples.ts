@@ -4,6 +4,7 @@ export type PushKind = keyof typeof pushKinds;
 export const pushSamples: Record<PushKind, string> = {
   books: "새 인생책 소개가 올라왔어요.",
   writing: "글 나눔에 새 글이 올라왔어요.",
+  comment: "내 글에 새 댓글이 달렸어요.",
   question: "2회차 사전 질문이 열렸어요.",
   meeting: "내일 14:00 독서모임 · 예시 서점 · 서울시 예시로 12",
   activity: "새 소모임이 열렸어요. 주말 서점 산책",

@@ -24,7 +24,7 @@ export function pushServer() {
 
 type Target = webpush.PushSubscription["keys"] & { endpoint: string; event_id: string; body: string; href: string };
 
-export async function sendMemberPush(kind: "post" | "notice" | "activity" | "change" | "scheduled", id?: string) {
+export async function sendMemberPush(kind: "post" | "comment" | "notice" | "activity" | "change" | "scheduled", id?: string) {
   const server = pushServer();
   if (!server) return false;
   const { db, vapidDetails } = server;

@@ -15,7 +15,8 @@ export async function runBrowser(db, uid, asUser, feed) {
   const pushes = [];
   const outgoing = [];
   const originalRequest = https.request;
-  if (testMode) https.request = function(options, callback) {
+  const feedbackMode = process.argv.includes("--feedback");
+  if (testMode || feedbackMode) https.request = function(options, callback) {
     if (options.hostname !== "fcm.googleapis.com") return originalRequest.apply(this,arguments);
     const req = new EventEmitter();
     req.write = body => outgoing.push({path:options.path,bytes:body.length,time:Date.now()});
@@ -80,8 +81,7 @@ export async function runBrowser(db, uid, asUser, feed) {
         case "community_counts": return send(await asUser(n,"select * from community_counts($1)",[args.p_ids]));
         case "community_comments": return send(await asUser(n,"select * from community_comments($1,$2)",[args.p_post,args.p_page]));
         case "save_community_feedback":
-          await asUser(n,"select save_community_feedback($1,$2,$3,$4)",[args.p_post,args.p_action,args.p_comment,args.p_content]);
-          return send(null);
+          return send((await asUser(n,"select save_community_feedback($1,$2,$3,$4) as id",[args.p_post,args.p_action,args.p_comment,args.p_content]))[0].id);
         case "update_community_post":
           await asUser(n,"select update_community_post($1,$2,$3,$4,$5,$6,$7)",[args.p_post_id,args.p_category,args.p_title,args.p_content,args.p_book_title,args.p_book_author,args.p_external_url]);
           return send(null);
@@ -90,6 +90,7 @@ export async function runBrowser(db, uid, asUser, feed) {
           [args.p_category,args.p_title,args.p_content,args.p_book_title,args.p_book_author,args.p_external_url]))[0].id));
         case "claim_member_push":
           pushes.push(args.p_kind);
+          if (feedbackMode) return send((await db.query("select * from claim_member_push($1,$2)",[args.p_kind,args.p_id])).rows);
           return send([]);
         case "admin_guide_overview": return send({people:[{id:uid(1),nickname:"테스트 가이드",status:"active"}]});
         case "save_activity":
@@ -128,9 +129,17 @@ export async function runBrowser(db, uid, asUser, feed) {
       await page.context().addCookies([{url:base,name:"sb-127-auth-token",value:"base64-"+Buffer.from(JSON.stringify(session)).toString("base64url")}]);
       return page;
     }
-    if (process.argv.includes("--feedback")) {
+    if (feedbackMode) {
+      const device = webpush.generateVAPIDKeys();
+      await db.query("insert into member_push_devices(endpoint,user_id,auth,p256dh) values($1,$2,$3,$4)",
+        ["https://fcm.googleapis.com/fcm/send/author",uid(1),randomBytes(16).toString("base64url"),device.publicKey]);
       const { checkBrowser } = await import("./test-community-feedback.mjs");
-      return await checkBrowser(base, member);
+      await checkBrowser(base, member);
+      assert.deepEqual(pushes,["post","comment","post","comment"]);
+      assert.equal(outgoing.length,2);
+      assert.ok(outgoing.every(i=>i.path==="/fcm/send/author" && i.bytes>0));
+      console.log("두 게시판 모두 댓글 등록 때에만 작성자 기기로 전송 요청 확인");
+      return;
     }
     if (testMode) {
       assert.equal((await fetch(base+"/api/member-push",{method:"POST",headers:{authorization:"Bearer test-only"}})).status,404);
@@ -156,19 +165,19 @@ export async function runBrowser(db, uid, asUser, feed) {
       const select = admin.getByLabel("알림 종류");
       await select.waitFor();
       const values = await select.locator("option").evaluateAll(nodes=>nodes.map(n=>n.value));
-      assert.equal(values.length,9);
+      assert.equal(values.length,10);
       for (const kind of values) {
         await select.selectOption(kind);
         await admin.getByText("이 기기에 테스트 알림 보내기").click();
         await admin.getByRole("status").filter({hasText:"접수했어요"}).waitFor();
       }
-      assert.equal(outgoing.length,9);
+      assert.equal(outgoing.length,values.length);
       assert.ok(outgoing.every(item=>item.path==="/fcm/send/only-this-phone" && item.bytes>0));
       const testBell = admin.locator(".bell-toggle");
       const rows = admin.locator("dialog .bell-row");
       const labels = await select.locator("option").allTextContents();
       await testBell.click();
-      assert.equal(await rows.count(),9);
+      assert.equal(await rows.count(),values.length);
       for (const [index,kind] of values.entries()) {
         const row = admin.locator('[id="test:'+kind+'"] .bell-row');
         await row.click();
@@ -196,7 +205,7 @@ export async function runBrowser(db, uid, asUser, feed) {
       const start = Date.now();
       await admin.getByText("30초 뒤 이 기기로 받기").click();
       await admin.getByRole("status").filter({hasText:"예약했어요"}).waitFor();
-      assert.equal(outgoing.length,9);
+      assert.equal(outgoing.length,values.length);
       const worker = admin.context().serviceWorkers().find(w=>w.url().endsWith("/member-push.js"));
       for (const kind of values) {
         const destination = await worker.evaluate(async kind => {
@@ -226,12 +235,12 @@ export async function runBrowser(db, uid, asUser, feed) {
       await detail.close();
       assert.equal(await select.inputValue(),"record");
       await admin.close();
-      while(outgoing.length===9 && Date.now()-start<40000) await new Promise(resolve=>setTimeout(resolve,250));
-      assert.equal(outgoing.length,10);
-      assert.ok(outgoing[9].time-start>=30000 && outgoing[9].path==="/fcm/send/only-this-phone");
+      while(outgoing.length===values.length && Date.now()-start<40000) await new Promise(resolve=>setTimeout(resolve,250));
+      assert.equal(outgoing.length,values.length+1);
+      assert.ok(outgoing.at(-1).time-start>=30000 && outgoing.at(-1).path==="/fcm/send/only-this-phone");
       assert.deepEqual(pushes,[]);
       assert.equal((await db.query("select * from member_push_devices")).rows.length,0);
-      console.log("테스트 모드 · 회원 차단, 관리자 9종 상세 화면, 탭 종료 뒤 30초 단일 기기 전송 대역 통과");
+      console.log("테스트 모드 · 회원 차단, 관리자 10종 상세 화면, 탭 종료 뒤 30초 단일 기기 전송 대역 통과");
       return;
     }
     assert.equal((await fetch(base+"/api/member-push",{method:"POST"})).status,401);
@@ -355,8 +364,9 @@ export async function runBrowser(db, uid, asUser, feed) {
     await gear.click();
     await dialog.getByText("푸시 켜기").click();
     await dialog.getByText("푸시 끄기").waitFor();
-    assert.equal(await dialog.getByRole("checkbox").count(),9);
+    assert.equal(await dialog.getByRole("checkbox").count(),10);
     await reader.setViewportSize({width:390,height:840});
+    await dialog.getByLabel("내 글에 달린 댓글").click();
     await dialog.getByLabel("사전 질문 마감").click();
     await dialog.getByText("푸시 끄기").waitFor();
     await dialog.getByText("푸시 끄기").scrollIntoViewIfNeeded();
@@ -371,7 +381,7 @@ export async function runBrowser(db, uid, asUser, feed) {
       self.registration.showNotification = async (title,options)=>results.push(options);
       self.clients.openWindow = async path=>results.push(path);
       for (const [body,href] of [["새 인생책","/membership/community/7"],["글 나눔","/membership/community/8"],
-        ["모임 전날","/my#my-confirmed-group"],["사전 질문","/membership/talk/1/3"],["새 소모임","/membership/activities/7"],["공지","/membership?notice=7"],["모임 변경","/my#my-confirmed-group"],["마감","/membership/talk/1/3"],["실천 기록","/membership/talk/1/2"]]) {
+        ["댓글","/membership/community/8?comment=1#comments"],["모임 전날","/my#my-confirmed-group"],["사전 질문","/membership/talk/1/3"],["새 소모임","/membership/activities/7"],["공지","/membership?notice=7"],["모임 변경","/my#my-confirmed-group"],["마감","/membership/talk/1/3"],["실천 기록","/membership/talk/1/2"]]) {
         const push = new PushEvent("push",{data:JSON.stringify({body,href,tag:body})});
         push.waitUntil = () => {};
         self.dispatchEvent(push);
@@ -386,7 +396,7 @@ export async function runBrowser(db, uid, asUser, feed) {
     });
     assert.match(shown[0].body,/인생책/);
     assert.match(shown[2].body,/글 나눔/);
-    assert.equal(shown.length,18);
+    assert.equal(shown.length,20);
     const otherDevice = await login("reader",390);
     await otherDevice.getByRole("dialog",{name:"푸시 알림 안내"}).waitFor();
     await otherDevice.close();
@@ -398,6 +408,7 @@ export async function runBrowser(db, uid, asUser, feed) {
     await gear.click();
     await dialog.getByLabel("사전 질문 마감").waitFor();
     assert.ok(!await dialog.getByLabel("사전 질문 마감").isChecked());
+    assert.ok(!await dialog.getByLabel("내 글에 달린 댓글").isChecked());
     assert.ok(await dialog.getByLabel("사전 질문 공개").isChecked());
     await dialog.getByText("푸시 끄기").click();
     await dialog.getByText("푸시 켜기").waitFor();
@@ -425,7 +436,7 @@ export async function runBrowser(db, uid, asUser, feed) {
     await back.click();
     assert.equal(await dialog.getByText("공지 읽기").count(),0);
     assert.deepEqual(pushes,["scheduled","notice","activity","post","post","change","change"]);
-    console.log("Chrome 알림 9종, 가이드 일정·운영자 장소 변경, 공지 등록·삭제, 글 등록·이동, 읽음 유지, 푸시 설정과 대상 조회, 320~1440px 통과");
+    console.log("Chrome 알림 10종, 가이드 일정·운영자 장소 변경, 공지 등록·삭제, 글 등록·이동, 읽음 유지, 푸시 설정과 대상 조회, 320~1440px 통과");
   } finally {
     https.request = originalRequest;
     await browser?.close();

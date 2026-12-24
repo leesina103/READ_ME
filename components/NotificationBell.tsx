@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { pushGuideAccount, notifications, pushDevice, type MemberNotification } from "@/app/notification-actions";
 
 const pushGroups = [
-  { label: "바로 받기", kinds: ["books", "writing", "activity", "notice", "change"] },
+  { label: "바로 받기", kinds: ["books", "writing", "activity", "notice", "comment", "change"] },
   { label: "오전 9시 · 한국 시간", kinds: ["question", "deadline", "record", "meeting"] }
 ] as const;
 
@@ -89,7 +89,7 @@ function PushSetting({ publicKey, preview, previewGuide }: { publicKey: string |
     {enabled && pushGroups.map(group => <fieldset key={group.label} disabled={busy}>
       <legend>{group.label}</legend>
       <div className="grid grid-cols-2 gap-x-2">
-        {group.kinds.map(kind => <label key={kind} className={kind === "change" ? "col-span-2" : ""}>
+        {group.kinds.map(kind => <label key={kind} className={kind === "change" || kind === "comment" ? "col-span-2" : ""}>
           <input type="checkbox" checked={!muted.includes(kind)} onChange={() => change(kind)} />{pushKinds[kind]}
         </label>)}
       </div>
@@ -170,7 +170,10 @@ export function NotificationBell({ examples, settings = false, testMode = false,
       void load([item]).then(() => requestAnimationFrame(() => document.getElementById(item)?.scrollIntoView({ block: "center" })));
     } else {
       const activity = path.match(/^\/membership\/activities\/([a-f0-9-]+)$/);
-      void load(post ? ["post:" + post[1]] : activity ? ["activity:" + activity[1]] : []);
+      const read = post ? ["post:" + post[1]] : activity ? ["activity:" + activity[1]] : [];
+      const comment = new URLSearchParams(location.search).get("comment");
+      if (post && comment && /^\d+$/.test(comment)) read.push("comment:" + comment);
+      void load(read);
     }
     const refresh = () => { if (!document.hidden) void load(); };
     const timer = window.setInterval(refresh, 60000);
