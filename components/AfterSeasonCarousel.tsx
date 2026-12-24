@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { TalkPhoto } from "@/components/TalkPhoto";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useHorizontalCarousel } from "@/components/useHorizontalCarousel";
 
@@ -9,9 +10,11 @@ const afterSeasonItems = [
     timing: "언제든 · 나의 서재",
     title: "기록 보관",
     description: <p>온라인에서 나눈 질문과 서로의 답변을 언제든 다시 꺼내볼 수 있도록 남깁니다.</p>,
-    image: "/after-talk-preview-v5.jpg",
-    imageHeight: 571,
-    alt: "질문과 답변을 다시 볼 수 있는 READ ME 온라인 대화 화면"
+    image: "/after-talk-archive.webp",
+    isTalk: true,
+    imageWidth: 840,
+    imageHeight: 788,
+    alt: "모임 후에도 기억에 남은 말에 대해 세 사람이 답한 대화방 예시"
   },
   {
     timing: "기수가 끝난 뒤 · 오프라인",
@@ -71,17 +74,19 @@ export function AfterSeasonCarousel() {
       <ul ref={trackRef} className="after-season__track" onScroll={handleScroll} tabIndex={0} aria-label="한 기수 이후 이어지는 활동">
         {afterSeasonItems.map((item, index) => {
           const isScreenCapture = item.image.startsWith("/after-");
+          const image = <Image
+            src={item.image}
+            alt={item.alt}
+            width={item.imageWidth ?? (isScreenCapture ? 606 : 960)}
+            height={item.imageHeight}
+            unoptimized={item.isTalk}
+            sizes="(max-width: 820px) 82vw, 560px"
+          />;
 
           return (
             <li key={item.title}>
-              <figure className={isScreenCapture ? "after-season__figure--screen" : undefined}>
-                <Image
-                  src={item.image}
-                  alt={item.alt}
-                  width={isScreenCapture ? 606 : 960}
-                  height={item.imageHeight}
-                  sizes="(max-width: 820px) 82vw, 560px"
-                />
+              <figure className={isScreenCapture ? "after-season__figure--screen" : undefined} data-talk={item.isTalk}>
+                {item.isTalk ? <TalkPhoto>{image}</TalkPhoto> : image}
               </figure>
               <div className="after-season__copy">
                 <span>{String(index + 1).padStart(2, "0")}</span>

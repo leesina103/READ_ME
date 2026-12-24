@@ -182,24 +182,20 @@ section[id], footer[id] { scroll-margin-top: 84px; }
 .season-cycle p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.75; }
 .season-cycle p + p { margin-top: 8px; }
 .season-cycle__figure { flex: 0 0 43%; max-width: 470px; margin: 0; }
+.season-cycle__figure--talk > * { width: min(100%, max(270px, 80%)); margin-inline: auto; }
+.talk-photo { position: relative; display: block; width: 100%; height: 100%; cursor: zoom-in; }
+.talk-photo:focus-visible { outline: 3px solid var(--forest); outline-offset: -3px; }
+.talk-photo svg { position: absolute; top: 5px; right: 6px; padding: 5px; border-radius: 50%; background: var(--paper); color: var(--forest); }
+html:has(.talk-photo-dialog[open]) { overflow: hidden; }
+.talk-photo-dialog { margin: auto; width: min(96vw, 780px); max-width: none; max-height: 94dvh; overscroll-behavior: contain; border-radius: 16px; background: var(--paper); }
+.talk-photo-dialog::backdrop { background: color-mix(in srgb, var(--ink) 78%, transparent); }
+.talk-photo-dialog button { position: sticky; top: 0; display: flex; align-items: center; justify-content: flex-end; gap: 5px; width: 100%; min-height: 44px; padding-inline: 16px; background: var(--paper); color: var(--forest); font-size: 14px; cursor: pointer; }
 .season-cycle__frame { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); }
-.season-cycle__frame svg,.season-cycle__frame img { display: block; width: 100%; height: auto; }
+.season-cycle__frame img { display: block; width: 100%; height: auto; }
 .season-cycle__figure--art .season-cycle__frame { aspect-ratio: 16 / 10; }
 .season-cycle__figure--art img { height: 100%; object-fit: cover; object-position: center; }
 .season-cycle figcaption { margin-top: 9px; display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
 .season-cycle figcaption::before { content: ""; width: 5px; height: 5px; flex: 0 0 auto; border-radius: 50%; background: var(--forest); }
-.season-cycle__figure text { font-family: inherit; }
-.shot-eyebrow { font-size: 8px; font-weight: 800; letter-spacing: .06em; fill: var(--forest); }
-.shot-title { font-size: 14px; font-weight: 600; fill: var(--ink); }
-.shot-meta { font-size: 8.5px; fill: var(--muted); }
-.shot-name { font-size: 7.5px; fill: var(--muted); }
-.shot-avatar { font-size: 7px; font-weight: 700; fill: var(--cream); }
-.shot-avatar.is-dark { fill: var(--ink); }
-.shot-body { font-size: 9px; fill: var(--ink); }
-.shot-body.is-strong { font-weight: 700; }
-.shot-body.is-mine { fill: var(--cream); }
-.shot-placeholder { font-size: 8.5px; fill: var(--muted); }
-.shot-btn { font-size: 8px; font-weight: 700; fill: var(--cream); }
 .season-cycle__note { margin: 18px 0 0; color: var(--muted); font-size: 13px; }
 .season-current { margin-top: 54px; padding: 30px 34px 34px; border: 1px solid var(--line); border-radius: 28px; background: var(--cream); }
 .season-current__label { display: flex; align-items: center; gap: 10px; }
@@ -574,8 +570,10 @@ section[id], footer[id] { scroll-margin-top: 84px; }
 .after-season__track > li { flex: 0 0 86%; min-width: 0; overflow: hidden; border: 1px solid rgba(247,243,231,.22); border-radius: 24px; background: rgba(247,243,231,.07); scroll-snap-align: start; }
 .after-season__track figure { aspect-ratio: 16 / 10; margin: 0; overflow: hidden; border-bottom: 1px solid rgba(247,243,231,.22); background: rgba(247,243,231,.08); }
 .after-season__track figure img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.after-season__track .talk-photo-dialog img { height: auto; }
 .after-season__track figure.after-season__figure--screen { background: var(--cream); }
 .after-season__track figure.after-season__figure--screen img { object-fit: contain; }
+.after-season__track figure[data-talk] { width: 100%; aspect-ratio: 2; min-height: min(250px, 45vw); }
 .after-season__copy { min-height: 270px; padding: 26px 28px 30px; display: grid; grid-template-columns: 40px minmax(0,1fr); align-content: start; }
 .after-season__copy > span { grid-column: 1; grid-row: 1 / 4; color: var(--sand); font-family: Georgia, var(--font-serif), serif; font-size: 15px; }
 .after-season__copy > small { grid-column: 2; color: var(--sage); font-size: 10px; font-weight: 800; letter-spacing: .12em; }
@@ -635,6 +633,7 @@ section[id], footer[id] { scroll-margin-top: 84px; }
   .after-season__track > li { flex-basis: 86%; border-radius: 20px; }
   .after-season__track::after { flex-basis: 14%; }
   .after-season__track figure { aspect-ratio: 1; }
+  .after-season__track figure[data-talk] { aspect-ratio: 5 / 4; min-height: min(250px, 70vw); }
   .after-season__copy { min-height: 260px; padding: 22px 20px 26px; grid-template-columns: 34px minmax(0,1fr); }
   .story-carousel { margin-top: 30px; }
   .story-carousel__controls { margin-bottom: 16px; }

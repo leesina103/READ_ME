@@ -120,7 +120,7 @@ export default async function InvitationPage({ params, searchParams }: { params:
           </div>
           <ol className="season-cycle">{journey.map((step, index) => <li key={step.title}>
             <div className="season-cycle__text"><div className="season-cycle__head"><span>{["토의 전 · 온라인", "격주 · 오프라인", "만남 사이 · 온라인"][index]}</span><h3>{step.title}</h3></div><div className="season-cycle__body"><p>{step.text}</p></div></div>
-            {index === 1 ? <figure className="season-cycle__figure season-cycle__figure--art"><div className="season-cycle__frame"><Image src="/theme-remi-relationship.png" alt="마주 앉아 이야기를 나누는 리미" width={960} height={600} sizes="(max-width: 820px) 90vw, 470px" /></div></figure> : <TalkRoomPreview variant={index === 0 ? "question" : "output"} cohortLabel={currentMeeting.cohort} caption="진행 방식을 보여주는 토크방 예시" />}
+            {index === 1 ? <figure className="season-cycle__figure season-cycle__figure--art"><div className="season-cycle__frame"><Image src="/theme-remi-relationship.png" alt="마주 앉아 이야기를 나누는 리미" width={960} height={600} sizes="(max-width: 820px) 90vw, 470px" /></div></figure> : <TalkRoomPreview variant={index === 0 ? "question" : "output"} />}
           </li>)}</ol>
           <p className="season-cycle__note">사전 질문과 실천 기록은 READ ME 웹사이트의 토크방에서 작성합니다. 같은 기수 동료들의 답변도 함께 읽으며 생각을 나눕니다.</p>
         </div>
