@@ -57,6 +57,25 @@ function validatePost(formData: FormData): ValidationResult {
   return { post: { category, title, content, bookTitle, bookAuthor, externalUrl } };
 }
 
+export async function saveFeedback(postId: number, action: "react" | "undo" | "add" | "edit" | "delete", commentId?: number, content = "") {
+  if (!Number.isSafeInteger(postId) || postId < 1 || !["react", "undo", "add", "edit", "delete"].includes(action))
+    return "잘못된 요청입니다.";
+  if ((action === "edit" || action === "delete") && (!commentId || !Number.isSafeInteger(commentId) || commentId < 1))
+    return "댓글을 확인해 주세요.";
+  const body = typeof content === "string" ? content.trim() : "";
+  if ((action === "add" || action === "edit") && (!body || body.length > 1000))
+    return "댓글은 1~1,000자로 입력해 주세요.";
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_community_feedback", {
+    p_post: postId, p_action: action, p_comment: commentId ?? null, p_content: body
+  });
+  if (error) return error.code === "42501" ? "로그인 상태와 작성 권한을 확인해 주세요." : "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+  revalidatePath("/membership/community");
+  revalidatePath(`/membership/community/${postId}`);
+  return "";
+}
+
 function databaseErrorMessage(code?: string) {
   return code === "PGRST202" || code === "42P01"
     ? "‘책과 글 나눔’ 데이터베이스 마이그레이션 적용이 필요합니다."

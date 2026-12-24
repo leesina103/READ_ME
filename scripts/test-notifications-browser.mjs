@@ -77,6 +77,14 @@ export async function runBrowser(db, uid, asUser, feed) {
           }
           if(req.method==="DELETE") return send(await asUser(n,"delete from member_notices where id=$1",[id]));
           return send(await asUser(n,"select * from member_notices"));
+        case "community_counts": return send(await asUser(n,"select * from community_counts($1)",[args.p_ids]));
+        case "community_comments": return send(await asUser(n,"select * from community_comments($1,$2)",[args.p_post,args.p_page]));
+        case "save_community_feedback":
+          await asUser(n,"select save_community_feedback($1,$2,$3,$4)",[args.p_post,args.p_action,args.p_comment,args.p_content]);
+          return send(null);
+        case "update_community_post":
+          await asUser(n,"select update_community_post($1,$2,$3,$4,$5,$6,$7)",[args.p_post_id,args.p_category,args.p_title,args.p_content,args.p_book_title,args.p_book_author,args.p_external_url]);
+          return send(null);
         case "community_posts": return send(await asUser(n,id?"select * from community_posts where id=$1":"select * from community_posts",id?[id]:[]));
         case "create_community_post": return send(Number((await asUser(n,"select create_community_post($1,$2,$3,$4,$5,$6) as id",
           [args.p_category,args.p_title,args.p_content,args.p_book_title,args.p_book_author,args.p_external_url]))[0].id));
@@ -119,6 +127,10 @@ export async function runBrowser(db, uid, asUser, feed) {
       const session = {access_token:token,refresh_token:"fixture",expires_at:Math.floor(Date.now()/1000)+3600,user:{id:uid(token==="reader"?2:1)}};
       await page.context().addCookies([{url:base,name:"sb-127-auth-token",value:"base64-"+Buffer.from(JSON.stringify(session)).toString("base64url")}]);
       return page;
+    }
+    if (process.argv.includes("--feedback")) {
+      const { checkBrowser } = await import("./test-community-feedback.mjs");
+      return await checkBrowser(base, member);
     }
     if (testMode) {
       assert.equal((await fetch(base+"/api/member-push",{method:"POST",headers:{authorization:"Bearer test-only"}})).status,404);

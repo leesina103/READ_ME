@@ -32,6 +32,9 @@ export default async function CommunityPage({ searchParams }: CommunityPageProps
     .order("id", { ascending: false })
     .range(firstPostIndex, firstPostIndex + pageSize);
   const visiblePosts = posts?.slice(0, pageSize) ?? [];
+  const { data: totals } = visiblePosts.length
+    ? await supabase.rpc("community_counts", { p_ids: visiblePosts.map(post => post.id) })
+    : { data: [] };
   const hasNextPage = (posts?.length ?? 0) > pageSize;
   const pageHref = (page: number) => `/membership/community?tab=${activeTab}&page=${page}`;
   const migrationMissing = error?.code === "42P01" || error?.code === "PGRST205";
@@ -61,7 +64,9 @@ export default async function CommunityPage({ searchParams }: CommunityPageProps
         ) : visiblePosts.length > 0 ? (
           <>
             <ol className="mt-6 border-t border-[var(--line)]">
-              {visiblePosts.map((post) => (
+              {visiblePosts.map((post) => {
+                const counts = totals?.find((row: { post_id: number }) => row.post_id === post.id);
+                return (
                 <li key={post.id} className="border-b border-[var(--line)]">
                   <Link href={`/membership/community/${post.id}`} className="group flex items-center justify-between gap-5 py-6">
                     <div className="min-w-0">
@@ -69,11 +74,13 @@ export default async function CommunityPage({ searchParams }: CommunityPageProps
                       <h2 className="truncate text-lg font-semibold">{post.title}</h2>
                       <p className="mt-2 line-clamp-2 text-sm leading-6 text-[var(--muted)]">{post.content}</p>
                       <p className="mt-3 text-xs text-[var(--muted)]">{post.display_name} · {post.cohort} · {formatDate(post.created_at)}</p>
+                      {counts && <p className="mt-2 text-xs text-[var(--forest)]">공감 {counts.hearts} · 댓글 {counts.comments}</p>}
                     </div>
                     <ArrowRight className="shrink-0 text-[var(--forest)]" size={17} />
                   </Link>
                 </li>
-              ))}
+                );
+              })}
             </ol>
             {(currentPage > 1 || hasNextPage) && (
               <nav className="mt-6 flex items-center justify-between gap-4" aria-label="책과 글 나눔 페이지 이동">

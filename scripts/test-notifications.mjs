@@ -52,6 +52,8 @@ try {
   `);
   await db.exec(await migration("20260902010000_create_community_posts"));
   await db.exec(await migration("20260913000000_align_community_post_links"));
+  await db.exec(await migration("20261224003312_community_feedback"));
+  await db.exec(await migration("20261224003402_community_comments_cohort_index"));
   await db.exec(await migration("20261217041555_first_cohort_split_week_two_release"));
   await db.exec((await migration("20260920071950_meeting_based_talk_deadlines")).split("create or replace function public.talk_week_opens_at")[0]);
   await db.exec(await migration("20261223000000_member_notifications"));
@@ -158,6 +160,10 @@ try {
   assert.equal((await feed(1)).length,1);
   await db.exec("delete from community_posts;update activities set status='cancelled'");
   assert.equal((await feed(2)).length,4);
+  if (process.argv.includes("--feedback")) {
+    const { checkPermissions } = await import("./test-community-feedback.mjs");
+    await checkPermissions(db, asUser);
+  }
   await db.exec("update activities set status='open'");
   console.log("회원 권한, 일정, 모집 공개·취소, 작성자 제외, 읽음 저장, 삭제, 푸시 대상 검증 통과");
   if (process.argv.includes("--browser")) {

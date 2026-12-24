@@ -11,6 +11,7 @@ const path = "/membership/community";
 const post = { id: 1, user_id: "author", title: "새벽 글", display_name: "테스트", cohort: "1기", category: "books" };
 const query = {
   auth: { getUser: async () => ({ data: { user: { id: "reader" } } }) },
+  rpc: async name => ({ data: name === "community_counts" ? [{ post_id: 1, comments: 0, hearts: 0, reacted: false }] : [] }),
   from: () => query, select: () => query, eq: () => query, order: () => query,
   range: () => ({ data: [post] }), maybeSingle: () => ({ data: post })
 };
@@ -24,6 +25,8 @@ function load(file) {
   });
   const exports = {};
   new Function("require", "exports", outputText)(name => {
+    if (name === "next/navigation") return { useRouter: () => ({}) };
+    if (name === "@/app/membership/community-actions") return {};
     if (name === "@/lib/supabase/server") return { createClient: async () => query };
     if (name === "@/components/CommunityPostDeleteForm" || name === "@/components/CommunityDataError") return {};
     if (name.startsWith("@/")) return load(name.slice(2) + (name.startsWith("@/data/") ? ".ts" : ".tsx"));
