@@ -61,10 +61,37 @@ const run = (at, dryRun = false, dailyAgenda, dailySent = false) => runCohortOpe
   }
 });
 const row = (person, round) => rows.find(r => r.id === `cohort:1:${person}:${round}`);
+{
+  const now = '2026-12-24T15:00:00+09:00';
+  members[1].properties['모임'] = option('토요일');
+  const noticesOnBoard = () => staffTasks.filter(t => t.id.startsWith('notice-board:'));
+  await run(now, true);
+  assert.equal(noticesOnBoard().length, 0);
+  for (let i = 0; i < 5; i++) assert.equal((await run(now)).agendaError, undefined);
+  const tasks = noticesOnBoard();
+  assert.equal(tasks.length, 17, '2회차 공통 1건과 그룹별 4건, 이후 회차별 6건');
+  assert.equal(readText(tasks[0].properties['할 일']), '[8번] 금·토 그룹 전체 · 2회차 사전 질문 안내 문자 발송');
+  assert.equal(tasks[0].properties['목표 마감일'].date.start, '2026-12-27');
+  assert.equal(row('a', 2).properties['사전 질문 안내 예정'].date.start, '2026-12-27T10:00:00.000Z');
+  assert.equal(tasks.filter(t => t.properties['목표 마감일'].date.start === '2027-01-07').length, 2);
+  tasks[0].properties['상태'] = option('완료');
+  row('a', 2).properties['사전 질문 안내'] = { checkbox: true };
+  schedules[1].properties['4회차'] = date('2027-02-13');
+  await run(now);
+  assert.equal(noticesOnBoard().length, 17);
+  assert.equal(tasks.at(-1).properties['목표 마감일'].date.start, '2027-02-12');
+  assert.equal(tasks[0].properties['상태'].select.name, '완료');
+  assert.equal(row('a', 2).properties['사전 질문 안내'].checkbox, true);
+  schedules[1].properties['4회차'] = date('2027-02-06');
+  members[1].properties['모임'] = option('금요일 15:00–18:00');
+  rows.length = staffTasks.length = notices.length = 0;
+  states.clear();
+}
 const round2 = sessionSchedule(schedules[0], 2);
-assert.equal(round2.stages[0][1], Date.parse('2027-01-01T19:00:00+09:00'));
+assert.equal(sessionSchedule(schedules[0], 2, { number: 2 }).stages[0][1], Date.parse('2027-01-01T19:00:00+09:00'));
 assert.equal(round2.stages[1][1], Date.parse(cutoff));
 for (const group of schedules) {
+  assert.equal(sessionSchedule(group, 2).stages[0][1], Date.parse('2026-12-27T19:00:00+09:00'));
   assert.equal(sessionSchedule(group, 1).stages[5][1], Date.parse('2027-01-03T19:00:00+09:00'));
   assert.equal(sessionSchedule(group, 1, { number: 2 }).recordDue, Date.parse('2026-12-27T23:59:00+09:00'));
   for (const [i, day] of ['2026-12-20','2027-01-10','2027-01-24','2027-02-07'].entries()) {
@@ -82,7 +109,7 @@ assert.equal(rows.length, 16);
 assert.deepEqual(row('a', 1).properties['모임 연결'].relation, [{ id: schedules[0].id }]);
 assert.deepEqual(row('c', 1).properties['모임 연결'].relation, []);
 assert.equal(row('c', 2).properties['모임 날짜'].date, null, '미정 그룹에는 회차 날짜를 넣지 않음');
-assert.equal(Date.parse(row('a', 2).properties['사전 질문 안내 예정'].date.start), Date.parse('2027-01-01T19:00:00+09:00'));
+assert.equal(Date.parse(row('a', 2).properties['사전 질문 안내 예정'].date.start), Date.parse('2026-12-27T19:00:00+09:00'));
 row('a', 1).properties['회차 후기 요청'] = { checkbox: true };
 row('b', 1).properties['회차 후기 요청'] = { checkbox: true };
 await run('2026-12-20T14:59:59+09:00');
@@ -94,6 +121,13 @@ assert.doesNotMatch(notices[0].body, /시나/);
 members[1].properties['이름'] = title('나 회원');
 assert.equal(notices.length, 1, '9번은 일요일 15시에만 알림');
 assert.match(notices[0].body, /1월 3일.*membership\/talk\/1\/2/);
+const questionNotices = () => notices.filter(mail => mail.subject.includes('2회차 사전 질문 안내'));
+await run('2026-12-27T18:59:59+09:00');
+assert.equal(questionNotices().length, 0);
+await run('2026-12-27T19:00:00+09:00');
+assert.match(questionNotices()[0].body, /membership\/talk\/1\/3/);
+await run('2027-01-01T19:00:00+09:00');
+assert.equal(questionNotices().length, 1, '기존 안내일에는 같은 사전 질문 알림을 다시 보내지 않음');
 notices.length = 0;
 await run(cutoff);
 assert.equal(notices.length, 1);

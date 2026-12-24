@@ -1,5 +1,5 @@
 import { first, cohortData, roundRows } from "./cohorts.mjs";
-import { SITE, emailBody, isDailyRecipient, koreanDay, readText, text, title, when } from './domain.mjs';
+import { SITE, done, emailBody, isDailyRecipient, koreanDay, readText, text, title, when } from './domain.mjs';
 import { MESSAGE_DOCUMENT_URL, MIDPOINT_REVIEW_PATH, renderMessage } from './message-templates.mjs';
 import { meetingAgenda, publishedVenue } from './meeting-agenda.mjs';
 import { admissionReminders } from './admission-reminders.mjs';
@@ -31,12 +31,15 @@ export function sessionSchedule(page, round, config = first) {
   const [start, end] = time.slice(1).map(t => dayAt(day, t.padStart(5, '0')));
   if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) return null;
   const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
+  // 신정 휴식이 있는 1기 2회차는 두 모임의 사전 질문만 연말에 함께 안내한다.
+  const holidayBreak = config.number === 1 && round === 2 && ['2027-01-08', '2027-01-09'].includes(day);
+  const questionOpens = holidayBreak ? dayAt('2026-12-23', '00:00') : round === 1 ? at(start, -14, '00:00') : start - 7 * DAY;
   const recordDue = config.number === 1 && round === 1 && ['2026-12-18', '2026-12-19'].includes(day)
     ? dayAt('2027-01-03', '23:59') : at(start, 7 + (7 - weekday) % 7, '23:59');
   const midpointDue = round === 2 ? at(recordDue, 1) : NaN;
   const sunday = (7 - weekday) % 7 || 7;
-  return { teamId: page.id, start, end, recordDue, place: readText(p['장소']).trim(), supplies: readText(p['준비물']).trim(), stages: [
-    [0, at(start, -7), at(start, -2)],
+  return { teamId: page.id, start, end, recordDue, questionOpens, place: readText(p['장소']).trim(), supplies: readText(p['준비물']).trim(), stages: [
+    [0, holidayBreak ? dayAt('2026-12-27', '19:00') : at(start, -7), at(start, -2)],
     [1, at(start, -2), at(start, -2, '23:59') + 60000],
     [2, at(start, -1), start],
     [MIDPOINT_REVIEW, midpointDue, midpointDue + 7 * DAY],
@@ -102,7 +105,7 @@ function readWebsite(groups, profiles, members, cases) {
       members.filter(m => aliases(m).includes(normalized(candidate.full_name))).length === 1 ? candidate : null;
     matches.set(`${member.id}:${round}`, {
       venue: matched?.talk_meetings.find(m => m.week_number === week)?.venue?.trim(),
-      questionOpens: matched ? (round === 1 ? at(schedule.start, -14, '00:00') : schedule.start - 7 * DAY) : NaN,
+      questionOpens: matched ? schedule.questionOpens : NaN,
       recordOpens: matched ? at(schedule.start, 1, '00:00') : NaN,
       question: profile?.completed_weeks.includes(week),
       record: profile?.completed_weeks.includes(week + 1),
@@ -180,6 +183,39 @@ function draftFor(entry, templates, now, website, party, config) {
   return { draft, reason, followUp, audience };
 }
 
+async function syncNoticeBoard({ config, batches, query, ensurePage, notion, state, save }) {
+  if (!batches.size) return;
+  const marker = 'notice-board:' + config.number;
+  const tasks = [...batches.values()].filter(t => t.pending).sort((a, b) => a.due - b.due || a.index - b.index);
+  const signature = JSON.stringify(tasks);
+  if ((await state(marker))?.signature === signature) return;
+  const rows = await query(config.board, { property: '할 일', title: { starts_with: '[8' } });
+  let writes = 0;
+  for (const { round, index, due, groups } of tasks) {
+    const number = MESSAGE_KEYS[index];
+    const action = ['사전 질문 안내', '장소 안내 및 사전 질문 미작성자 마감 알림', '모임 전날 안내'][index];
+    const labels = Object.values(groups).sort();
+    const target = labels.join('·') === '금요일·토요일' ? '금·토 그룹 전체' : labels.join('·');
+    const task = `[${number}번] ${target} · ${round}회차 ${action} 문자 발송`;
+    const key = `${marker}:${round}:${number}:${Object.keys(groups).sort()[0]}`;
+    const existing = rows.find(r => readText(r.properties[KEY]) === key) ||
+      rows.find(r => readText(r.properties['할 일']) === task && !readText(r.properties[KEY]));
+    if (existing && done(existing)) continue;
+    const properties = { '할 일': title(task), '목표 마감일': { date: { start: koreanDay(due) } } };
+    if (existing) {
+      const patch = different(existing, { ...properties, [KEY]: text(key) });
+      if (!Object.keys(patch).length) continue;
+      await notion('pages/' + existing.id, 'PATCH', { properties: patch });
+    } else {
+      await ensurePage(config.board, KEY, key, { ...properties, '기수': SELECT(config.label), '상태': SELECT('대기'),
+        '운영 메모': text('운영 안내에서 대상과 문구를 확인하고 직접 발송한 뒤 회원별 운영 체크표와 현황판에 완료 표시하세요.') });
+    }
+    // 대량 등록은 다음 실행에 이어서 처리해 다른 운영 알림 시간을 확보한다.
+    if (++writes >= 6) return;
+  }
+  await save(marker, { signature });
+}
+
 export async function runCohortOperations({ config = first, now, dryRun, query, db, ensurePage, notion, state, save, send, templates, checkTime, dailyAgenda, dailySent = false }) {
   const { label: COHORT, books: BOOKS, members: MEMBERS, schedule: SCHEDULE, rounds } = config;
   const PREFIX = 'cohort:' + config.number + ':';
@@ -219,6 +255,7 @@ export async function runCohortOperations({ config = first, now, dryRun, query, 
   const dueEntries = [];
   const day = koreanDay(now);
   const agendaEntries = [];
+  const boardBatches = new Map();
   const warnings = [];
   const connections = new Map();
   const roster = new Map();
@@ -289,6 +326,13 @@ export async function runCohortOperations({ config = first, now, dryRun, query, 
       if (!isDailyRecipient(readText(member.properties['이름']))) continue;
       for (const [index, due, end] of stages) {
         if ((index === 0 || index === 4) && select(member.properties, '역할') !== '회원') continue;
+        if (!dryRun && schedule && index <= 2 && koreanDay(due) >= day) {
+          const batch = round + ':' + index + ':' + due;
+          if (!boardBatches.has(batch)) boardBatches.set(batch, { round, index, due, groups: {}, pending: false });
+          const item = boardBatches.get(batch);
+          item.groups[schedule.teamId] = group;
+          if (!page.properties[DUE[index]]?.checkbox) item.pending = true;
+        }
         if (dailyAgenda && Number.isFinite(due) && koreanDay(due) <= day && !page.properties[DUE[index]]?.checkbox) agendaEntries.push({ ...entry, group, index, due, end });
         if (now >= due && now < end && page.properties[DUE[index]]?.checkbox !== true) dueEntries.push({ ...entry, index, due });
       }
@@ -425,6 +469,11 @@ export async function runCohortOperations({ config = first, now, dryRun, query, 
       if (dryRun) throw error;
       result.agendaError = error.message;
     }
+  }
+  try {
+    await syncNoticeBoard({ config, batches: boardBatches, query, ensurePage, notion, state, save });
+  } catch (error) {
+    result.agendaError = [result.agendaError, '문자 발송 현황판 · ' + error.message].filter(Boolean).join(' / ');
   }
   if (dryRun || !dueEntries.length) return result;
   const batches = new Map();
