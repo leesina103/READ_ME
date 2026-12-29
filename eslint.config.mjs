@@ -9,7 +9,7 @@ const compat = new FlatCompat({ baseDirectory: __dirname });
 
 const eslintConfig = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
-  { ignores: [".next/**", "node_modules/**", "next-env.d.ts", "tmp/**", ".codex-tmp/**"] }
+  { ignores: [".next/**", "node_modules/**", "next-env.d.ts", "tmp/**", ".codex-tmp/**", "docs/AI-운영/**", "docs/meeting-preview/*.cjs"] }
 ];
 
 export default eslintConfig;

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { PrivacyNotice } from "@/components/PrivacyNotice";
 import { submitWithoutReset } from "@/lib/submitWithoutReset";
 import { CalendarCheck2, CheckCircle2, TriangleAlert } from "lucide-react";
@@ -25,6 +25,9 @@ type InterviewApplicationFormProps = {
 export function InterviewApplicationForm({ slots, loadFailed = false, preview = false, member = false }: InterviewApplicationFormProps) {
   const disabled = preview || member;
   const [state, formAction, pending] = useActionState(submitInterviewApplicationAction, initialState);
+  useEffect(() => {
+    if (!disabled && state.status === "success" && state.startsAt) window.dispatchEvent(new Event("readme:booked"));
+  }, [disabled, state.status, state.startsAt]);
 
   if (state.status === "success" && state.startsAt) {
     return (
