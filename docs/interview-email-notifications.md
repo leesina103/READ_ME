@@ -15,15 +15,14 @@
 | `RESEND_API_KEY` | 새로 발급한 Sending access 키 |
 | `INTERVIEW_ADMIN_EMAIL` | `readmebook.team@gmail.com` |
 | `INTERVIEW_ADMIN_EMAIL_FROM` | `READ ME <onboarding@resend.dev>` |
-| `INTERVIEW_ADMIN_SITE_URL` | `https://read-me-two-black.vercel.app` |
+| `INTERVIEW_ADMIN_SITE_URL` | `https://readmebook.kr` |
 
 키를 소스나 채팅에 넣지 않습니다. 이전에 스크린샷에 노출된 키는 폐기합니다.
 Vercel 환경변수 화면에서는 값에 따옴표를 붙이지 않습니다.
 설정 후 변경 코드를 배포해야 적용됩니다. 로컬 설정 변경 후에는 개발 서버 재시작이 필요합니다.
 
 `onboarding@resend.dev`는 테스트 발신 주소입니다. 수신 주소는 Resend 계정에 연결된 이메일과 일치해야 합니다.
-`vercel.app` 주소는 관리자 링크에만 사용하며 발신 도메인으로 인증하지 않습니다.
-운영용 발신 도메인을 확보하면 Resend에서 DNS 인증 후 `INTERVIEW_ADMIN_EMAIL_FROM`을 변경합니다.
+관리자 링크는 `https://readmebook.kr`을 사용합니다. Resend에서 발신 도메인 인증을 마친 뒤 `INTERVIEW_ADMIN_EMAIL_FROM`을 변경합니다.
 
 ## 확인
 

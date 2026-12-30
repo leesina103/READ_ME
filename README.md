@@ -169,7 +169,7 @@ Supabase GitHub Integration을 연결하면 `supabase/migrations/`의 SQL이 파
 
 ```text
 http://localhost:3000/auth/callback
-https://실제도메인/auth/callback
+https://readmebook.kr/auth/callback
 ```
 
 관리자 계정은 Supabase의 `app_metadata.role` 값이 `admin`인 사용자만 `/admin`에 접근할 수 있습니다. 이 값은 서비스 역할이 있는 안전한 서버나 Dashboard에서만 설정해야 합니다.
@@ -264,4 +264,4 @@ Supabase를 연결한 뒤에는 Vercel Project Settings > Environment Variables�
 - 실제 Supabase 프로젝트 키와 프로필 마이그레이션을 적용해야 인증 기능을 사용할 수 있음
 - 기수와 회차 데이터는 공통 모듈을 사용하며, 실제 서비스에서는 Supabase 데이터로 전환 필요
 - Noto Sans KR·Noto Serif KR 웹폰트와 Open Graph 메타데이터를 적용함
-- 커스텀 도메인을 연결하면 `NEXT_PUBLIC_SITE_URL` 환경변수 갱신 필요
+- 운영 환경의 `NEXT_PUBLIC_SITE_URL`은 `https://readmebook.kr`로 설정합니다.

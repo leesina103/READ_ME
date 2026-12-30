@@ -1,4 +1,4 @@
--- 운영 배포 후 Vault에 readme_push_url(https://운영도메인/api/member-push),
+-- 운영 배포 후 Vault에 readme_push_url(https://readmebook.kr/api/member-push),
 -- readme_push_token(서버 MEMBER_PUSH_CRON_SECRET과 같은 전용 난수)을 등록한 뒤 실행한다.
 do $$
 begin
