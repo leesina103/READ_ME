@@ -1,5 +1,6 @@
 import { RecruitmentLink } from "@/components/RecruitmentLink";
 import Image from "next/image";
+import meetingDesk from "@/public/meeting-desk.webp";
 import { bookCovers } from "@/data/bookCovers";
 import { CohortLabel } from "@/components/CohortLabel";
 import type { Metadata } from "next";
@@ -43,20 +44,23 @@ export default async function MeetingPage({ searchParams }: { searchParams: Prom
   const [recruiting, schedule] = await Promise.all([recruitmentOpen(), recruitmentSchedule(preview)]);
   return (
     <main>
-      <section className="meeting-hero section-shell">
-        <div className="meeting-hero__label">
-          <p className="eyebrow">NEXT SEASON</p>
-          {recruiting && <span className="season-current__badge">{currentMeeting.recruitingLabel}</span>}
+      <section className="meeting-intro meeting-split section-shell">
+        <div>
+          <p className="meeting-label">READ ME　/　{currentMeeting.nextCohort}{recruiting && ` ${currentMeeting.recruitingLabel}`}　·　이번 기수의 주제: {recruitmentTheme.name}</p>
+          <h1>{recruitmentTheme.subtitle}</h1>
+          <p>{recruitmentTheme.summary}</p>
+          <div className="meeting-actions">
+            <RecruitmentLink className="button button--primary" />
+            <Link href="/interview" className="inline-flex items-center gap-2">인터뷰 안내 보기 <ArrowRight size={15} /></Link>
+          </div>
         </div>
-        <h1>READ ME {currentMeeting.nextCohort}</h1>
-        <p className="meeting-hero__theme">이번 기수의 주제: {recruitmentTheme.name}</p>
-        <p className="meeting-hero__question">{recruitmentTheme.subtitle}</p>
-        <p className="meeting-hero__summary">{recruitmentTheme.summary}</p>
-        <RecruitmentLink className="button button--primary" />
-        <div><Link href="/interview" className="text-link">인터뷰 안내 보기 <ArrowRight size={15} /></Link></div>
+        <figure>
+          <Image src={meetingDesk} alt="나무 테이블 위에 놓인 『관계의 언어』 발제문과 이름표" sizes="(max-width: 820px) 88vw, 579px" priority />
+          <figcaption>발제문과 이름표</figcaption>
+        </figure>
       </section>
 
-      <section className="section section--paper">
+      <section className="section section--paper meeting-info">
         <div className="section-shell">
           <p className="eyebrow">{recruiting ? "RECRUITING" : "MEETING"}</p>
           <h2 className="themes-section-title">{recruiting ? "모집 정보" : "모임 정보"}</h2>
@@ -83,45 +87,53 @@ export default async function MeetingPage({ searchParams }: { searchParams: Prom
         </div>
       </section>
 
-      <ProgramGuide />
-
-      <section className="section section--paper">
-        <div className="section-shell">
-          <div className="section-heading-row">
-            <div>
-              <p className="eyebrow">CURRICULUM</p>
-              <h2 className="themes-section-title">이번 기수에서 나눌 이야기</h2>
-              <p className="section-heading-row__lead">한 가지 질문만 반복하면 대화도 비슷해집니다.<br />삶은 여러 주제가 맞물려 있기에, 서로 맞닿은 네 개의 질문을 따라가며 회차마다 다른 이야기를 나눕니다.</p>
-            </div>
-            <div className="meeting-curriculum__theme">
-              <Link href={`/themes/${recruitmentTheme.slug}`} className="text-link">‘{recruitmentTheme.name}’ 주제 자세히 보기 <ArrowRight size={15} /></Link>
-              <small>* 기수마다 주제가 바뀝니다.</small>
-            </div>
-          </div>
-          <ol className="meeting-curriculum">
-            {currentMeeting.sessions.map((session) => (
+      <section className="section--paper">
+        <div className="meeting-books section-shell">
+          <p className="meeting-label">{currentMeeting.nextCohort}　/　BOOKS &amp; QUESTIONS</p>
+          <h2>네 권의 책으로 만나는 {recruitmentTheme.name}</h2>
+          <p className="max-w-[780px]">한 가지 질문만 반복하면 대화도 비슷해집니다.<br />삶은 여러 주제가 맞물려 있기에, 서로 맞닿은 네 개의 질문을 따라가며 회차마다 다른 이야기를 나눕니다.</p>
+          <ol className="meeting-shelf">
+            {currentMeeting.sessions.map(session => (
               <li key={session.order}>
-                <div className="meeting-curriculum__order">
-                  <span>{session.order}회차</span>
+                <div className="book-week">
+                  <strong>{session.order}회차</strong>
                   <small>{session.order * 2 - 1}~{session.order * 2}주차</small>
                 </div>
-                <div className="meeting-curriculum__body">
+                <div className="book-topic">
                   <h3>{session.title}</h3>
-                  <p className="meeting-curriculum__question">{session.question}</p>
-                  <p className="meeting-curriculum__focus">{session.description}</p>
+                  <p className="book-question">{session.question}</p>
+                  <p className="book-description">{session.description}</p>
                 </div>
-                <figure className="meeting-curriculum__meta">
+                <figure>
                   {bookCovers[session.book] && (
-                    <Image src={bookCovers[session.book]} alt={`${session.book} 표지`} width={96} height={136} sizes="96px" />
+                    <Image src={bookCovers[session.book]} alt={`${session.book} 표지`} width={120} height={170} sizes="(max-width: 820px) 64px, 104px" />
                   )}
-                  <figcaption className="meeting-curriculum__book">
-                    『{session.book}』<small>{session.author}</small>
-                  </figcaption>
+                  <figcaption>『{session.book}』<small>{session.author}</small></figcaption>
                 </figure>
               </li>
             ))}
           </ol>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <Link href={`/themes/${recruitmentTheme.slug}`} className="text-link">‘{recruitmentTheme.name}’ 주제와 회차별 질문 자세히 보기 <ArrowRight size={15} /></Link>
+            <small>기수마다 주제가 바뀝니다.</small>
+          </div>
         </div>
+      </section>
+
+      <ProgramGuide />
+
+      <section className="meeting-steps meeting-split section-shell">
+        <div>
+          <p className="meeting-label">FIRST MEETING</p>
+          <h2>처음 만나는 날까지</h2>
+          <p>인터뷰부터 첫 오프라인 모임까지, 이렇게 준비해요.</p>
+        </div>
+        <ol>
+          <li><b>01</b>인터뷰로 인사해요<p>{currentMeeting.interview.duration} 동안 서로 기대하는 모임에 대해 이야기해요.</p></li>
+          <li><b>02</b>참여할 일정을 골라요<p>회비를 안내받고 입금한 뒤 가입 신청서에서 일정을 선택해요. 운영자가 확인하면 모임이 확정돼요.</p></li>
+          <li><b>03</b>함께 읽을 사람들을 만나요<p>멤버들의 소개를 읽고 내 소개도 남겨요.</p></li>
+          <li><b>04</b>첫 책을 읽고 대화를 시작해요<p>토크방에 내 답을 적고 다른 멤버들의 답을 읽어요. 첫 모임에서 더 묻고 싶은 이야기도 골라보세요.</p></li>
+        </ol>
       </section>
 
       <section className="meeting-after-section">

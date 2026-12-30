@@ -30,10 +30,16 @@ export function ProgramGuide() {
           </li>
           <li>
             <div className="season-cycle__text">
-              <div className="season-cycle__head"><span>1주차 · 오프라인</span><h3>토의</h3></div>
-              <div className="season-cycle__body"><p>발제문의 질문으로 대화하며, 서로 다른 관점에서 식견을 넓힙니다.</p></div>
+              <div className="season-cycle__head"><span>1주차 · 오프라인</span><h3>토의와 발제문</h3></div>
+              <div className="season-cycle__body"><p>책에서 기억에 남은 대목을 나누고, 발제문에 실린 장면을 함께 읽어요. 질문 아래에 내 생각을 먼저 적고 서로의 답을 들으며 대화를 이어가요.</p>
+                <p>대화를 마치며 처음 적은 답을 다시 읽고, 다음 주에 더 생각해 볼 질문이나 해 보고 싶은 행동을 하나 남겨요.</p></div>
             </div>
-            <figure className="season-cycle__figure season-cycle__figure--art"><div className="season-cycle__frame"><Image src="/theme-remi-relationship.png" alt="마주 앉아 대화하는 두 리미" width={960} height={600} sizes="(max-width: 820px) 92vw, 470px" /></div></figure>
+            <figure className="season-cycle__figure discussion-example">
+              <p className="meeting-label">발제문 미리보기　/　『관계의 언어』</p>
+              <blockquote>“우린 다르니까”라고 말한 뒤</blockquote>
+              <p>여러분도 누군가와 “우린 다르니까” 하고 넘어간 적이 있나요? 그 뒤에 두 사람이 더 편해졌나요, 아니면 꺼내지 않는 이야기가 하나 생겼나요?</p>
+              <figcaption>1기 발제문 예시 · 이어서 나눌 질문 1.2</figcaption>
+            </figure>
           </li>
           <li>
             <div className="season-cycle__text">
