@@ -219,7 +219,10 @@ const sets=[{out:recruit,id:'recruit-1',name:'1기 모집',count:8,folder:'기�
 const tokens=Object.entries(colors).map(([k,v])=>'--'+k+':'+v).join(';');
 const style=':root{'+tokens+'}*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.7 sans-serif}main{max-width:1200px;margin:auto;padding:32px 24px}a{color:var(--forest)}nav{display:flex;flex-wrap:wrap;gap:20px;margin-bottom:28px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}figure{margin:0}img{display:block;width:100%;height:auto}figcaption{padding:8px 0}@media(max-width:820px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:430px){main{padding:20px 12px}.grid{grid-template-columns:1fr}}';
 const indexPath=path.join(home,'../전체-미리보기.html');
-let index=await fs.readFile(indexPath,'utf8');
+let index=await fs.readFile(indexPath,'utf8').catch(error=>{
+ if(error.code!=='ENOENT')throw error;
+ return fs.readFile(indexPath+'.in','utf8');
+});
 for(const set of sets){
  if(process.env.README_RECRUIT_REVIEW==='1'&&set.out!==recruit)continue;
  const thumbs=[],cards=[],indexCards=[];

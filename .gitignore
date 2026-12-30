@@ -12,6 +12,7 @@ next-env.d.ts
 
 # Claude Code 로컬 설정
 .claude/settings.local.json
+/.local/
 
 # 임시 작업 폴더 (PDF 렌더링 등)
 tmp/
@@ -25,6 +26,9 @@ tmp/
 /docs/social/**/*.gif
 /docs/social/**/*.pdf
 /docs/social/**/*.zip
+/docs/social/**/*.mp4
+/docs/social/**/*.html
+/docs/social/**/*캡션.txt
 
 # 문서 정리 기록, 발제문 원본과 화면 검증 캡처는 로컬에서만 보관
 /docs/드라이브-문서-본문-이동표.md
@@ -32,11 +36,18 @@ tmp/
 /docs/드라이브-문서-정리-실행결과.md
 /docs/발제문/
 /docs/interview-comparison-20261214/*.png
+/docs/local-mobiletalk-*.png
+/docs/local-tap.png
+/docs/local-zoom.png
+/docs/mobile-check-*/*.png
+/docs/mobile-membership-after/*.png
+/docs/mobile-nav-compare/*.png
 /docs/운영/명찰/
 /artifacts/public-review/
 /artifacts/auth-email-preview/
 
 # 운영 산출물, 홍보 제작 자료와 개별 작업 메모
+/docs/AI-운영/
 /outputs/
 /docs/홍보/온오프믹스/
 /docs/미커밋-변경사항-정리-2026-11-17.md
