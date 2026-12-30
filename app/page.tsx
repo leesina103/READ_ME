@@ -8,7 +8,10 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
   verification: {
     google: "_ozZ_zppaaAKP1s-mRPs_ghP1ILtdDEt4HAgzZbWbWg",
-    other: { "msvalidate.01": "0329B6E89B1221D422E6200DF64F2DCD" }
+    other: {
+      "msvalidate.01": "0329B6E89B1221D422E6200DF64F2DCD",
+      "naver-site-verification": "51124603d90a75c8e02f71484dbd4accae7d26c0"
+    }
   }
 };
 
