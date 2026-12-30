@@ -1,4 +1,4 @@
--- 한국 시간 매일 09:10. 기존 GitHub 예약과 겹치지 않도록 처음에는 중지 상태로 등록합니다.
+-- 한국 시간 매일 08:50(전날 GMT 23:50). 기존 GitHub 예약과 겹치지 않도록 처음에는 중지 상태로 등록합니다.
 -- Vault에 readme_monitor_github_token을 저장한 뒤 아래 작업을 시험합니다.
 do $setup$
 declare
@@ -7,7 +7,7 @@ begin
   if exists (select 1 from cron.job where jobname = 'readme-browser-monitor') then
     raise exception '이미 등록된 웹페이지 점검 예약을 확인하세요';
   end if;
-  monitor_id := cron.schedule('readme-browser-monitor', '10 0 * * *', $job$
+  monitor_id := cron.schedule('readme-browser-monitor', '50 23 * * *', $job$
     do $dispatch$
     declare
       github_token text;

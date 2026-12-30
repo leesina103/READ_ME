@@ -79,7 +79,7 @@ export async function monitor(env, input, fetcher = fetch) {
     subject: '[READ ME] ' + day + ' 웹페이지 기능 점검 · ' + summary,
     text: emailBody(failures.length ? '실패 원인\n' + failures.join('\n') :
       needsAction ? '실패하거나 실행하지 못한 단계를 확인해 주세요.' : '아래에서 단계별 결과를 확인하세요.',
-      '해당 없음(운영 점검)', '다음 점검은 내일 오전 9시 10분(한국 시간)에 예정되어 있습니다.',
+      '해당 없음(운영 점검)', '다음 점검은 내일 오전 8시 50분(한국 시간)에 예정되어 있습니다.',
       '해당 없음(운영 점검)', SITE + '/operations', details)
   };
   if (!prior?.payload) payload.html = emailHtml(payload.text, payload.subject);

@@ -30,6 +30,7 @@ for (const [status, booking, talk, subject] of [
   assert.equal((await run()).status, 'already_sent');
   assert.deepEqual(state.get('monitor:latest').checks, checks);
   assert.equal(sent.length, 1);
+  for (const body of [sent[0].text, sent[0].html]) assert.match(body, /내일 오전 8시 50분/);
   assert.match(sent[0].text, /로그인 · .*\s+예약 시간 선택 · /);
   assert.ok(sent[0].subject.endsWith(subject));
   assert.equal(sent[0].html.match(/<tr>/g)?.length, Object.keys(checks).length);
