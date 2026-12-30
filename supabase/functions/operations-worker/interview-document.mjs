@@ -1,7 +1,5 @@
 import { koreanDay } from './domain.mjs';
 
-export const interviewDocumentId = '1KbcVIMm6HijSCScADxENp5hZoE_APBw9Rd6JuGA3EWA';
-
 const paragraphText = row => row.paragraph?.elements.map(e => e.textRun?.content ?? '').join('') ?? '';
 const heading = row => row.paragraph?.paragraphStyle?.namedStyleType === 'HEADING_1';
 
@@ -20,7 +18,9 @@ export function interviewDocumentChange(doc, booking) {
     const startIndex = rows[index].startIndex;
     if (booking.status === 'cancelled') {
       const next = rows.slice(index + 1).find(heading);
-      requests.push({ deleteNamedRange: { namedRangeId: markers[0].namedRangeId } }, { deleteContentRange: { range: { startIndex, endIndex: next?.startIndex ?? end } } });
+      // 마지막 기록은 문서 끝의 줄바꿈 대신 추가할 때 만든 빈 줄부터 지웁니다.
+      const from = !next && index > 0 && paragraphText(rows[index - 1]) === '\n' ? startIndex - 1 : startIndex;
+      requests.push({ deleteNamedRange: { namedRangeId: markers[0].namedRangeId } }, { deleteContentRange: { range: { startIndex: from, endIndex: next?.startIndex ?? end } } });
     } else if (!paragraphText(rows[index]).startsWith(date + '_')) {
       requests.push({ deleteContentRange: { range: { startIndex, endIndex: startIndex + 10 } } }, { insertText: { location: { index: startIndex }, text: date } });
     }

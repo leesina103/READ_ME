@@ -1,12 +1,178 @@
 import assert from 'node:assert/strict';
+import { visits } from '../supabase/functions/operations-worker/ga4.mjs';
+import { goalSummary, recruitment } from '../supabase/functions/operations-worker/recruitment.mjs';
+import { dailySummary } from '../supabase/functions/operations-worker/notion-agenda.mjs';
+import { emailHtml } from '../supabase/functions/operations-worker/email-html.mjs';
+
+{
+  const task = (id, outcome) => ({properties:{
+    '예약 ID':{rich_text:[{plain_text:id}]}, '인터뷰 결과':{select:{name:outcome}},
+    '입금 확인':{checkbox:true}, '참여자 이름':{title:[{plain_text:'원문제외'}]}
+  }});
+  const members = ['가','나','다','라','마'].map((id,i)=>({id,properties:{
+    '이름':{title:[{plain_text:id}]}, '참여 상태':{select:{name:'확정'}}, '역할':{select:{name:i===4?'가이드':'회원'}},
+    '회비 납부':{select:{name:'납부'}},'웹 가입 완료':{checkbox:true}
+  }}));
+  const rosters = new Map([['1기',{members, applications:[{name:'다',status:'approved',returning:true}]}]]);
+  const roster = { members:structuredClone(members), groups:[] };
+  roster.members[0].properties['회비 납부'].select.name='미납';
+  roster.members[1].properties['참여 상태'].select.name='불참';
+  assert.match(goalSummary(roster,10), /납부 2명 · 목표 10명 · 달성률 20\.0% · 목표까지 8명/);
+  assert.match(goalSummary(roster,10), /그룹 등록 전/);
+  assert.match(goalSummary(roster,2), /목표 달성/);
+  assert.match(goalSummary(roster,1), /목표 초과 1명/);
+  assert.match(goalSummary(roster), /달성률 산출 보류/);
+  assert.match(goalSummary(null,10), /명단 미확인/);
+  roster.groups.push({id:'a',reserved_count:4,talk_meetings:[{starts_at:'2027-02-05T10:30:00Z'}]});
+  assert.match(goalSummary(roster), /목표 6명 · 달성률 33\.3%[\s\S]*19:30 · 4\/6석 · 잔여 2석/);
+  const period = {opens:'2026-12-22',closes:'2027-02-28'};
+  const outlook = (day, target = 20) => goalSummary(roster,target,period,day);
+  assert.match(outlook('2026-12-21'), /모집 시작 예정/);
+  assert.match(outlook('2026-12-25'), /7일 미만/);
+  assert.match(outlook('2027-01-01'), /입금일 확인 필요/);
+  assert.match(outlook('2027-02-28'), /오늘 18명 추가 필요/);
+  assert.match(outlook('2027-03-01'), /모집 종료/);
+  assert.match(goalSummary({members:[]},20,period,'2026-12-30'), /D-60 · 주당 평균 2.3명 필요.*\n.*판단 보류/);
+  assert.match(goalSummary({members:[]},20,period,'2027-01-10'), /위험 · 마감 예상 0명/);
+  assert.match(goalSummary(roster,20,null,'2027-01-10'), /모집 기간 미확인/);
+  roster.members[2].properties['입금일']={date:{start:'2027-01-02T15:00:00Z'}};
+  roster.members[3].properties['입금일']={date:{start:'2027-01-09'}};
+  assert.match(outlook('2027-01-10',16), /순항 · 마감 예상 16명 · 목표 달성 예상일 2027-02-28/);
+  assert.match(outlook('2027-01-11'), /신규 납부 1명 · 🔴 위험/);
+  assert.match(outlook('2027-01-09'), /신규 납부 1명/);
+  rosters.set('2기', {...roster, applications:[]});
+  const rows = [task('a','합격'),task('b','초대'),task('c','보류'),task('d','합격'),task('d','미선정')];
+  for (const [who,source] of [['가','지인'],['나','지인 소개'],['다','지인']]) {
+    rows.push({properties:{'구분':{select:{name:'참여자'}},'참여자 이름':{title:[{plain_text:who}]},
+      '유입 경로':{select:{name:source}},'인터뷰 결과':{select:{name:'합격'}},'입금 확인':{checkbox:true}}});
+  }
+  const report = await recruitment(async () => rows,
+    async (path,method,{p_cohort,p_checks} = {}) => {
+      if (path.startsWith('reapply_settings?')) return [period];
+      assert.equal(path,'rpc/operations_recruitment_funnel');
+      assert.deepEqual(p_checks.a,{attended:true,passed:true,paid:true});
+      assert.deepEqual(p_checks.b,p_checks.a);
+      assert.equal(p_checks.c.attended,false);
+      assert.equal(p_checks.d,undefined);
+      if (p_cohort === '2기') throw Error('원문제외');
+      return {booked:4,cancelled:1,absent:1,missing:1,attended:2,passed:2,paid:1,paid_after_pass:1,
+        applied:1,applied_after_payment:1,approved:1,joined:0,unlinked_apps:1};
+    }, rosters, '2027-01-10');
+  assert.match(report,/신규 납부 2명 · 🟡 주의 · 마감 예상 16명/);
+  assert.match(report,/홍보 제안/);
+  assert.match(report,/확정 회원 4명 · 지인 1명 .*일반 모집 1명 .*재참여 1명 .*경로 미확인 1명/);
+  assert.match(report,/일반 모집 결과 기록 1건 · 통과 100\.0%/);
+  assert.match(report,/입금률 산출 보류/);
+  assert.match(report,/승인 후 웹 가입 0\.0%/);
+  assert.match(report,/2기 · 모집 전환율 미확인/);
+  assert.match(report,/2기 모집 목표 · 확정 및 납부 2명 · 목표 20명 · 달성률 10\.0% · 목표까지 18명/);
+  assert.doesNotMatch(report,/원문제외/);
+}
+
+{
+  const env = { OPS_GA4_REFRESH_TOKEN: 'test' };
+  const mock = async (url, options) => {
+    if (url.endsWith('/token')) return Response.json({ access_token: 'test', scope: 'https://www.googleapis.com/auth/analytics.readonly' });
+    const { requests } = JSON.parse(options.body);
+    if (requests[0].dimensions) {
+      assert.deepEqual(requests[2].dimensions.map(d => d.name), ['sessionSource','sessionManualAdContent','eventName']);
+      assert.deepEqual(requests[1].dateRanges,requests[3].dateRanges);
+      const row = (value,...values) => ({dimensionValues:values.map(value=>({value})),metricValues:[{value}]});
+      const report = (...rows) => ({rows, metricHeaders:[{}],rowCount:rows.length});
+      return Response.json({reports:[
+        report(row('1','instagram','bio'),row('1','instagram','story1'),row('1','everytime','post1')),
+        report(row('3','원문 노출 금지','원문 노출 금지')),
+        report(row('1','instagram','story1','generate_lead')),
+        report(row('1','원문 노출 금지','비공개','interview_apply_click'))
+      ]});
+    }
+    assert.equal(requests.length, 4);
+    const total = { rows: [{ metricValues: ['2','3','5'].map(value => ({ value })) }] };
+    assert.deepEqual(requests[3].metrics.map(m=>m.name), ['eventCount','totalUsers']);
+    const events = { metricHeaders: [{},{}], rows: [{dimensionValues:[{value:'generate_lead'}],metricValues:[{value:'2'},{value:'1'}]}] };
+    return Response.json({ reports: [total, total, events, {}] });
+  };
+  const stats = await visits('2027-01-03', env, mock);
+  assert.equal(stats.monthly, '');
+  const first = await visits('2027-01-01', env, mock);
+  assert.equal(first.weekly, '');
+  assert.match(first.monthly, /^2026-12-01 ~ 2026-12-31 .*부분 집계/);
+  assert.match(first.monthly, /2026-11-01 ~ 2026-11-30 측정 시작 전/);
+  const leap = await visits('2028-03-01', env, mock);
+  assert.match(leap.monthly, /2028-02-01 ~ 2028-02-29/);
+  const both = await visits('2027-08-01', env, mock);
+  assert.match(both.weekly, /2027-07-25 ~ 2027-07-31/);
+  assert.match(both.monthly, /2027-07-01 ~ 2027-07-31/);
+  assert.match(both.monthly, /2027-06-01 ~ 2027-06-30/);
+  const combined = dailySummary('2027-08-01', {overview:'오늘의 운영 요약\n주간 방문 · '+both.weekly+'\n월간 홍보 성과 · '+both.monthly, tasks:[], future:[]});
+  assert.match(emailHtml(combined), /주간 방문[\s\S]*월간 홍보 성과[\s\S]*인스타그램 스토리/);
+  const partial = await visits('2027-08-01', env, (url,o) =>
+    String(o.body).includes('2027-06-01') ? Promise.reject(Error()) : mock(url,o));
+  assert.match(partial.monthly, /미확인/);
+  assert.match(partial.weekly, /인스타그램 프로필/);
+  assert.match(stats.weekly, /^2026-12-27 ~ 2027-01-02/);
+  assert.match(stats.weekly, /방문자 2명 · 방문 3회 · 조회 5회/);
+  assert.match(stats.weekly, /클릭 0회 · 예약 성공 2회 · 방문자 예약 전환율 50.0% \(1\/2명\).*부분 집계/);
+  assert.match(stats.weekly, /측정 시작 전/);
+  assert.match(stats.weekly, /인스타그램 프로필 · 1 \/ 0 \/ 0/);
+  assert.match(stats.weekly, /인스타그램 스토리 · 1 \/ 0 \/ 1/);
+  assert.match(stats.weekly, /에브리타임 · 1 \/ 0 \/ 0/);
+  const later = await visits('2027-01-17', env, mock);
+  assert.match(later.weekly, /기타 출처 · 3 \/ 1 \/ 0/);
+  assert.doesNotMatch(later.weekly, /원문 노출 금지|비공개/);
+  const overview = '오늘의 운영 요약\n주간 방문 · ' + later.weekly;
+  const html = emailHtml(dailySummary('2027-01-17', {overview, tasks:[], future:[]}));
+  assert.ok(html.includes('인스타그램 스토리 · 1 / 0 / 1') && html.includes('기타 출처 · 3 / 1 / 0'));
+  assert.doesNotMatch(html, /원문 노출 금지|비공개/);
+  const fallback = await visits('2027-01-03', env, (url,o) =>
+    !url.endsWith('/token') && JSON.parse(o.body).requests[0].dimensions ? Promise.reject(Error()) : mock(url,o));
+  assert.match(fallback.weekly, /예약 성공 2회.*\n채널별 집계 미확인/);
+  assert.match(later.weekly, /전환율 산출 불가/);
+  let calls = 0;
+  assert.deepEqual(await visits('2026-12-30', env, async () => { calls++; }),{weekly:'',monthly:''});
+  assert.equal(calls,0);
+  assert.match((await visits('2027-01-03', env, async () => { throw Error(); })).weekly, /미확인/);
+}
+import { taskLabel } from '../supabase/functions/operations-worker/briefing.mjs';
 import { first, second } from '../supabase/functions/operations-worker/cohorts.mjs';
 import { createWorker } from '../supabase/functions/operations-worker/worker.mjs';
 import { notionAgenda } from '../supabase/functions/operations-worker/notion-agenda.mjs';
 import { BOARD, TASKS, MEMBERS, LEDGER, text, title } from '../supabase/functions/operations-worker/domain.mjs';
+import { finances } from '../supabase/functions/operations-worker/finance.mjs';
+
+{
+  const row = (type, amount, category, id) => ({properties:{
+    '기수':{number:1}, '확인 상태':{select:{name:'확인 완료'}}, '금액':{number:amount},
+    '내역':title('1회차 원문비공개'), '구분':{select:{name:type}}, '지출 카테고리':{select:{name:category}},
+    '회원':{relation:id ? [{id}] : []}
+  }});
+  const members = Array.from({length:10},(_,i)=>({id:'m'+i,properties:{
+    '역할':{select:{name:'회원'}}, '참여 상태':{select:{name:'확정'}}, '회비 납부':{select:{name:'납부'}}
+  }}));
+  const rows = members.map((m,i)=>row('수입',i===0?10000:i===1?40000:60000,null,m.id));
+  rows.push(row('지출',60000,'대관료'),row('지출',45000,'대관료'),row('지출',17310,'간식비'),row('지출',4250,'준비물비'));
+  const check = () => finances(async()=>rows,new Map([['1기',{members}]]));
+  const report = await check();
+  assert.match(report.weekly,/잔액 403,440원/);
+  assert.doesNotMatch(report.weekly,/간식비|손익분기점/);
+  assert.match(report.monthly,/평균 회비 53,000원 · 지출 12,656원/);
+  assert.match(report.monthly,/예상 잔액 88,440원 · 수입 대비 16.7%[\s\S]*손익분기점 약 9명 · 추가 0명/);
+  assert.doesNotMatch(report.monthly,/원문비공개/);
+  rows.push(row('환불',100000));
+  assert.match((await check()).monthly,/예상 잔액 -11,560원[\s\S]*추가 1명 필요/);
+  rows.push(row('지출',1000));
+  assert.match((await check()).monthly,/미분류 1,000원[\s\S]*예상 손익 보류/);
+  rows.at(-1).properties['확인 상태'].select.name='확인 필요';
+  assert.match((await check()).weekly,/잔액 303,440원 · 확인 필요 1건 제외/);
+  assert.match((await finances(async()=>{throw Error('원문비공개')})).weekly,/집계 실패/);
+}
 import { manualMessageDocument } from './fixtures/manual-message-document.mjs';
-import { interviewDocumentId, interviewDocumentChange } from '../supabase/functions/operations-worker/interview-document.mjs';
+import { interviewDocumentChange } from '../supabase/functions/operations-worker/interview-document.mjs';
+assert.notEqual(first.interviewDocumentId, second.interviewDocumentId);
 
 let disposalCount = 3;
+assert.equal(taskLabel('2회차 금요일 모임 장소 대관 및 예약 확인'), '2회차 금요일 모임 장소 대관 및 예약 확인');
+assert.doesNotMatch(taskLabel('가상회원 · 010-0000-0000 입금 확인 https://example.org/private'), /가상회원|010|private/);
 assert.ok(!first.sources.facilitation, '토의 중 진행 항목은 운영 메일에서 조회하지 않음');
 function interviewRow(startIndex, value, isHeading = false) {
   return { startIndex, endIndex: startIndex + value.length, paragraph: { paragraphStyle: { namedStyleType: isHeading ? 'HEADING_1' : 'NORMAL_TEXT' }, elements: [{ textRun: { content: value, textStyle: {} } }] } };
@@ -32,6 +198,8 @@ const interviewDoc = { revisionId: 'revision', body: { content: [templateTitle, 
   assert.equal(interviewDocumentChange(doc, sample).requests[1].insertText.text, '2026-12-14');
   sample.status = 'cancelled';
   assert.deepEqual(interviewDocumentChange(doc, sample).requests[1].deleteContentRange.range, { startIndex: row.startIndex, endIndex: following.startIndex });
+  const last = { ...doc, body: { content: [interviewRow(row.startIndex - 1, '\n'), row, interviewRow(row.endIndex, '기록\n')] } };
+  assert.equal(interviewDocumentChange(last, sample).requests[1].deleteContentRange.range.startIndex, row.startIndex - 1);
   assert.deepEqual(interviewDocumentChange(interviewDoc, sample).requests, []);
 }
 
@@ -65,8 +233,13 @@ const interviewDoc = { revisionId: 'revision', body: { content: [templateTitle, 
   const next = await report();
   assert.match(next.text, /공통 안내/);
   assert.match(next.text, /사전 질문 안내 \(회원\)/);
+  member.properties['정규 모임 안내 제외'] = { checkbox: true };
+  assert.doesNotMatch((await report()).text, /사전 질문 안내 \(회원\)/);
+  delete member.properties['정규 모임 안내 제외'];
   member.properties['역할'].select.name = '가이드';
   session.properties['실천과 기록 안내 예정'] = { date: { start: '2026-12-12' } };
+  assert.match((await report()).text, /실천과 기록 안내/);
+  member.properties['역할'].select.name = '운영자';
   assert.doesNotMatch((await report()).text, /실천과 기록 안내/);
 }
 
@@ -85,13 +258,14 @@ const states = new Map(), pages = new Map(), emails = [];
   }));
   const meetings = { tasks: ['오늘 문자 1건'], drafts: ['대상별 문자 초안', '테스트님 안녕하세요'], coveredSteps: new Set(), covered: new Set(['session:사전 질문 마감 알림']) };
   const report = await notionAgenda({ day, meetings, query: async id => id === MEMBERS ? [member] : id === BOARD ? board : id.startsWith('41caf476') ? [session] : [], notion: async () => ({ markdown: '' }) });
-  assert.match(report.text, /지금 할 일[\s\S]*일정 확인[\s\S]*금요일 마감 문자[\s\S]*대상별 문자 초안[\s\S]*task0[\s\S]*다음 7일 일정[\s\S]*실천과 기록 안내/);
+  assert.match(report.text, /지금 할 일.*오늘 마감.*금요일 마감 문자.*추가 확인.*일정 확인.*대상별 문자 초안.*task0.*다음 7일 일정.*실천과 기록 안내/s);
   assert.doesNotMatch(report.text, /토요일 마감 문자|사전 질문 마감 알림|공통 안내|기한 미정/);
 }
 const paidMembers = [], ledgerRows = [];
 const meetingSchedules = [];
 const webGroups = [];
 let failChangeMail = false;
+let failDaily = false;
 const nextTables = new Map([second.tasks, second.members, second.board, second.schedule, ...second.rounds].map(id => [id, []]));
 const nextPayments = [], nextApplications = [];
 let failNextSchedule = false;
@@ -108,7 +282,8 @@ let venueLines = [];
 let documentSuffix = '', documentReads = 0, documentFails = false;
 async function mock(url, options = {}) {
   if (url.includes('oauth2.googleapis.com')) return Response.json({ access_token: 'test', scope: 'https://www.googleapis.com/auth/drive.file' });
-  if (url.includes(interviewDocumentId)) {
+  if ([first, second].some(c => url.includes(c.interviewDocumentId))) {
+    assert.ok(url.includes(booking.cohort === '2기' ? second.interviewDocumentId : first.interviewDocumentId));
     if (options.method === 'POST') assert.equal(JSON.parse(options.body).writeControl.requiredRevisionId, interviewDoc.revisionId);
     return Response.json(options.method === 'POST' ? {} : interviewDoc);
   }
@@ -135,6 +310,7 @@ async function mock(url, options = {}) {
     return ok(states.has(key) ? [{ value: states.get(key) }] : []);
   }
   if (u.hostname === 'api.resend.com') {
+    if (failDaily && body.subject.endsWith('운영 할 일')) return new Response('{}', { status: 503 });
     if (failChangeMail && body.subject.startsWith('[READ ME] 오늘 ')) return new Response('{}', { status: 503 });
     emails.push({ key: options.headers['Idempotency-Key'], body }); return ok({ id: String(emails.length) });
   }
@@ -158,6 +334,7 @@ async function mock(url, options = {}) {
     if (u.pathname.includes(MEMBERS) && !body.filter) return ok({ results: [progressMember, ...createdMembers], has_more: false });
     if (u.pathname.includes(MEMBERS) && body.filter?.property === '회비 납부') return ok({ results: paidMembers, has_more: false });
     if (u.pathname.includes(LEDGER)) {
+      if (!body.filter) return ok({results:[...ledgerRows,...nextPayments],has_more:false});
       if (body.filter?.property === '구분') {
         assert.equal(body.filter.select.equals, '수입');
         return ok({ results: [...ledgerRows, ...nextPayments].filter(r => r.properties['구분']?.select?.name === '수입'), has_more: false });
@@ -206,7 +383,7 @@ assert.equal(progressMember.properties['웹 가입 완료'].checkbox, true);
 assert.equal(progressMember.properties['멤버 소개 작성 완료'].checkbox, false);
 progressProfile.introduced = true;
 assert.equal(emails.length, 2);
-assert.ok(emails.some(mail => mail.body.subject.endsWith('예약 안내') && mail.body.text.includes('2026-11-13_테스트 기록을 추가했어요.') && mail.body.text.includes(interviewDocumentId)));
+assert.ok(emails.some(mail => mail.body.subject.endsWith('예약 안내') && mail.body.text.includes('2026-11-13_테스트 기록을 추가했어요.') && mail.body.text.includes(first.interviewDocumentId)));
 assert.equal(pages.size, 1);
 assert.deepEqual(pages.get('1').properties['인터뷰 날짜'].date, { start: '2026-11-13T08:00:00', time_zone: 'Asia/Seoul' });
 await run();
@@ -298,10 +475,31 @@ try {
   booking.updated_at = '2026-11-12T23:55:00Z';
   booking.interview_slots.starts_at = '2026-11-13T00:10:00Z';
   const dailyNow = Date.parse('2026-11-13T00:00:00Z');
+  webGroups.push({ id: '시범', name: '시범', talk_meetings: [{ starts_at: '2026-11-15T15:00:00Z', week_number: 1 }] });
+  failDaily = true;
+  await assert.rejects(run(dailyNow), /503/);
+  failDaily = false;
+  const pendingDaily = states.get('mail:daily:2026-11-13');
+  assert.ok(pendingDaily.shared && !states.has('daily:2026-11-13'));
   assert.equal((await run(dailyNow)).status, 'passed');
   assert.equal(progressMember.properties['멤버 소개 작성 완료'].checkbox, true, '다음 대조 때 작성 완료를 반영함');
   const daily = emails.find(email => email.body.subject.includes('운영 할 일'));
   assert.ok(daily, '오전 9시 집계 메일을 생성함');
+  const shared = states.get('daily:2026-11-13').briefing;
+  webGroups.pop();
+  assert.match(daily.body.html, /오늘의 운영 요약<\/h2><table.*이번 주 점검할 모임 없음.*예약 화면 보기<\/a>.*지금 할 일<\/h2>/s);
+  assert.doesNotMatch(daily.body.html, />https:\/\/[^<]+\/interview\/apply<\/a>/);
+  assert.equal(shared, pendingDaily.shared);
+  assert.equal(daily.body.text, pendingDaily.payload.text);
+  assert.equal(emails.filter(e => /운영 (할 일|브리핑)/.test(e.body.subject)).length, 1);
+  assert.equal(shared.split('지금 할 일')[0], daily.body.text.split('지금 할 일')[0]);
+  assert.doesNotMatch(shared + daily.body.html, /전날 방문|주간 방문|모집 전환율|월간 홍보 성과|기수별 누적 손익/);
+  assert.match(daily.body.html, /href="https:\/\/app.notion.com\/p\//);
+  assert.match(daily.body.html, /id="readme-overdue".*현황판 업무 6<\/a>.*id="readme-today".*id="readme-next".*현황판 업무 20<\/a>/s);
+  assert.doesNotMatch(shared, /notion.so\/6|notion.so\/20/);
+  assert.match(shared, /오늘 마감 .*이번 주 점검할 모임 없음.*지금 할 일.*예약 안내.*다음 7일 일정.*2기 업무 현황판/s);
+  assert.doesNotMatch(shared + daily.body.html, /D-3/, '웹에만 남은 모임은 브리핑과 메일에서 제외');
+  assert.doesNotMatch(shared, /테스트|meet\.google|NaN|undefined/);
   assert.match(daily.body.text, /지금 할 일[\s\S]*서비스 점검[\s\S]*대상: 테스트[\s\S]*다음 7일 일정/);
   assert.doesNotMatch(daily.body.text, /해당 없음\(운영 점검\)|추가로 확인할 납부|기한 미정/);
   assert.match(daily.body.text, /오늘 오전 9:10/);
@@ -336,6 +534,9 @@ try {
   emails.length = 0;
   assert.equal((await run(dailyNow)).status, 'passed');
   const reminderDaily = emails.find(email => email.body.subject.includes('운영 할 일'));
+  const reminderDot = states.get('daily:2026-11-13').briefing;
+  assert.match(reminderDot, /납부 내역 확인 · \d+건/);
+  assert.doesNotMatch(reminderDot, /테스트|conflict회원|입금자명|meet\.google|confirmed회원|메시지 초안/);
   assert.match(reminderDaily.body.text, /2026-11-06 처리 확인 · 현황판 업무 6[\s\S]*다음 7일 일정[\s\S]*현황판 업무 20/);
   assert.doesNotMatch(reminderDaily.body.text, /현황판 업무 21|본문 완료/);
   assert.match(reminderDaily.body.text, /현황판 하위 체크 · 현황판 업무 6/);
@@ -460,7 +661,12 @@ try {
   assert.doesNotMatch((await morning('2027-02-20')).text, /테스트님 인터뷰 결과 안내/);
   resultPage.properties['결과 안내'] = { checkbox: false };
   booking.status = 'cancelled';
-  assert.doesNotMatch((await morning('2027-02-21')).text, /테스트님 인터뷰 결과 안내/);
+  const sunday = await morning('2027-02-21');
+  assert.doesNotMatch(sunday.text, /테스트님 인터뷰 결과 안내/);
+  for (const value of [sunday.html,states.get('daily:2027-02-21').ga4Weekly,states.get('daily:2027-02-21').briefing]) {
+    assert.match(value,/기수별 누적 손익/);
+    assert.doesNotMatch(value,/예상 기준 · 1회차/);
+  }
 
   nextTables.get(second.members).push({ id: 'paid', parent: { data_source_id: second.members }, properties: {
     ...paid, '이름': title('재참여자'), '모임': { select: { name: '토요일' } }, '참여 상태': { select: { name: '확정' } }
@@ -484,6 +690,7 @@ try {
   const receipt = nextPayments[0].properties;
   assert.equal(receipt['기수'].number, 2);
   assert.equal(receipt['2기 회원'].relation[0].id, 'paid');
+  assert.deepEqual(receipt['잔액 요약'].relation, [{id:'428af476-cad5-81f0-a317-c8808d8ed47c'}]);
   assert.equal(receipt['회원'], undefined);
   assert.equal(receipt['입금 기록 키'].rich_text[0].text.content, 'member:paid:cohort:2:payment');
   for (const [i, id] of second.rounds.entries()) assert.ok(nextTables.get(id).some(row => row.properties['회차']?.number === i+1));
@@ -514,13 +721,29 @@ try {
   Object.assign(booking, { id: '00000000-0000-4000-8000-000000000003', cohort: '2기', name: '신규참여자', status: 'booked',
     updated_at: '2027-03-01T00:00:00Z', interview_slots: { starts_at: '2027-03-01T15:00:00+09:00' } });
   disposalCount = 0;
-  assert.doesNotMatch((await morning('2027-03-01')).text, /개인정보 파기 검토/);
+  const monthly = await morning('2027-03-01');
+  assert.ok(states.get('interview-document:' + booking.id).notice.includes(second.interviewDocumentId));
+  assert.doesNotMatch(monthly.text, /개인정보 파기 검토/);
+  for (const value of [monthly.html,states.get('daily:2027-03-01').ga4Monthly,states.get('daily:2027-03-01').briefing]) {
+    assert.match(value,/기수별 누적 손익[\s\S]*예상 기준 · 1회차/);
+  }
   assert.equal(nextTables.get(second.tasks).length, 1);
   assert.equal(nextTables.get(second.tasks)[0].properties['상태'].select.name, '할 일');
   const result = await morning('2027-03-02');
   assert.match(result.text, /2기 · 신규참여자님 인터뷰 결과 안내[\s\S]*2기 초대장 페이지 준비 전/);
   assert.doesNotMatch(result.text, /invitation\/[12]/);
   assert.equal(nextTables.get(second.tasks).length, 1);
+  assert.ok(emails.some(mail => mail.body.subject.endsWith('예약 안내') && mail.body.text.includes(second.interviewDocumentId)));
+  booking.updated_at = '2027-03-02T00:01:00Z';
+  booking.interview_slots.starts_at = '2027-03-03T15:00:00+09:00';
+  await run(Date.parse(booking.updated_at));
+  const documentState = () => states.get('interview-document:' + booking.id);
+  assert.match(documentState().notice, /2027-03-03_신규참여자/);
+  assert.ok(documentState().notice.includes(second.interviewDocumentId));
+  booking.status = 'cancelled';
+  await run(Date.parse(booking.updated_at) + 60000);
+  assert.equal(documentState().status, 'cancelled');
+  assert.ok(documentState().notice.includes(second.interviewDocumentId));
   console.log('1·2기 동시 운영 메일, 재참여 입금, 회차 체크 보존, 2기 단독 복구 및 신규 인터뷰 통과');
 } finally {
   globalThis.fetch = originalFetch;

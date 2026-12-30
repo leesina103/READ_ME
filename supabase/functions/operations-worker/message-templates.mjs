@@ -94,8 +94,27 @@ export function parseMessageTemplates(doc) {
 
 export function renderMessage(source, key, values = {}) {
   if (source?.error) return needsConfirmation(source.error);
-  const template = source?.templates?.[key];
+  let template = source?.templates?.[key];
   if (!template) return needsConfirmation('기준 문서에 해당 단계의 수동 문자 메시지가 없습니다.');
+  if (key === '8') {
+    const last = values['책 제목']?.trim().at(-1);
+    let particle = '을(를)';
+    if (last && /[가-힣]/.test(last)) particle = (last.charCodeAt(0) - 0xac00) % 28 ? '을' : '를';
+    if (template.includes('일주일 뒤 ')) {
+      template = template.replace('일주일 뒤 ', '[날짜·요일·시간] ').replace('\n모임은 [날짜·요일·시간]이에요.', '');
+    }
+    template = template
+      .replace(/《\[책 제목\]》[을를]/g, '《[책 제목]》' + particle)
+      .replace(/→ \d+기 진행 방식/, '→ [기수] 진행 방식');
+    if (values['주차'] > 1) {
+      template = template.replace(/^모임에서는 미리 .*$/m, '')
+        .replace(/^첫 모임이 .*\n→ .*\nhttps?:\/\/\S+\/meeting#program-guide/m, '');
+    }
+    if (values['이전 실천 안내']) {
+      template = template.replace('이미 답을 남기셨다면 준비는 끝이에요.', '이미 답을 남기셨다면 다시 작성하지 않으셔도 돼요.')
+        .replace('[이번 회차 사전 질문 링크]', '[이번 회차 사전 질문 링크]\n\n[이전 실천 안내]');
+    }
+  }
   return template.replace(/\[([^\]\n]+)\]/g, (_, variable) => {
     const value = values[variable];
     return value !== undefined && value !== null && String(value).trim() ? String(value) : `[확인 필요: ${variable}]`;

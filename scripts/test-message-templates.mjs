@@ -17,6 +17,7 @@ assert.equal(source.templates['10'], '[이름]님, 오늘 함께 이야기 나�
 assert.equal(source.templates['12'], '[이름]님, READ ME [기수]의 8주를 함께해 주셔서 고맙습니다.\n\n[전체 기수 후기 링크]');
 assert.equal(source.templates['13'], '[이름]님, 파티에 함께해 주셔서 고맙습니다.\n\n[파티 후기 링크]');
 assert.equal(renderMessage(source, '3', { 이름: '테스트' }), '테스트님, 고맙습니다 :)');
+assert.equal(renderMessage({ templates: { '8': '《[책 제목]》을' } }, '8', { '책 제목': '사랑의 기술' }), '《사랑의 기술》을');
 assert.match(renderMessage(source, '2'), /\[확인 필요: 이름\]/);
 assert.match(renderMessage(source, '없는 단계'), /^확인 필요:/);
 assert.match(stageMessages(source, '인터뷰 기록', {}).nextDraft, /^확인 필요:/);

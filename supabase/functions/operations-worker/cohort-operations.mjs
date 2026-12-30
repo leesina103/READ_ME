@@ -11,6 +11,8 @@ const KEY = '중복 방지 키';
 const MESSAGE_KEYS = ['8', '8-1', '8-2', '10', '9', '9-1', '11', '12', '13'];
 const DUE = ['사전 질문 안내', '사전 질문 마감 알림', '모임 전날 안내', '회차 후기 요청', '실천과 기록 안내', '실천·기록 마감 알림', '파티 초대', '전체 후기 요청', '파티 후기 요청'];
 const MIDPOINT_REVIEW = 3;
+export const skipsMeetingNotices = member => member.properties['정규 모임 안내 제외']?.checkbox === true;
+export const receivesFirstNotice = member => ['회원', '가이드'].includes(member.properties['역할']?.select?.name);
 const SELECT = value => ({ select: { name: value } });
 const DATE = value => ({ date: Number.isFinite(value) ? { start: new Date(value).toISOString() } : null });
 const select = (p, key) => p[key]?.select?.name;
@@ -139,6 +141,10 @@ function draftFor(entry, templates, now, website, party, config) {
     '주차': week, '마감 날짜': dateLabel(at(schedule.start, -2)),
     '이번 회차 사전 질문 링크': talk(week), '해당 주차 링크': talk(week + 1)
   });
+  if (index === 0 && schedule) values['날짜·요일·시간'] = values['날짜·요일·시간'].replace('AM', '오전').replace('PM', '오후');
+  if (index === 0 && entry.previousRecordDue && now < entry.previousRecordDue + 60000) {
+    values['이전 실천 안내'] = `지난 모임의 ${week - 1}주차 실천과 기록은 ${dateLabel(entry.previousRecordDue)} 밤 11시 59분까지 남겨 주세요.\n${talk(week - 1)}`;
+  }
   if (index === 0 || index === 1 || index === 4 || index === 5) {
     const opens = index < 2 ? web.questionOpens : web.recordOpens;
     if (!Number.isFinite(opens) || opens > now) reason = '웹 모임 날짜와 대화방 공개 상태를 확인하세요.';
@@ -177,21 +183,26 @@ function draftFor(entry, templates, now, website, party, config) {
     if (attendance === '결석' || (attendance !== '참석' && select(p, '파티 초대 대상') === '제외')) return null;
     if (attendance !== '참석') reason = '파티 출석을 기록하고 실제 참석자에게만 보내세요.';
   }
-  const draft = renderMessage(templates, MESSAGE_KEYS[index], values).replaceAll('\u200B', '').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n').trim();
+  let draft = renderMessage(templates, MESSAGE_KEYS[index], values).replaceAll('\u200B', '').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n').trim();
+  if (index === 0 && select(member.properties, '역할') === '가이드' && !draft.includes('확인 필요:')) {
+    draft += '\n\n가이드님도 함께 사전 질문에 답해 주시고, 모임 전에는 멤버들의 답변을 읽으며 나눠보고 싶은 이야기를 준비해 주세요 :)';
+  }
   if (index === 6 && reason) return { reason, draft: '파티 정보와 대상이 확인되면 초대 문자 초안을 보내드립니다.' };
   if (!reason && /확인 필요:/.test(draft)) reason = '문자 초안에 표시된 빈 정보와 기준 문서를 확인하세요.';
   return { draft, reason, followUp, audience };
 }
 
-async function syncNoticeBoard({ config, batches, query, ensurePage, notion, state, save }) {
+async function syncNoticeBoard({ config, batches, day, query, ensurePage, notion, state, save }) {
   if (!batches.size) return;
   const marker = 'notice-board:' + config.number;
-  const tasks = [...batches.values()].filter(t => t.pending).sort((a, b) => a.due - b.due || a.index - b.index);
+  // 지난 업무도 마지막 체크를 반영하되, 지난 미발송 업무를 새로 만들지는 않습니다.
+  const tasks = [...batches.values()].filter(t => !t.pending || koreanDay(t.due) >= day).sort((a, b) => a.due - b.due || a.index - b.index);
   const signature = JSON.stringify(tasks);
   if ((await state(marker))?.signature === signature) return;
   const rows = await query(config.board, { property: '할 일', title: { starts_with: '[8' } });
+  const instructions = text('문자를 보낸 뒤 회원별 운영 체크표에 표시하세요. 발송 대상 전원을 체크하면 이 업무가 자동으로 완료됩니다.');
   let writes = 0;
-  for (const { round, index, due, groups } of tasks) {
+  for (const { round, index, due, groups, pending } of tasks) {
     const number = MESSAGE_KEYS[index];
     const action = ['사전 질문 안내', '장소 안내 및 사전 질문 미작성자 마감 알림', '모임 전날 안내'][index];
     const labels = Object.values(groups).sort();
@@ -202,13 +213,19 @@ async function syncNoticeBoard({ config, batches, query, ensurePage, notion, sta
       rows.find(r => readText(r.properties['할 일']) === task && !readText(r.properties[KEY]));
     if (existing && done(existing)) continue;
     const properties = { '할 일': title(task), '목표 마감일': { date: { start: koreanDay(due) } } };
-    if (existing) {
+    if (!pending) {
+      if (!existing || readText(existing.properties['할 일']) !== task) continue;
+      await notion('pages/' + existing.id, 'PATCH', { properties: { '상태': SELECT('완료') } });
+    } else if (existing) {
       const patch = different(existing, { ...properties, [KEY]: text(key) });
+      if (readText(existing.properties['운영 메모']) === '운영 안내에서 대상과 문구를 확인하고 직접 발송한 뒤 회원별 운영 체크표와 현황판에 완료 표시하세요.') {
+        patch['운영 메모'] = instructions;
+      }
       if (!Object.keys(patch).length) continue;
       await notion('pages/' + existing.id, 'PATCH', { properties: patch });
     } else {
       await ensurePage(config.board, KEY, key, { ...properties, '기수': SELECT(config.label), '상태': SELECT('대기'),
-        '운영 메모': text('운영 안내에서 대상과 문구를 확인하고 직접 발송한 뒤 회원별 운영 체크표와 현황판에 완료 표시하세요.') });
+        '운영 메모': instructions });
     }
     // 대량 등록은 다음 실행에 이어서 처리해 다른 운영 알림 시간을 확보한다.
     if (++writes >= 6) return;
@@ -287,6 +304,17 @@ export async function runCohortOperations({ config = first, now, dryRun, query, 
       const note = !group ? COHORT + ' 회원 표의 모임 확정 및 일정 연결 확인 필요' : (round && !schedule ? COHORT + ' 모임 구성의 회차 날짜와 시간 확인 필요' : '');
       const properties = trackedProperties(member, round, schedule, note);
       let stages = schedule?.stages || [];
+      if (round && skipsMeetingNotices(member)) {
+        // 지난 발송 이력과 중간 후기는 유지하고 남은 정규 안내만 비웁니다.
+        const saved = byKey.get(key)?.properties;
+        for (const [index, , end] of stages) {
+          if (index === MIDPOINT_REVIEW) continue;
+          const field = DUE[index] + ' 예정';
+          if (saved?.[DUE[index]]?.checkbox || end <= now) delete properties[field];
+          else properties[field] = DATE(null);
+        }
+        stages = stages.filter(([index]) => index === MIDPOINT_REVIEW);
+      }
       if (!round) {
         const invite = Number.isFinite(firstFifthWeek) ? firstFifthWeek : NaN;
         const close = Number.isFinite(lastRecordDue) ? at(lastRecordDue, 1) : NaN;
@@ -317,22 +345,20 @@ export async function runCohortOperations({ config = first, now, dryRun, query, 
           changes++;
         }
       }
-      if (!page) {
-        if (dailyAgenda && isDailyRecipient(readText(member.properties['이름'])) && stages.some(([, due]) => Number.isFinite(due) && koreanDay(due) <= day)) warnings.push('체크표 연결 확인 · ' + readText(member.properties['이름']) + ' · ' + (round ? round + '회차' : '기수 마무리'));
-        continue;
-      }
-      const entry = { member, round, schedule, page, group: round ? group : '' };
-      cases.push(entry);
+      if (!page && dailyAgenda && isDailyRecipient(readText(member.properties['이름'])) && stages.some(([, due]) => Number.isFinite(due) && koreanDay(due) <= day)) warnings.push('체크표 연결 확인 · ' + readText(member.properties['이름']) + ' · ' + (round ? round + '회차' : '기수 마무리'));
+      const entry = { member, round, schedule, page, group: round ? group : '', previousRecordDue: sessions[round - 2]?.recordDue };
+      if (page) cases.push(entry);
       if (!isDailyRecipient(readText(member.properties['이름']))) continue;
       for (const [index, due, end] of stages) {
-        if ((index === 0 || index === 4) && select(member.properties, '역할') !== '회원') continue;
-        if (!dryRun && schedule && index <= 2 && koreanDay(due) >= day) {
+        if ((index === 0 || index === 4) && !receivesFirstNotice(member)) continue;
+        if (!dryRun && schedule && index <= 2) {
           const batch = round + ':' + index + ':' + due;
           if (!boardBatches.has(batch)) boardBatches.set(batch, { round, index, due, groups: {}, pending: false });
           const item = boardBatches.get(batch);
           item.groups[schedule.teamId] = group;
-          if (!page.properties[DUE[index]]?.checkbox) item.pending = true;
+          if (!page?.properties[DUE[index]]?.checkbox) item.pending = true;
         }
+        if (!page) continue;
         if (dailyAgenda && Number.isFinite(due) && koreanDay(due) <= day && !page.properties[DUE[index]]?.checkbox) agendaEntries.push({ ...entry, group, index, due, end });
         if (now >= due && now < end && page.properties[DUE[index]]?.checkbox !== true) dueEntries.push({ ...entry, index, due });
       }
@@ -388,7 +414,7 @@ export async function runCohortOperations({ config = first, now, dryRun, query, 
     const snapshots = { ...previous };
     const groups = [];
     for (const g of teams) {
-      const participants = roster.get(g) || [];
+      const participants = (roster.get(g) || []).filter(m => !skipsMeetingNotices(m));
       const guide = participants.filter(m => select(m.properties, '역할') === '가이드').map(m => readText(m.properties['이름'])).join(', ');
       const candidates = webGroups.filter(w => w.name === g.name || (g.weekday && team(w.name) === g.weekday));
       const matches = candidates.length > 1 ? candidates.filter(w => w.talk_meetings.some(m => g.sessions.some(s => s?.start === Date.parse(m.starts_at)))) : candidates;
@@ -458,10 +484,13 @@ export async function runCohortOperations({ config = first, now, dryRun, query, 
         const summary = time + ' · ' + MESSAGE_KEYS[index] + '번 · ' + group + ' ' + label + ' (' + names.length + '명)';
         const body = expired ? group + ' ' + title + '\n' + entries[0].action + '\n' + link :
           title + (venue ? '\n' + venue : '') + '\n\n' + details.join('\n\n') + '\n\n발송 확인 · ' + link;
-        messages.push({ day, heading, start, expired, index, summary, body });
+        messages.push({ day, heading, start, expired, index, summary, body,
+          notice: time + ' · ' + MESSAGE_KEYS[index] + '번 · ' + label + ' (' + names.length + '명)' });
       }
       const sections = await meetingAgenda({ config, day, groups, messages, warnings, query, ensurePage, notion, preview: dryRun });
-      await dailyAgenda(sections.text, allMembers, { ...sections, covered });
+      // 웹에 남은 이전 모임은 제외하고 확정 참여자가 있는 운영 일정만 브리핑한다.
+      const starts = groups.filter(g => g.names.length).map(g => new Date(g.schedule.start).toISOString());
+      await dailyAgenda(sections.text, allMembers, { ...sections, covered, starts }, applications, webGroups);
     }
   }
   if (dailyAgenda || dailySent) {
@@ -471,7 +500,7 @@ export async function runCohortOperations({ config = first, now, dryRun, query, 
     }
   }
   try {
-    await syncNoticeBoard({ config, batches: boardBatches, query, ensurePage, notion, state, save });
+    await syncNoticeBoard({ config, batches: boardBatches, day, query, ensurePage, notion, state, save });
   } catch (error) {
     result.agendaError = [result.agendaError, '문자 발송 현황판 · ' + error.message].filter(Boolean).join(' / ');
   }

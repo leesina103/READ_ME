@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { emailBody } from '../supabase/functions/operations-worker/domain.mjs';
 import { emailHtml } from '../supabase/functions/operations-worker/email-html.mjs';
+import { dailySummary } from '../supabase/functions/operations-worker/notion-agenda.mjs';
 import { parseMessageTemplates, renderMessage } from '../supabase/functions/operations-worker/message-templates.mjs';
 import { manualMessageDocument } from './fixtures/manual-message-document.mjs';
 
@@ -50,6 +51,24 @@ try {
     }
   }
   console.log('문자 ' + Object.keys(source.templates).length + '종의 두 초안 모두 복사·붙여넣기 일치');
+  const daily = dailySummary('2026-12-29', {
+    overview: '오늘의 운영 요약\n기한 지남 1건 · 오늘 마감 0건 · 다음 7일 1건',
+    late: ['□ 지난 업무\nhttps://app.notion.com/p/one'], tasks: [],
+    future: ['• [발제문](https://docs.google.com/document/d/example/edit) 검토\nhttps://www.notion.so/two']
+  });
+  await page.setViewportSize({ width: 320, height: 240 });
+  await page.setContent(emailHtml(daily));
+  for (const id of ['readme-overdue', 'readme-today', 'readme-next']) {
+    await page.locator('a[href="#' + id + '"]').click();
+    assert.equal(await page.evaluate(() => location.hash), '#' + id);
+    assert.ok(await page.locator('#' + id).evaluate(e => e.getBoundingClientRect().top < innerHeight));
+  }
+  assert.equal(await page.getByText('지난 업무', {exact:true}).getAttribute('href'), 'https://app.notion.com/p/one');
+  assert.equal(await page.getByText('발제문 검토', {exact:true}).getAttribute('href'), 'https://www.notion.so/two');
+  assert.equal(await page.getByText('발제문 열기').getAttribute('href'), 'https://docs.google.com/document/d/example/edit');
+  assert.doesNotMatch(await page.innerText('body'), /https:/);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  console.log('마감별 이동, 노션 원본과 발제문 링크, 좁은 화면 확인 통과');
 } finally {
   await browser.close();
 }

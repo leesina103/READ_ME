@@ -26,6 +26,7 @@ export function staffSteps(schedule, round, guide) {
 
 export async function meetingAgenda({ config = first, day, groups, messages = [], warnings = [], query, ensurePage, notion, preview, venuesOnly = false }) {
   const tasks = [...new Set(warnings)];
+  const sharedTasks = tasks.length ? ['□ 모임 준비 경고 ' + tasks.length + '건 · 상세 메일 확인'] : [];
   const steps = groups.flatMap(group => [...staffSteps(group.schedule, group.round, group.guide), ...(group.change ? [group.change] : [])]
     .filter(step => step.label === '장소 게시' && publishedVenue(group.venue) ||
       !venuesOnly && step.day <= day && step.key !== discardedSaturdayChange).map(step => ({ ...step, group })));
@@ -46,6 +47,10 @@ export async function meetingAgenda({ config = first, day, groups, messages = []
       '상태': { select: { name: published ? '완료' : '대기' } }
     });
     if (published || (page && done(page))) continue;
+    const { round, schedule } = step.group;
+    const safe = staffSteps(schedule, round).find(s => s.label === step.label);
+    sharedTasks.push('□ ' + round + '회차 · ' + koreanDay(schedule.start) + ' 모임 · ' + step.day + ' 기한 · ' +
+      (safe ? safe.label + ' · ' + safe.action : '모임 변경 확인'));
     tasks.push('□ ' + heading + '\n' + (step.day < day ? '이전 미확인 (' + step.day + ') · ' : '오늘 · ') +
       step.label + ' · ' + step.action + (page ? '\n' + page.url : ''));
   }
@@ -53,6 +58,7 @@ export async function meetingAgenda({ config = first, day, groups, messages = []
   for (const message of messages.sort((a, b) => a.start - b.start || a.index - b.index)) {
     const prefix = message.day < day ? '이전 미확인 (' + message.day + ') · ' : '오늘 · ';
     const section = message.heading + '\n' + prefix + message.body;
+    sharedTasks.push('□ ' + message.day + ' · ' + (message.notice || '모임 안내') + (message.expired ? ' · 기한 지남' : ''));
     if (message.expired) tasks.push('□ ' + prefix + message.body);
     else {
       tasks.push('□ ' + message.summary);
@@ -64,5 +70,5 @@ export async function meetingAgenda({ config = first, day, groups, messages = []
     drafts.unshift('대상별 문자 초안\n발송 전 [이름]을 받는 분의 이름으로 바꿔 주세요.' + reminder);
   }
   const body = [...tasks, ...drafts].join('\n\n') || '오늘 예정되거나 완료 확인이 남은 모임 업무가 없습니다.';
-  return { text: body, tasks, drafts, coveredSteps };
+  return { text: body, tasks, sharedTasks, drafts, coveredSteps };
 }

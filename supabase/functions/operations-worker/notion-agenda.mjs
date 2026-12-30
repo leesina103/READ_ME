@@ -1,7 +1,8 @@
 import { done, isDailyRecipient, isFormCheck, koreanDay, readText, stepDone, webJoined } from './domain.mjs';
 import { first, roundRows } from './cohorts.mjs';
-import { sessionSchedule } from './cohort-operations.mjs';
+import { receivesFirstNotice, sessionSchedule, skipsMeetingNotices } from './cohort-operations.mjs';
 import { staffSteps } from './meeting-agenda.mjs';
+import { taskLabel } from './briefing.mjs';
 
 const dayMs = 86400000;
 const date = value => value && (String(value).length === 10 ? value : koreanDay(value));
@@ -118,7 +119,8 @@ export async function notionAgenda({ config = first, day, query, notion, booking
     for (const [field, prop] of Object.entries(p)) {
       if (!field.endsWith(' 예정')) continue;
       const task = field.slice(0, -3);
-      if (p[task]?.checkbox || (['사전 질문 안내', '실천과 기록 안내'].includes(task) && status(member.properties['역할']) !== '회원')) continue;
+      if (kind !== '마무리' && task !== '회차 후기 요청' && skipsMeetingNotices(member)) continue;
+      if (p[task]?.checkbox || (['사전 질문 안내', '실천과 기록 안내'].includes(task) && !receivesFirstNotice(member))) continue;
       if (kind === '마무리' ? !['파티 초대', '전체 후기 요청', '파티 후기 요청'].includes(task) : ['파티 초대', '전체 후기 요청', '파티 후기 요청'].includes(task)) continue;
       if (task === '회차 후기 요청' && p['회차']?.number !== 2) continue;
       if ((task === '파티 초대' || task === '파티 후기 요청') && status(p['파티 초대 대상']) === '제외') continue;
@@ -190,34 +192,50 @@ export async function notionAgenda({ config = first, day, query, notion, booking
   }
   items.sort((a, b) => (a.day || '9999').localeCompare(b.day || '9999') || a.target.localeCompare(b.target, 'ko') || a.action.localeCompare(b.action, 'ko'));
   const tasks = [...(meetings?.tasks || []), ...conflicts];
+  const sharedTasks = [...(meetings?.sharedTasks || [])];
+  if (conflicts.length) sharedTasks.push('□ 아웃풋 질문 작성과 안내 발송 기한 충돌 ' + conflicts.length + '건');
   const upcoming = new Map();
+  const deadlines = { late: [], dueNow: [], sharedLate: [], sharedDueNow: [] };
   for (const item of items) {
+    const scope = item.target.match(/[월화수목금토일]요일|\d{1,2}회차/g)?.join(' · ');
+    const shared = taskLabel(item.action) + (item.names ? ' (' + item.names.size + '명)' : '') + (scope ? ' · ' + scope : '');
     const names = item.names ? ' (' + [...item.names].sort((a, b) => a.localeCompare(b, 'ko')).join(', ') + ')' : '';
     const target = item.target === '업무 현황판' ? '' : ' · ' + item.target;
     if (item.day <= day) {
-      tasks.push('□ ' + (item.day < day ? item.day + ' 처리 확인 · ' : '') + item.action + names + target + '\n' + item.url);
+      const late = item.day < day;
+      const prefix = '□ ' + (late ? item.day + ' 처리 확인 · ' : '');
+      deadlines[late ? 'sharedLate' : 'sharedDueNow'].push(prefix + shared);
+      deadlines[late ? 'late' : 'dueNow'].push(prefix + item.action + names + target + '\n' + item.url);
     } else {
       if (!upcoming.has(item.day)) upcoming.set(item.day, []);
       const audience = item.names?.size > 1 ? ' (' + item.names.size + '명)' : names;
-      upcoming.get(item.day).push('• ' + (item.target.startsWith('매주 ') ? item.target + ' · ' + item.action : item.action + audience + target));
+      upcoming.get(item.day).push({ shared: '• ' + shared, full: '• ' + (item.target.startsWith('매주 ') ? item.target + ' · ' + item.action : item.action + audience + target) + '\n' + item.url });
     }
   }
   const future = [];
+  const sharedFuture = [];
   for (const [due, lines] of [...upcoming].sort(([a], [b]) => a.localeCompare(b))) {
     const weekday = '일월화수목금토'[new Date(due).getUTCDay()];
-    future.push(due + '(' + weekday + ')\n' + lines.join('\n'));
+    const heading = due + '(' + weekday + ')\n';
+    future.push(heading + lines.map(l => l.full).join('\n'));
+    sharedFuture.push(heading + lines.map(l => l.shared).join('\n'));
   }
   const drafts = [...(meetings?.drafts || []), ...boardLinks];
-  const text = dailySummary(day, { tasks, drafts, future, boards: [config] });
-  return { text, tasks, drafts, future, dated: items.length, undated };
+  const text = dailySummary(day, { ...deadlines, tasks, drafts, future, boards: [config] });
+  return { text, ...deadlines, tasks, sharedTasks, drafts, future, sharedFuture, dated: items.length, undated,
+    overdue: deadlines.late.length, today: deadlines.dueNow.length };
 }
 
-export function dailySummary(day, { tasks, drafts, future, boards = [first] }, extra = []) {
-  const sections = [day + ' 기준 · READ ME 운영 할 일', '지금 할 일', ...tasks];
-  if (!tasks.length && !drafts.length && !extra.length) sections.push('오늘 확인할 업무가 없습니다.');
+export function dailySummary(day, { tasks, drafts = [], future, boards = [first], overview, late = [], dueNow = [] }, extra = []) {
+  const sections = [day + ' 기준 · READ ME 운영 할 일', ...(overview ? [overview] : []), '지금 할 일'];
+  const complete = overview?.includes('기한 지남 ');
+  if (late.length || complete) sections.push('기한 지남', ...(late.length ? late : ['기한이 지난 업무가 없습니다.']));
+  if (dueNow.length || complete) sections.push('오늘 마감', ...(dueNow.length ? dueNow : ['오늘 마감인 업무가 없습니다.']));
+  if (tasks.length) sections.push('추가 확인', ...tasks);
+  if (!complete && !late.length && !dueNow.length && !tasks.length && !drafts.length && !extra.length) sections.push('오늘 확인할 업무가 없습니다.');
   if (drafts.length) sections.push(...drafts);
   if (extra.length) sections.push(...extra);
-  if (future.length) sections.push('다음 7일 일정', ...future);
+  if (future.length || complete) sections.push('다음 7일 일정', ...(future.length ? future : ['다음 7일에 마감인 업무가 없습니다.']));
   for (const config of boards) sections.push(config.label + ' 업무 현황판 · https://app.notion.com/p/' + config.roots[1][0]);
   return sections.join('\n\n');
 }

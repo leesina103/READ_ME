@@ -2,6 +2,8 @@ import { BOARD, MEMBERS, TASKS } from './domain.mjs';
 
 // 명단과 업무판은 기수별로 분리하고 가계부 원장만 공유합니다.
 export const first = {
+  interviewDocumentId: '1KbcVIMm6HijSCScADxENp5hZoE_APBw9Rd6JuGA3EWA',
+  balancePage: '428af476-cad5-817c-8180-efcddbfed368',
   number: 1, label: '1기', invitationReady: true, partyReady: true, members: MEMBERS, tasks: TASKS, board: BOARD, memberField: '회원',
   schedule: 'f0ecf5eb-e1d2-4ee3-9307-cf054eb988b6',
   rounds: ['41caf476-cad5-819f-8cc7-000b2e2a4583'],
@@ -16,6 +18,9 @@ export const first = {
 };
 
 export const second = {
+  interviewDocumentId: '1hM0cuGBjolQ5pETa30r2oNtb9qVxpiOVGk4-iPQqRZ4',
+  balancePage: '428af476-cad5-81f0-a317-c8808d8ed47c',
+  recruitmentTarget: 20,
   number: 2, label: '2기', invitationReady: false, partyReady: false, members: '438af476-cad5-8115-9949-000b6b9f0035', tasks: '438af476-cad5-81b7-8aa4-000b4cf4f473',
   board: '42baf476-cad5-813a-8557-000b2c2c7ddc', memberField: '2기 회원',
   schedule: '438af476-cad5-8171-a2f1-000bb6ab4239',

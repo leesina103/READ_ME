@@ -1,5 +1,5 @@
 // PC와 서버가 같은 공개 화면·예약 조회 기준으로 점검합니다.
-export async function checkServiceHealth({ site, api, key }) {
+export async function checkServiceHealth({ site, api, key, applicationPath = false }) {
 const base = new URL(site);
 const checks = [];
 let interviewHtml = '';
@@ -19,7 +19,9 @@ function ensure(condition, safeMessage) {
 async function request(url, options = {}) {
   return fetch(url, { ...options, signal: AbortSignal.timeout(20000), cache: 'no-store' });
 }
-for (const [path, marker] of [['/login', '나의 서재 열기'], ['/signup', '회원가입'], ['/interview/apply', '인터뷰 예약']]) {
+const screens = [['/login', '나의 서재 열기'], ['/signup', '회원가입'], ['/interview/apply', '인터뷰 예약']];
+if (applicationPath) screens.push(['/meeting', 'href="/interview"'], ['/interview', 'href="/interview/apply"']);
+for (const [path, marker] of screens) {
   await check(`${path} 공개 화면`, async () => {
     const response = await request(new URL(path, base));
     ensure(response.status === 200, `HTTP ${response.status}`);
@@ -56,6 +58,7 @@ await check('실제 DB 인터뷰 일정 조회', async () => {
 await check('/interview/apply 예약 시간 선택 가능', async () => {
   ensure(availableSlotIds !== null && interviewHtml, 'DB 또는 예약 화면을 확인하지 못함');
   if (availableSlotIds.size === 0) return;
+  if (applicationPath) ensure(interviewHtml.includes('class="interview-calendar') && interviewHtml.includes('시간 선택'), '달력 또는 시간 선택 영역 없음');
   const selectedInput = interviewHtml.match(/<input\b[^>]*name="slotId"[^>]*>/)?.[0] || '';
   const selectedId = selectedInput.match(/\bvalue="(\d+)"/)?.[1];
   ensure(selectedId && availableSlotIds.has(selectedId), '예약 가능한 일정이 있지만 /interview/apply에서 시간을 선택할 수 없음');
@@ -65,6 +68,7 @@ await check('/interview/apply 예약 시간 선택 가능', async () => {
 });
 return {
   checkedAt: new Date().toISOString(), site: base.origin,
+  slots: availableSlotIds?.size ?? null,
   status: checks.every(item => item.status === 'passed') ? 'passed' : 'failed', checks,
   scope: '공개 화면·실제 DB 조회·예약 시간 선택 및 제출 버튼. 실제 예약 저장·로그인·가입·메일 수신은 별도 점검 필요.'
 };

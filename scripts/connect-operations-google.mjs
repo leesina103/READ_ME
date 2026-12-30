@@ -1,8 +1,12 @@
 import { createServer } from 'node:http';
 import { randomBytes, createHash } from 'node:crypto';
 import { readFile, writeFile, unlink } from 'node:fs/promises';
-import { interviewDocumentId } from '../supabase/functions/operations-worker/interview-document.mjs';
-const interview = process.argv.includes('--interview');
+import { cohorts } from '../supabase/functions/operations-worker/cohorts.mjs';
+const option = process.argv.find(arg => /^--interview(?:=|$)/.test(arg));
+const interview = Boolean(option);
+const number = option === '--interview' ? 1 : Number(option?.split('=')[1]);
+const interviewDocumentId = cohorts.find(c => c.number === number)?.interviewDocumentId;
+if (interview && !interviewDocumentId) throw new Error('인터뷰 문서 기수 확인 필요');
 const scopes = interview ? ['drive.file'] : ['calendar.events.owned', 'calendar.calendars.readonly', 'documents.readonly'];
 const requested = scopes.map(name => 'https://www.googleapis.com/auth/' + name);
 const pendingFile = interview ? '.env.operations.interview.pending.local' : '.env.operations.pending.local';
