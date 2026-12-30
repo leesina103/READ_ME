@@ -1,3 +1,4 @@
+import { BreadcrumbData } from "@/components/StructuredData";
 import { RecruitmentLink } from "@/components/RecruitmentLink";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -70,6 +71,7 @@ const cultureWords = ["존중", "경청", "수용", "솔직함", "따뜻함", "�
 export default function AboutPage() {
   return (
     <main className="about-page">
+      <BreadcrumbData items={[["/about", "READ ME 소개"]]} />
       <section className="about-hero section-shell">
         <div className="about-hero__copy">
           <p className="eyebrow">ABOUT READ ME</p>

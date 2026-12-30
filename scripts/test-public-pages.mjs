@@ -24,9 +24,36 @@ try {
     const response = await get(path);
     assert.equal(response.status(),200,path);
     assert.ok(!response.headers()["x-robots-tag"]?.includes("noindex"),path);
+    const scripts = [...(await response.text()).matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+    assert.equal(scripts.length, 1, path);
+    const data = JSON.parse(scripts[0][1]);
+    assert.equal(data["@context"], "https://schema.org");
+    if (path === "/") {
+      const [org, site] = data["@graph"];
+      assert.equal(org["@type"], "Organization");
+      assert.equal(site["@type"], "WebSite");
+      assert.equal(site.publisher["@id"], org["@id"]);
+      assert.equal(org["@id"], baseURL + "/#organization");
+      assert.ok(org.sameAs.includes("https://www.instagram.com/readmebook_kr/"));
+      for (const node of [org, site]) {
+        assert.equal(node.name, "READ ME");
+        assert.equal(node.alternateName, "리드미");
+        assert.equal(node.url, baseURL + "/");
+      }
+    } else {
+      assert.equal(data["@type"], "BreadcrumbList", path);
+      const expected = path.startsWith("/themes/") ? ["/", "/themes", path] : ["/", path];
+      assert.deepEqual(data.itemListElement.map(item => item.item), expected.map(p => baseURL + p));
+      data.itemListElement.forEach((item, index) => {
+        assert.equal(item.position, index + 1);
+        assert.ok(item.name.trim());
+      });
+    }
   }
   for (const path of ["/login","/signup","/interview/apply","/membership/apply/1","/invitation/1","/preview/error"]) {
-    assert.match((await get(path)).headers()["x-robots-tag"] ?? "",/noindex/,path);
+    const response = await get(path);
+    assert.match(response.headers()["x-robots-tag"] ?? "",/noindex/,path);
+    assert.ok(!(await response.text()).includes("application/ld+json"), path);
   }
   const invitation = await page.request.get("/invitation/1", { headers: { "User-Agent": "facebookexternalhit/1.1" } });
   assert.equal(invitation.status(),200);

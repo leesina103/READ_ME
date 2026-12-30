@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { HomePage } from "@/components/HomePage";
+import { SiteData } from "@/components/StructuredData";
 
 export const metadata: Metadata = {
   title: { absolute: "READ ME 리드미 | 서울 소규모 독서모임" },
@@ -12,5 +13,10 @@ export const metadata: Metadata = {
 };
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ preview?: string }> }) {
-  return <HomePage preview={(await searchParams).preview} />;
+  return (
+    <>
+      <SiteData />
+      <HomePage preview={(await searchParams).preview} />
+    </>
+  );
 }

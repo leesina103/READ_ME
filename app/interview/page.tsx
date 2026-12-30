@@ -1,3 +1,4 @@
+import { BreadcrumbData } from "@/components/StructuredData";
 import { RecruitmentLink } from "@/components/RecruitmentLink";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -84,6 +85,7 @@ const faqs = [
 export default function InterviewPage() {
   return (
     <main>
+      <BreadcrumbData items={[["/interview", "인터뷰 안내"]]} />
       <section className="interview-hero">
         <div className="section-shell interview-hero__grid">
           <div>

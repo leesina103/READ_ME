@@ -1,3 +1,4 @@
+import { BreadcrumbData } from "@/components/StructuredData";
 import { RecruitmentLink } from "@/components/RecruitmentLink";
 import Image from "next/image";
 import meetingDesk from "@/public/meeting-desk.webp";
@@ -44,6 +45,7 @@ export default async function MeetingPage({ searchParams }: { searchParams: Prom
   const [recruiting, schedule] = await Promise.all([recruitmentOpen(), recruitmentSchedule(preview)]);
   return (
     <main>
+      <BreadcrumbData items={[["/meeting", currentMeeting.meetingTitle]]} />
       <section className="meeting-intro meeting-split section-shell">
         <div>
           <p className="meeting-label">READ ME　/　{currentMeeting.nextCohort}{recruiting && ` ${currentMeeting.recruitingLabel}`}　·　이번 기수의 주제: {recruitmentTheme.name}</p>

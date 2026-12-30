@@ -1,3 +1,4 @@
+import { BreadcrumbData } from "@/components/StructuredData";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -16,6 +17,7 @@ export default async function ThemesPage() {
   const recruiting = await recruitmentOpen();
   return (
     <main>
+      <BreadcrumbData items={[["/themes", "주제별 소개"]]} />
       <section className="themes-hero section-shell">
         <p className="eyebrow">READING LIFE, TOGETHER</p>
         <h1>READ ME<br /><span>6가지 주제</span></h1>

@@ -1,3 +1,4 @@
+import { BreadcrumbData } from "@/components/StructuredData";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -25,6 +26,7 @@ export default async function StoryPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className="stories-page">
+      <BreadcrumbData items={[["/story", "독서모임 이야기"]]} />
       <section className="stories-hero section-shell">
         <Link href="/" className="text-link"><ArrowLeft size={15} /> 홈으로 돌아가기</Link>
         <p className="eyebrow">STORY ARCHIVE</p>

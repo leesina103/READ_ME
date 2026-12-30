@@ -1,3 +1,4 @@
+import { BreadcrumbData } from "@/components/StructuredData";
 import { RecruitmentLink } from "@/components/RecruitmentLink";
 import type { Metadata } from "next";
 import Image from "next/image";
@@ -41,6 +42,7 @@ export default async function ThemePage({ params }: ThemePageProps) {
 
   return (
     <main className="theme-detail-page">
+      <BreadcrumbData items={[["/themes", "주제별 소개"], [`/themes/${theme.slug}`, theme.name]]} />
       <section className="theme-detail-hero">
         <div className="section-shell">
           <Link href="/themes#themes" className="theme-detail-back"><ArrowLeft size={15} /> 여섯 주제 보기</Link>
