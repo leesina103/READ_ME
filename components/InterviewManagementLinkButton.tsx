@@ -1,5 +1,6 @@
 "use client";
 
+import { siteUrl } from "@/lib/siteUrl";
 import { useState } from "react";
 import { getInterviewManagementLink } from "@/app/admin/interviews/actions";
 
@@ -16,7 +17,7 @@ export function InterviewManagementLinkButton({ applicationId, name }: { applica
       if (!managementUrl) {
         const result = await getInterviewManagementLink(applicationId);
         if (!result.path) { setMessage(result.error ?? "링크를 불러오지 못했어요."); return; }
-        managementUrl = new URL(result.path, window.location.origin).href;
+        managementUrl = new URL(result.path, siteUrl).href;
         setUrl(managementUrl);
       }
       try {

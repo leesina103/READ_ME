@@ -1,4 +1,5 @@
 import "server-only";
+import { productionSite } from "@/lib/siteUrl";
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 
@@ -14,7 +15,7 @@ export async function sendAdminReviewEmail(options: {
   const key = process.env.RESEND_API_KEY?.trim();
   const recipient = options.recipient ?? process.env.INTERVIEW_ADMIN_EMAIL?.trim();
   if (!key || !recipient) throw new Error("missing_mail_config");
-  const url = new URL(options.path, process.env.INTERVIEW_ADMIN_SITE_URL?.trim() || "https://read-me-two-black.vercel.app");
+  const url = new URL(options.path, process.env.INTERVIEW_ADMIN_SITE_URL?.trim() || productionSite);
   if (!["https:", "http:"].includes(url.protocol)) throw new Error("invalid_site_url");
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",

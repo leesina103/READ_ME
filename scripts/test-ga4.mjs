@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { visits } from "../supabase/functions/operations-worker/ga4.mjs";
 const { chromium } = createRequire(new URL("./server-monitor/package.json", import.meta.url))("playwright");
-const site = "https://read-me-two-black.vercel.app";
+const site = "https://readmebook.kr";
 const origin = process.argv.includes("--production") ? site : "http://localhost:3000";
 let profile;
 for (const [slug, source, content] of [
@@ -81,6 +81,14 @@ try {
   const commands = () => page.locator('iframe[title="방문 통계"]').evaluate(frame =>
     frame.contentWindow.dataLayer.filter(args => args.length).map(args => Array.from(args)));
   await page.goto("/?email=private-token");
+  if (origin === site) {
+    assert.equal(new URL(await page.locator('link[rel="canonical"]').getAttribute("href")).href, site + "/");
+    const xml = await (await fetch(site + "/sitemap.xml")).text();
+    const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
+    assert.ok(urls.length > 0 && urls.every(url => new URL(url).origin === site));
+    const robots = await (await fetch(site + "/robots.txt")).text();
+    assert.ok(robots.includes("Sitemap: " + site + "/sitemap.xml"));
+  }
   await consent("거절").waitFor();
   assert.equal(scripts, 0);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

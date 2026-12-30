@@ -1,4 +1,5 @@
 import "server-only";
+import { siteUrl } from "@/lib/siteUrl";
 import { applicationClient, takeQuota } from "@/lib/supabase/application";
 import { bookingManagementPath, formatInterviewTime } from "@/lib/interview/booking";
 
@@ -22,21 +23,8 @@ type SendInterviewConfirmationOptions = {
   applicationId: string;
 };
 
-function siteUrl() {
-  const configuredUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
-  if (configuredUrl) return configuredUrl;
-
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
-  }
-
-  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
-  return "http://localhost:3000";
-}
-
 export function buildInterviewConfirmationMessage({ name, startsAt, managementToken }: Omit<SendInterviewConfirmationOptions, "phone">) {
-  const baseUrl = siteUrl();
-  const interviewUrl = `${baseUrl}/interview`;
+  const interviewUrl = `${siteUrl}/interview`;
 
   return [
     "[READ ME] 인터뷰 예약이 완료되었습니다.",
@@ -46,10 +34,10 @@ export function buildInterviewConfirmationMessage({ name, startsAt, managementTo
     "",
     "인터뷰 준비와 READ ME에 관한 정보는 아래 페이지에서 확인해 주세요.",
     `- READ ME 인터뷰 안내: ${interviewUrl}`,
-    `- READ ME 홈페이지: ${baseUrl}`,
+    `- READ ME 홈페이지: ${siteUrl}`,
     "",
     "인터뷰 시작 전까지 아래 링크에서 일정을 변경하거나 취소할 수 있어요.",
-    `- 예약 변경·취소: ${baseUrl}${bookingManagementPath(managementToken)}`
+    `- 예약 변경·취소: ${siteUrl}${bookingManagementPath(managementToken)}`
   ].join("\n");
 }
 
@@ -60,7 +48,6 @@ export async function sendInterviewConfirmation(
   if (!webhookUrl) return "not_configured";
 
   const token = process.env.INTERVIEW_CONFIRMATION_WEBHOOK_TOKEN;
-  const baseUrl = siteUrl();
 
   try {
     return await sendWithinLimit(options.phone, webhookUrl, {
@@ -77,9 +64,9 @@ export async function sendInterviewConfirmation(
         message: {
           text: buildInterviewConfirmationMessage(options),
           links: [
-            { label: "READ ME 인터뷰 안내", url: `${baseUrl}/interview` },
-            { label: "예약 변경·취소", url: `${baseUrl}${bookingManagementPath(options.managementToken)}` },
-            { label: "READ ME 홈페이지", url: baseUrl }
+            { label: "READ ME 인터뷰 안내", url: `${siteUrl}/interview` },
+            { label: "예약 변경·취소", url: `${siteUrl}${bookingManagementPath(options.managementToken)}` },
+            { label: "READ ME 홈페이지", url: siteUrl }
           ]
         }
       })
@@ -98,7 +85,7 @@ export async function sendInterviewUpdate(options: SendInterviewConfirmationOpti
   if (!webhookUrl) return "not_configured";
   const token = process.env.INTERVIEW_CONFIRMATION_WEBHOOK_TOKEN;
   const cancelled = options.event === "cancelled";
-  const managementUrl = `${siteUrl()}${bookingManagementPath(options.managementToken)}`;
+  const managementUrl = `${siteUrl}${bookingManagementPath(options.managementToken)}`;
   try {
     return await sendWithinLimit(options.phone, webhookUrl, {
       method: "POST",

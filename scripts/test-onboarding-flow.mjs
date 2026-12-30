@@ -57,7 +57,13 @@ equal(calls.length, 0);
 
 const requests = [];
 const env = { RESEND_API_KEY: "test-key", INTERVIEW_ADMIN_EMAIL: "admin@example.test" };
+const urls = load("lib/siteUrl.ts", {}, { process: { env: { VERCEL_ENV: "production" } } });
+const { authCallbackUrl } = load("lib/auth/site-url.ts", { "@/lib/siteUrl": urls });
+for (const next of ["/onboarding", "/reset-password/new"]) {
+  equal(authCallbackUrl(next), "https://readmebook.kr/auth/callback?next=" + next);
+}
 const { sendInterviewAdminNotification: notify } = load("lib/interview/admin-notification.ts", {
+  "@/lib/siteUrl": urls,
   "server-only": {},
   "@/lib/interview/booking": { formatInterviewTime: (value) => value },
   "@/supabase/functions/operations-worker/email-html.mjs": await import("../supabase/functions/operations-worker/email-html.mjs"),
@@ -79,7 +85,7 @@ for (const request of requests) {
   equal(message.text.includes("예약자 이름: 테스트 예약자"), true);
   equal(message.text.includes("연락처: 010-0000-0000"), true);
   equal(message.text.includes(booking.startsAt), true);
-  equal(message.text.includes("/admin/interviews"), true);
+  equal(message.text.includes("https://readmebook.kr/admin/interviews"), true);
   equal(message.text.includes("/interview/apply/manage/"), false);
 }
 delete env.RESEND_API_KEY;
@@ -94,7 +100,7 @@ const mailGlobals = {
   process: { env }, AbortSignal, console: { error() {} },
   fetch: async (_url, init) => { guideRequests.push(init); return { ok: sendOk, status: sendOk ? 200 : 500 }; }
 };
-const mail = load('lib/admin-review-email.ts', { 'server-only': {} }, mailGlobals);
+const mail = load('lib/admin-review-email.ts', { 'server-only': {}, '@/lib/siteUrl': urls }, mailGlobals);
 const { sendGuideApprovalNotification: notifyGuide } = load('lib/guide/admin-notification.ts', {
   'server-only': {}, '@/lib/admin-review-email': mail
 }, mailGlobals);

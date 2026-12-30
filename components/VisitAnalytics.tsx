@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { themes } from "@/data/themes";
+import { productionSite, legacySite } from "@/lib/siteUrl";
 
-const site = "https://read-me-two-black.vercel.app";
 const id = "G-QTJ57HZ377";
 const preference = "readme.visitAnalytics";
 const paths = new Set(["/", "/about", "/meeting", "/interview", "/interview/apply", "/story", "/themes",
@@ -26,7 +26,7 @@ function campaign() {
     : referrer && aiSites.get(referrer.hostname.replace(/^www\./, ""));
   const profile = source === "ig" && content === "link_in_bio";
   return {
-    page_referrer: referrer && referrer.origin !== location.origin ? referrer.origin : "",
+    page_referrer: referrer && referrer.origin !== productionSite && referrer.origin !== legacySite ? referrer.origin : "",
     ...(ai ? { campaign_source: ai, campaign_medium: "referral" } : {
       ...(source && /^(instagram|everytime|naver|kakao|facebook|threads|zelok|google)$/.test(source) && { campaign_source: source }),
       ...(medium && /^(social|paid_social|organic|referral|email|cpc)$/.test(medium) && { campaign_medium: medium })
@@ -47,7 +47,7 @@ export function VisitAnalytics() {
   const enabled = choice === "yes" && paths.has(path);
 
   useEffect(() => {
-    if (location.origin !== site) return;
+    if (location.origin !== productionSite && location.origin !== legacySite) return;
     function read() {
       try { setChoice(localStorage.getItem(preference) || "ask"); }
       catch { setChoice("no"); }
@@ -91,13 +91,13 @@ export function VisitAnalytics() {
     if (!enabled || path !== location.pathname) return;
     const event = (name: string) => {
       if (location.pathname === path) tag.current?.("event", name, {
-        send_to: id, page_location: site + path, page_title: "READ ME " + path
+        send_to: id, page_location: location.origin + path, page_title: "READ ME " + path
       });
     };
     event("page_view");
     function click(e: MouseEvent) {
       const link = e.target instanceof Element && e.target.closest("a");
-      if (link && link.origin === site && link.pathname === "/interview/apply") event("interview_apply_click");
+      if (link && link.origin === location.origin && link.pathname === "/interview/apply") event("interview_apply_click");
     }
     function booked() {
       if (path === "/interview/apply") event("generate_lead");

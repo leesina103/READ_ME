@@ -1,5 +1,6 @@
 "use client";
 
+import { siteUrl } from "@/lib/siteUrl";
 import { useState } from "react";
 
 export function AdminLinkCopyButton({ path, label, messageBody }: { path: string; label: string; messageBody?: string }) {
@@ -9,7 +10,7 @@ export function AdminLinkCopyButton({ path, label, messageBody }: { path: string
 
   async function copy() {
     setPending(true);
-    const url = new URL(path, window.location.origin).href;
+    const url = new URL(path, siteUrl).href;
     const text = messageBody ? messageBody + "\n\n" + url : url;
     try {
       await navigator.clipboard.writeText(text);

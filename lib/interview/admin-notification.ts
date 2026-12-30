@@ -1,4 +1,5 @@
 import "server-only";
+import { productionSite } from "@/lib/siteUrl";
 import { formatInterviewTime } from "@/lib/interview/booking";
 import { emailHtml } from "@/supabase/functions/operations-worker/email-html.mjs";
 import { loadMessageTemplates, bookingMessages, needsConfirmation } from "@/supabase/functions/operations-worker/message-templates.mjs";
@@ -29,7 +30,7 @@ export async function sendInterviewAdminNotification(options: AdminNotificationO
     }[event];
     // 반복 변경도 알리되 동일 변경의 재요청은 중복 발송하지 않습니다.
     const eventVersion = "updatedAt" in options ? `-${options.updatedAt}` : "";
-    const baseUrl = process.env.INTERVIEW_ADMIN_SITE_URL?.trim() || "https://read-me-two-black.vercel.app";
+    const baseUrl = process.env.INTERVIEW_ADMIN_SITE_URL?.trim() || productionSite;
     const adminUrl = new URL("/admin/interviews", baseUrl);
     if (adminUrl.protocol !== "https:" && adminUrl.protocol !== "http:") throw new Error("invalid_site_url");
     const source = await loadMessageTemplates(process.env);
