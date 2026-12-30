@@ -11,7 +11,8 @@ import {
   Video,
   Wifi
 } from "lucide-react";
-import { currentMeeting } from "@/data/currentMeeting";
+import { FaqList } from "@/components/FaqList";
+import { currentMeeting, instagramUrl } from "@/data/currentMeeting";
 import { homeStories } from "@/data/stories";
 
 export const metadata: Metadata = {
@@ -75,12 +76,31 @@ const membershipBenefits = [
 ] as const;
 
 const faqs = [
-  ["인터뷰는 합격자를 가리는 시험인가요?", "아니요. READ ME가 지향하는 대화 방식과 참여자가 기대하는 경험이 서로 맞는지 확인하는 시간입니다."],
-  ["책을 많이 읽어야 하나요?", "독서량은 기준이 아닙니다. 한 문장을 오래 생각하고 자신의 언어로 나눌 마음이 있다면 충분합니다."],
-  ["무엇을 준비해야 하나요?", "따로 준비할 자료는 없습니다. 카메라와 마이크가 되는 조용한 곳에서 접속해 주시고, 위의 ‘이야기 나누기 전, 가볍게 떠올려볼 질문’ 세 가지만 한 번 읽고 생각해보시면 충분합니다."],
-  ["긴장해서 말을 잘 못하면 어떡하나요?", "운영진이 질문을 천천히 건넵니다. 잠시 생각한 뒤 답해도 되고, 답하기 어려운 질문은 건너뛸 수 있습니다."],
-  ["인터뷰 결과는 언제 알 수 있나요?", `운영진 논의 후 ${currentMeeting.interview.resultTiming} 안으로 문자로 안내합니다.`]
-] as const;
+  {
+    question: "인터뷰는 왜 하나요? 책을 많이 읽어야 하나요?",
+    answer: "책을 많이 읽지 않아도 괜찮아요. 어떤 독서모임을 기대하는지, 다른 사람들과 어떻게 대화하고 싶은지 이야기하며 READ ME의 진행 방식이 잘 맞을지 함께 살펴봐요."
+  },
+  {
+    question: "인터뷰는 어떻게 진행되나요? 준비할 게 있나요?",
+    answer: `온라인 화상으로 ${currentMeeting.interview.duration} 동안 진행해요. 따로 준비할 자료는 없어요. 이 페이지에 소개된 인터뷰 질문 세 가지를 가볍게 생각해 보세요. 조용한 곳에서 카메라와 마이크를 확인하고 예약 5분 전에 접속 링크를 열어 주세요.`
+  },
+  {
+    question: "긴장해서 말을 잘 못하면 어떡하나요?",
+    answer: "운영진이 질문을 천천히 건넬게요. 잠시 생각한 뒤 답해도 괜찮고, 답하기 어려운 질문은 건너뛸 수 있어요."
+  },
+  {
+    question: "예약한 인터뷰를 변경하거나 취소하려면 어떻게 하나요?",
+    answer: "인터뷰 시작 전까지 예약 완료 화면이나 문자로 받은 전용 링크에서 변경하거나 취소할 수 있어요. 링크를 못 찾거나 시작 시각이 지났다면 인스타그램 DM으로 문의해 주세요.",
+    href: instagramUrl,
+    linkLabel: "READ ME 인스타그램"
+  },
+  {
+    question: "인터뷰 결과는 언제 오나요? 예약하면 참여가 확정되나요?",
+    answer: `인터뷰 후 ${currentMeeting.interview.resultTiming} 안에 문자로 결과를 알려드려요. 인터뷰를 예약한 단계에서는 모임 참여가 확정되지 않아요. 참여 절차와 일정 선택 방법은 모집 안내에서 확인해 주세요.`,
+    href: "/meeting#faq",
+    linkLabel: "모집 안내 보기"
+  }
+];
 
 export default function InterviewPage() {
   return (
@@ -190,7 +210,7 @@ export default function InterviewPage() {
       <section className="section faq-section">
         <div className="section-shell faq-layout">
           <div><p className="eyebrow">FAQ</p><h2>인터뷰 전에<br />궁금한 것들</h2><p>정답을 준비하지 않아도 괜찮습니다.<br />궁금한 점이 남으면 인스타그램 DM으로 편하게 알려주세요.</p><a href="#contact" className="text-link">문의하기 <ArrowRight size={14}/></a></div>
-          <div className="faq-list">{faqs.map(([question, answer], index) => <details key={question}><summary><span>{String(index + 1).padStart(2, "0")}</span>{question}<i>+</i></summary><p>{answer}</p></details>)}</div>
+          <FaqList items={faqs} />
         </div>
       </section>
 

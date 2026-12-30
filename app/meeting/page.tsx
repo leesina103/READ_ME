@@ -19,24 +19,32 @@ export const metadata: Metadata = {
   alternates: { canonical: "/meeting" }
 };
 
-const faqs = [
+const meetingFaqs = (sessionDuration: string) => [
   {
-    question: "한 그룹에는 몇 명이 함께하나요?",
-    answer: `오프라인 토의는 ${currentMeeting.schedule.groupSize}씩 소규모 그룹으로 진행합니다.`
+    question: "몇 명이 함께하나요? 매번 같은 사람들과 만나나요?",
+    answer: `오프라인에서는 ${currentMeeting.schedule.groupSize}이 한 그룹으로 ${currentMeeting.schedule.duration} 동안 같은 멤버들과 만나요. 온라인 토크방에서는 같은 기수의 다른 그룹 멤버들과도 글을 나눌 수 있어요.`
   },
   {
-    question: "한 기수 동안 같은 사람들과 토의하나요?",
-    answer: <>네. 한 기수 동안 같은 멤버들과 정해진 요일과 시간에 만납니다. 여러 번 만나며 서로 익숙해지고, 자신의 생각도 조금 더 편하게 이야기할 수 있도록 하기 위해서입니다.<br />온라인 토크방에서는 다른 그룹을 포함해 같은 기수 멤버들의 생각도 함께 읽고 나눕니다.</>
+    question: "서울 어디에서, 얼마나 자주 만나나요?",
+    answer: `서울에서 ${currentMeeting.schedule.cadence}로 총 ${currentMeeting.schedule.offlineSessions} 만나고, 한 번에 ${sessionDuration}씩 토의해요. 이번 기수의 모임 지역과 요일, 시간은 확정되는 대로 모집 정보에 안내해요.`,
+    href: "/meeting#schedule",
+    linkLabel: "모임 시간·지역 확인"
   },
   {
-    question: "모임 요일과 시간은 어떻게 정하나요? 매주 신청해야 하나요?",
-    answer: "입금 확인 후 받은 가입 신청서에서 참여하기 편한 요일과 시간을 선택합니다. 운영자가 확인한 뒤 모임이 확정됩니다. 한 번 정한 요일과 시간으로 기수 동안 격주로 만나므로, 매주 다시 신청하지 않아도 됩니다."
+    question: "유료 모임인가요? 회비는 언제 알 수 있나요?",
+    answer: "네, 유료 모임이에요. 처음 참여하시는 분은 먼저 인터뷰를 예약해 주세요. 인터뷰를 마친 뒤 회비를 안내받고 참여 여부를 결정하시면 돼요.",
+    href: "/interview",
+    linkLabel: "인터뷰 안내 보기"
   },
   {
-    question: "온라인 프로그램은 어떻게 진행되나요?",
-    answer: <>READ ME 웹사이트의 토크방에서 진행됩니다. 모임 전에는 책을 읽고 떠오른 생각을 사전 질문에 적습니다.<br />오프라인 토의 후에는 READ ME에서 제공하는 질문을 따라 생각을 정리하고, 토의에서 만난 새로운 관점을 일상에 적용해 본 경험을 남깁니다. 같은 기수 멤버들의 답변도 함께 읽으며 생각을 나눕니다.</>,
+    question: "참여할 요일은 언제 고르나요? 매번 신청해야 하나요?",
+    answer: "입금 확인 후 받는 가입 신청서에서 원하는 요일과 시간을 선택해요. 운영자가 확인하면 일정이 확정돼요. 한 기수 동안 같은 요일과 시간에 만나므로 매번 신청할 필요는 없어요."
+  },
+  {
+    question: "책은 몇 권 읽고, 모임 전후에는 무엇을 하나요?",
+    answer: `${currentMeeting.schedule.duration} 동안 2주에 한 권씩 총 ${currentMeeting.sessions.length}권을 읽어요. 모임 전에는 웹사이트 토크방에 사전 질문에 대한 답을 적어요. 모임 후에는 대화에서 얻은 생각을 일상에서 실천하고, 그 경험을 기록해 서로 읽어요.`,
     href: "/meeting#program-guide",
-    linkLabel: "모임 진행 방식 자세히 보기"
+    linkLabel: "진행 방식 자세히 보기"
   }
 ];
 
@@ -155,7 +163,7 @@ export default async function MeetingPage({ searchParams }: { searchParams: Prom
             <h2>참여하기 전에<br />궁금한 것들</h2>
             <p>함께하는 인원부터 모임 일정과 온라인 활동까지, 참여 전에 궁금한 내용을 안내합니다.</p>
           </div>
-          <FaqList items={faqs} />
+          <FaqList items={meetingFaqs(schedule.duration)} />
         </div>
       </section>
 

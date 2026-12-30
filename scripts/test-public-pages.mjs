@@ -65,6 +65,29 @@ try {
   assert.equal(image.status(),200);
   assert.equal(image.headers()["content-type"],"image/jpeg");
   console.log("사이트맵 12개 주소, 검색 제외, 초대장 이미지 응답 통과");
+  for (const [path, count] of [["/", 4], ["/meeting", 5], ["/interview", 5]]) {
+    await page.goto(path, { waitUntil: "domcontentloaded", timeout: 30000 });
+    const items = page.locator("main .faq-list details");
+    assert.equal(await items.count(), count, path);
+    if (path === "/") {
+      for (const question of ["독서모임이 처음인데 괜찮나요?", "혼자 참여해도 괜찮나요?"]) {
+        assert.equal(await items.locator("summary").filter({ hasText: question }).count(), 1);
+      }
+    }
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 850 });
+      for (const item of await items.all()) {
+        const summary = item.locator("summary");
+        await summary.click();
+        assert.ok(await item.locator("p").isVisible(), path);
+        assert.ok(await item.locator("p").evaluate(el => el.scrollWidth <= el.clientWidth), path);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path);
+        await summary.click();
+        assert.ok(await item.locator("p").isHidden(), path);
+      }
+    }
+    console.log(path, count, "개 FAQ 열기·닫기와 가로 넘침 검사 통과");
+  }
   for (const width of [1280,820,430,360,320]) {
     await page.setViewportSize({ width, height: 850 });
     await page.goto("/about");
