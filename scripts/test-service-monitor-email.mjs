@@ -29,6 +29,7 @@ try {
   assert.equal((await sendReport({ dir, now, env, fetcher })).status, 'accepted');
   assert.equal((await sendReport({ dir, now, env, fetcher })).status, 'skipped_already_sent');
   assert.equal(requests.length, 1);
+  assert.equal(JSON.parse(requests[0].options.body).reply_to, 'readmebook.kr@gmail.com');
   assert.match(requests[0].options.headers['Idempotency-Key'], /2026-11-03$/);
   const record = await readFile(join(dir, 'email-2026-11-03.json'), 'utf8');
   assert.ok(!record.includes(env.MONITOR_RESEND_API_KEY) && !record.includes(env.MONITOR_MAIL_TO));

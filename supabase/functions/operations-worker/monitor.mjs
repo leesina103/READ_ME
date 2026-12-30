@@ -75,7 +75,7 @@ export async function monitor(env, input, fetcher = fetch) {
   const limited = Object.values(result.checks || {}).some(value => ['no_slots', 'weeks_locked'].includes(value));
   const summary = input.status === 'passed' && limited ? '일부 확인' : labels[input.status];
   const payload = prior?.payload || {
-    from: env.OPS_MAIL_FROM, to: [env.OPS_MAIL_TO],
+    from: env.OPS_MAIL_FROM, reply_to: 'readmebook.kr@gmail.com', to: [env.OPS_MAIL_TO],
     subject: '[READ ME] ' + day + ' 웹페이지 기능 점검 · ' + summary,
     text: emailBody(failures.length ? '실패 원인\n' + failures.join('\n') :
       needsAction ? '실패하거나 실행하지 못한 단계를 확인해 주세요.' : '아래에서 단계별 결과를 확인하세요.',

@@ -66,7 +66,8 @@ export async function sendInterviewAdminNotification(options: AdminNotificationO
         "Idempotency-Key": `interview-admin-${event}-${applicationId}${eventVersion}`
       },
       body: JSON.stringify({
-        from: process.env.INTERVIEW_ADMIN_EMAIL_FROM?.trim() || "READ ME <onboarding@resend.dev>",
+        from: process.env.INTERVIEW_ADMIN_EMAIL_FROM?.trim() || "READ ME <notifications@readmebook.kr>",
+        reply_to: "readmebook.kr@gmail.com",
         to: [recipient],
         subject: `[READ ME] ${content.subject}`,
         text: mailText,

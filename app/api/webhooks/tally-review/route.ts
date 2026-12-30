@@ -55,7 +55,8 @@ export async function POST(request: Request) {
         "Idempotency-Key": `review-${createHash("sha256").update(`${FORM_ID}:${data.submissionId}`).digest("hex")}`
       },
       body: JSON.stringify({
-        from: process.env.INTERVIEW_ADMIN_EMAIL_FROM?.trim() || "READ ME <onboarding@resend.dev>",
+        from: process.env.INTERVIEW_ADMIN_EMAIL_FROM?.trim() || "READ ME <notifications@readmebook.kr>",
+        reply_to: "readmebook.kr@gmail.com",
         to: [recipient], subject: `[READ ME] ${cohortLabel} · ${kind} 후기 접수`,
         text: ["새 후기가 제출됐습니다.", `기수: ${cohortLabel}`, `후기: ${midpoint ? "중간 후기" : kind}`,
           `제출 시각: ${submittedAt} (한국 시간)`, "", "후기 확인:", destination, "",

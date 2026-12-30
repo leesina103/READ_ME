@@ -31,6 +31,8 @@ for (const [event, session, period, title, label] of [
     method: "POST", body, headers: { "tally-signature": signature }
   }));
   assert.equal(response.status, 200);
+  assert.equal(mail.from, "READ ME <notifications@readmebook.kr>");
+  assert.equal(mail.reply_to, "readmebook.kr@gmail.com");
   assert.deepEqual(mail.to, ["admin@example.test"]);
   assert.equal(mail.subject, `[READ ME] 1기 · ${title} 후기 접수`);
   assert.ok(mail.text.split("\n").includes(`후기: ${label}`));

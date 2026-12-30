@@ -25,7 +25,8 @@ export async function sendAdminReviewEmail(options: {
       ...(options.idempotencyKey && { "Idempotency-Key": options.idempotencyKey })
     },
     body: JSON.stringify({
-      from: process.env.INTERVIEW_ADMIN_EMAIL_FROM?.trim() || "READ ME <onboarding@resend.dev>",
+      from: process.env.INTERVIEW_ADMIN_EMAIL_FROM?.trim() || "READ ME <notifications@readmebook.kr>",
+      reply_to: "readmebook.kr@gmail.com",
       to: [recipient],
       subject: `[READ ME] ${options.subject.replace(/[\r\n]/g, " ")}`,
       text: [options.message, ...options.details, "", options.linkLabel, url.href].join("\n"),

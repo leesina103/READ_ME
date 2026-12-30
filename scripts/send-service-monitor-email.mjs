@@ -71,7 +71,7 @@ export async function sendReport({ env = process.env, now = new Date(), fetcher 
     if (dryRun) return { status: 'preview', ...summary };
     const key = env.MONITOR_RESEND_API_KEY?.trim();
     const recipient = env.MONITOR_MAIL_TO?.trim();
-    const sender = env.MONITOR_MAIL_FROM?.trim() || 'READ ME <onboarding@resend.dev>';
+    const sender = env.MONITOR_MAIL_FROM?.trim() || 'READ ME <notifications@readmebook.kr>';
     if (!key || !recipient) return record({ status: 'waiting', reason: '메일 발송 키 또는 수신 주소 설정 필요' });
     if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(recipient) || /[\r\n]/.test(sender)) return record({ status: 'waiting', reason: '메일 주소 형식 확인 필요' });
     // 동일 날짜 재시도는 본문과 수신자가 같아야 합니다. 주소 대신 해시만 보관합니다.
@@ -83,7 +83,7 @@ export async function sendReport({ env = process.env, now = new Date(), fetcher 
       const response = await fetcher('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Idempotency-Key': `readme-service-monitor-${day}` },
-        body: JSON.stringify({ from: sender, to: [recipient], ...summary }),
+        body: JSON.stringify({ from: sender, reply_to: 'readmebook.kr@gmail.com', to: [recipient], ...summary }),
         signal: AbortSignal.timeout(20000)
       });
       if (!response.ok) {
