@@ -7,7 +7,7 @@ export const MEMBERS = '1c730ca8-2d4a-45ff-bc4e-5f332bd86ff7';
 export const isDailyRecipient = name => !['이신아', '시나'].includes(name?.trim());
 export const webJoined = props => (props?.['웹 가입 완료 (6번 후)'] ?? props?.['웹 가입 완료'])?.checkbox === true;
 export const isFormCheck = stage => /^(?:\d+기\s*)?가입 신청서 제출(?: 여부)? 확인$/.test(stage?.trim());
-export const SITE = 'https://read-me-two-black.vercel.app';
+export const SITE = 'https://readmebook.kr';
 export const koreanDay = value => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date(value));
 export const when = value => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 export const text = value => ({ rich_text: [{ text: { content: String(value).slice(0, 1900) } }] });

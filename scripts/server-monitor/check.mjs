@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 export async function checkBrowser(page, env, checks, failures = {}) {
-  const site = 'https://read-me-two-black.vercel.app';
+  const site = 'https://readmebook.kr';
   page.setDefaultTimeout(15000);
   const guide = page.getByRole('dialog', { name: '푸시 알림 안내', exact: true });
   let step;
