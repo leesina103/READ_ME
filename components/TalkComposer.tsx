@@ -14,6 +14,7 @@ type TalkComposerProps = {
   question: number;
   initialContent: string;
   hasAnswer: boolean;
+  staffView: boolean;
   children?: React.ReactNode;
   onExampleSubmit?: (content: string) => void;
 };
@@ -32,7 +33,7 @@ export function TalkComposer({ children, ...props }: TalkComposerProps) {
   return <AnswerForm {...props} close={() => setEditing(false)} />;
 }
 
-function AnswerForm({ cohortNumber, week, question, initialContent, hasAnswer, onExampleSubmit, close }: TalkComposerProps & { close: () => void }) {
+function AnswerForm({ cohortNumber, week, question, initialContent, hasAnswer, staffView, onExampleSubmit, close }: TalkComposerProps & { close: () => void }) {
   const [draft, setDraft] = useState(initialContent);
   const dialog = useRef<HTMLDialogElement>(null);
   const deleting = hasAnswer && !draft.trim();
@@ -99,7 +100,7 @@ function AnswerForm({ cohortNumber, week, question, initialContent, hasAnswer, o
           className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--line)] bg-[var(--paper)] p-6 text-left text-[var(--ink)] backdrop:bg-[var(--ink)]/40">
           <h2 id={inputId + "-title"} className="text-xl font-semibold">{onExampleSubmit ? "예시 답변을 삭제할까요?" : "답변을 삭제할까요?"}</h2>
           <p id={inputId + "-description"} className="mt-3 break-keep text-sm leading-7">
-            {onExampleSubmit ? "작성한 예시 답변만 지워져요." : "삭제한 답변은 복구할 수 없고, 이 질문의 동료 답변도 다시 잠겨요."}
+            {onExampleSubmit ? "작성한 예시 답변만 지워져요." : staffView ? "삭제한 답변은 복구할 수 없어요." : "삭제한 답변은 복구할 수 없고, 이 질문의 동료 답변도 다시 잠겨요."}
           </p>
           <div className="mt-6 flex justify-end gap-3">
             <button type="button" className="button" onClick={() => dialog.current?.close()}>취소</button>

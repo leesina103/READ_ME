@@ -81,7 +81,7 @@ export default async function TalkPage({ params, searchParams }: TalkPageProps) 
   const questionTitle = selected === null ? undefined : questionNotes(cohortNumber, week)?.[selected - 1]?.title;
   const rows = answers.data ?? [];
   const mine = new Set(rows.filter(answer => answer.user_id === user.id).map(answer => answer.question_number));
-  const staffReader = staffView && !isCurrentCohort;
+  const staffReader = isAdmin || (staffView && !isCurrentCohort);
   let lockedPeerCount = 0;
   if (selected !== null && !isExample && !staffReader && !mine.has(selected)) {
     const { data, error } = await supabase.rpc("talk_question_peer_count", {

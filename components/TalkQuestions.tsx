@@ -45,7 +45,7 @@ export function TalkQuestions({ cohortNumber, week, questions, answers, previewN
   const canRead = Boolean(own) || (staffView && !example);
   const composer = question && (example || !readOnly) && (
     <TalkComposer key={`${question.question_number}-${reset}-${Boolean(own)}`} cohortNumber={cohortNumber} week={week}
-      question={question.question_number} initialContent={own || ""} hasAnswer={Boolean(own)}
+      question={question.question_number} initialContent={own || ""} hasAnswer={Boolean(own)} staffView={staffView}
       onExampleSubmit={example ? content => setExamples(prev => ({ ...prev, [question.question_number]: content })) : undefined}>
       {own && <TalkAnswer name={myAnswer?.name ?? previewName} savedAt={myAnswer?.savedAt} content={own} mine />}
     </TalkComposer>
@@ -78,7 +78,7 @@ export function TalkQuestions({ cohortNumber, week, questions, answers, previewN
                 {done && <Check size={12} aria-hidden="true" />}
                 {done ? "작성 완료" : "미작성"}
               </span>
-              {done && !firstWeek && <small className="text-[var(--muted)]">동료 답변 {count}개</small>}
+              {(done || (staffView && !example)) && !firstWeek && <small className="text-[var(--muted)]">동료 답변 {count}개</small>}
             </span></span>
           <ArrowRight size={16} aria-hidden="true" className="mt-1 shrink-0" />
         </Link>;
