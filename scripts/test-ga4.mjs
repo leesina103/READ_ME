@@ -2,8 +2,40 @@
 // --tag는 실제 Google 태그를 불러온다. 통계 요청은 브라우저 안에서만 검사한다.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { visits } from "../supabase/functions/operations-worker/ga4.mjs";
 const { chromium } = createRequire(new URL("./server-monitor/package.json", import.meta.url))("playwright");
 const site = "https://read-me-two-black.vercel.app";
+const origin = process.argv.includes("--production") ? site : "http://localhost:3000";
+let profile;
+for (const [slug, source, content] of [
+  ["ig","instagram","bio"], ["story1","instagram","story1"], ["et","everytime","post1"],
+  ["nv","naver","post1"], ...["kakao","threads","facebook","zelok"].map(s => [s === "facebook" ? "fb" : s,s,"post1"])
+]) {
+  const res = await fetch(origin + "/" + slug + "?utm_source=ig&name=private-token", {redirect:"manual"});
+  assert.equal(res.status, 307, slug);
+  const target = new URL(res.headers.get("location"), origin);
+  assert.equal(target.pathname, "/meeting");
+  assert.equal(target.origin, origin);
+  if (slug === "ig") profile = target.pathname + target.search;
+  assert.deepEqual([...target.searchParams], [["utm_source",source],["utm_medium","social"],["utm_campaign","cohort2"],["utm_content",content]]);
+}
+console.log("홍보 링크 8개 연결과 추가 매개변수 제외 검증 통과");
+const aiSources = [["chatgpt.com","ChatGPT"],["claude.ai","Claude"],["gemini.google.com","Gemini"],
+  ["www.perplexity.ai","Perplexity"],["copilot.microsoft.com","Copilot"]];
+const reports = await visits("2027-08-01", {OPS_GA4_REFRESH_TOKEN:"test"}, async (url, options) => {
+  if (url.endsWith("/token")) return Response.json({access_token:"test",scope:"https://www.googleapis.com/auth/analytics.readonly"});
+  const { requests } = JSON.parse(options.body);
+  const totals = {rows:[{metricValues:[{value:"5"},{value:"5"},{value:"5"}]}]};
+  if (!requests[0].dimensions) return Response.json({reports:[totals,totals,{},{}]});
+  const channels = {metricHeaders:[{}],rowCount:5,rows:aiSources.map(([value]) => ({
+    dimensionValues:[{value},{value:"(not set)"}],metricValues:[{value:"1"}]
+  }))};
+  const empty = {metricHeaders:[{}],rowCount:0};
+  return Response.json({reports:[channels,channels,empty,empty]});
+});
+for (const summary of [reports.weekly,reports.monthly]) {
+  for (const [,label] of aiSources) assert.ok(summary.includes("AI · " + label + " · 1 / 0 / 0"),label);
+}
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage({ baseURL: site, viewport: { width: 375, height: 812 } });
@@ -14,13 +46,14 @@ try {
   const liveTag = process.argv.includes("--tag");
   const hits = [];
   let scripts = 0, attempts = 0;
-  // 공개 호스트는 로컬 서버로만 연결한다. 예약 저장과 통계 전송은 모두 가로챈다.
+  // 운영 검증에서도 예약 저장과 통계 전송은 모두 가로챈다.
   await page.route("**/*", async route => {
     const request = route.request();
     const url = new URL(request.url());
     if (url.origin === site) {
       if (request.method() === "GET") {
-        const response = await route.fetch({ url: "http://localhost:3000" + url.pathname + url.search, maxRedirects: 0, timeout: 60000 });
+        if (url.pathname.includes("/manage/private-token") && request.headers()["next-router-prefetch"]) return route.abort();
+        const response = await route.fetch({ url: origin + url.pathname + url.search, maxRedirects: 0, timeout: 60000 });
         return route.fulfill({ response });
       }
       if (url.pathname === "/interview/apply" && request.headers()["next-action"]) {
@@ -31,7 +64,7 @@ try {
     }
     if (url.hostname === "www.googletagmanager.com" && url.pathname === "/gtag/js") {
       scripts++;
-      if (liveTag) {
+      if (liveTag && scripts === 1) {
         const script = await fetch("https://www.googletagmanager.com/gtag/js?id=G-QTJ57HZ377");
         assert.ok(script.ok);
         return route.fulfill({ contentType: "text/javascript", body: await script.text() + ";window.loadedForTest=true;" });
@@ -55,7 +88,8 @@ try {
   await page.reload();
   await consent("방문 분석 설정").click();
   assert.equal(scripts, 0);
-  await page.goto("/meeting?utm_source=instagram&utm_medium=social&utm_campaign=cohort2&utm_content=post3&name=private-token");
+  // 브라우저가 리디렉션 후 로컬 요청 가로채기를 벗어나지 않도록 실제 응답의 목적지를 연다.
+  await page.goto(origin === site ? "/ig?utm_source=ig&name=private-token" : profile);
   await consent("방문 분석 설정").click();
   await consent("동의").click();
   await page.waitForFunction(() => document.querySelector('iframe[title="방문 통계"]')?.contentWindow.loadedForTest);
@@ -63,7 +97,8 @@ try {
   const config = initial.find(c => c[0] === "config");
   assert.equal(config[1], "G-QTJ57HZ377");
   assert.equal(config[2].campaign_source, "instagram");
-  assert.equal(config[2].campaign_content, "post3");
+  assert.equal(config[2].campaign_content, "bio");
+  assert.equal(config[2].campaign_name, "cohort2");
   assert.equal(config[2].send_page_view, false);
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.locator('a[href="/interview/apply"]:visible').first().click();
@@ -107,7 +142,24 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   assert(!(await page.context().cookies()).some(cookie => cookie.name.startsWith("readme_ga")));
   assert.equal(scripts, 2);
+  await page.evaluate(() => localStorage.setItem("readme.visitAnalytics", "yes"));
+  for (const [domain, expected] of [...aiSources,["chatgpt.com.example.org",undefined]]) {
+    await page.goto("/meeting", { referer: "https://" + domain + "/private-token" });
+    await page.waitForFunction(() => document.querySelector('iframe[title="방문 통계"]')?.contentWindow.loadedForTest);
+    const settings = (await commands()).find(c => c[0] === "config")[2];
+    assert.equal(settings.campaign_source, expected?.toLowerCase(), domain);
+    assert.doesNotMatch(JSON.stringify(settings), /private-token/);
+  }
+  for (const [params, expected] of [["utm_source=chatgpt.com","chatgpt"],["utm_source=ig&utm_content=link_in_bio","instagram"],["",""]]) {
+    await page.goto("/?" + params);
+    await page.waitForFunction(() => document.querySelector('iframe[title="방문 통계"]')?.contentWindow.loadedForTest);
+    const settings = (await commands()).find(c => c[0] === "config")[2];
+    assert.equal(settings.campaign_source ?? "", expected);
+    assert.equal(settings.campaign_name, undefined);
+  }
+  console.log("AI 출처 5개, 프로필 기본 링크, 출처 없는 방문 구분 통과");
   console.log("동의·거절·철회, 유입, 조회·클릭·예약 실패와 성공, 보호 경로 제외 검증 통과");
 } finally {
+  await browser.contexts()[0]?.pages()[0]?.unrouteAll({behavior:"wait"});
   await browser.close();
 }

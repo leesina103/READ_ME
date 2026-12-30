@@ -10,17 +10,28 @@ const preference = "readme.visitAnalytics";
 const paths = new Set(["/", "/about", "/meeting", "/interview", "/interview/apply", "/story", "/themes",
   ...themes.map(theme => "/themes/" + theme.slug)]);
 
+const aiSites = new Map([
+  ["chatgpt.com", "chatgpt"], ["chat.openai.com", "chatgpt"], ["claude.ai", "claude"],
+  ["gemini.google.com", "gemini"], ["perplexity.ai", "perplexity"], ["copilot.microsoft.com", "copilot"]
+]);
+
 function campaign() {
   const params = new URLSearchParams(location.search);
-  const source = params.get("utm_source")?.toLowerCase();
+  const source = params.get("utm_source")?.toLowerCase().replace(/^www\./, "");
   const medium = params.get("utm_medium")?.toLowerCase();
   const name = params.get("utm_campaign");
   const content = params.get("utm_content");
   const referrer = document.referrer && new URL(document.referrer);
+  const ai = source ? aiSites.get(source) ?? [...aiSites.values()].find(value => value === source)
+    : referrer && aiSites.get(referrer.hostname.replace(/^www\./, ""));
+  const profile = source === "ig" && content === "link_in_bio";
   return {
     page_referrer: referrer && referrer.origin !== location.origin ? referrer.origin : "",
-    ...(source && /^(instagram|everytime|naver|kakao|facebook|threads|zelok|google)$/.test(source) && { campaign_source: source }),
-    ...(medium && /^(social|paid_social|organic|referral|email|cpc)$/.test(medium) && { campaign_medium: medium }),
+    ...(ai ? { campaign_source: ai, campaign_medium: "referral" } : {
+      ...(source && /^(instagram|everytime|naver|kakao|facebook|threads|zelok|google)$/.test(source) && { campaign_source: source }),
+      ...(medium && /^(social|paid_social|organic|referral|email|cpc)$/.test(medium) && { campaign_medium: medium })
+    }),
+    ...(profile && { campaign_source: "instagram", campaign_content: "bio" }),
     ...(name && /^cohort[0-9]{1,3}$/.test(name) && { campaign_name: name }),
     ...(content && /^(post|reel|story|bio|card)[0-9]{0,4}$/.test(content) && { campaign_content: content })
   };
