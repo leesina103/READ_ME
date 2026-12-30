@@ -12,8 +12,8 @@ import { recruitmentSchedule } from "@/lib/membership/recruitmentSchedule";
 import { recruitmentOpen } from "@/lib/supabase/header-state";
 
 export const metadata: Metadata = {
-  title: currentMeeting.meetingTitle,
-  description: `READ ME ${currentMeeting.nextCohort} 모집 정보와 ${currentMeeting.schedule.duration} 동안 함께 읽고 나눌 네 번의 이야기를 안내합니다.`,
+  title: `독서모임 ${currentMeeting.meetingTitle} · 주제 ‘${recruitmentTheme.name}’`,
+  description: `리드미 ${currentMeeting.nextCohort}는 ‘${recruitmentTheme.name}’를 주제로 ${currentMeeting.schedule.duration} 동안 책 네 권을 읽습니다. ${currentMeeting.schedule.groupSize}이 ${currentMeeting.schedule.cadence}로 만나 대화하고 온라인으로 실천 기록을 나눕니다. 선정 도서와 모임 일정, 인터뷰 신청 방법을 확인하세요.`,
   alternates: { canonical: "/meeting" }
 };
 
