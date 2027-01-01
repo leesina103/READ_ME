@@ -9,6 +9,7 @@ import {
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { applicationClient, takeQuota } from "@/lib/supabase/application";
 import { bookingManagementPath } from "@/lib/interview/booking";
+import { interviewAgeError } from "@/lib/interview/age";
 import { sendInterviewAdminNotification } from "@/lib/interview/admin-notification";
 
 export type InterviewApplicationState = {
@@ -28,6 +29,9 @@ export async function submitInterviewApplicationAction(
   _previousState: InterviewApplicationState,
   formData: FormData
 ): Promise<InterviewApplicationState> {
+  const ageError = interviewAgeError(textValue(formData, "birthYear"));
+  if (ageError) return { status: "error", message: ageError };
+
   const slotId = Number(textValue(formData, "slotId"));
   const name = textValue(formData, "name");
   const phone = textValue(formData, "phone").replace(/[^0-9]/g, "");

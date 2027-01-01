@@ -111,6 +111,7 @@ try {
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.locator('a[href="/interview/apply"]:visible').first().click();
   await page.waitForURL(site + "/interview/apply");
+  await page.locator('input[name="birthYear"]').fill("1998");
   await page.locator('input[name="name"]').fill("가상테스트");
   await page.locator('input[name="phone"]').fill("01000000000");
   await page.locator('input[name="privacyConsent"]').check();

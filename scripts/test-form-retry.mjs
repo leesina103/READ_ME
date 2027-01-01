@@ -25,6 +25,7 @@ let schedules = [], scheduleRequests;
 let deleted, deleteRequests;
 // node scripts/test-form-retry.mjs --reapply 로 재참여 흐름만 확인합니다.
 const approvalOnly = process.argv.includes("--approval");
+const interviewOnly = process.argv.includes("--interview");
 // node scripts/test-form-retry.mjs --reapply-login 으로 입금 확인 전후의 로그인 이동만 검증합니다.
 const loginOnly = process.argv.includes("--reapply-login");
 const feeOnly = process.argv.includes("--fee");
@@ -151,7 +152,7 @@ const api = createServer(async (req, res) => {
         if (!payment) return send(signup ? [signup] : []);
       }
       if (path === "my_reapply") return send(!reapply ? { state:"confirmed", cohort:"2기" } :
-        payment ? { ...payment, defaults:missingDetails ? {name:"검증 회원"} : {name:"검증 회원",phone:"01011112222",birthYear:1990}, state: application?.status ?? (payment.confirmed_at ? (scheduleReady ? "confirmed" : "scheduling") : "waiting") } :
+        payment ? { ...payment, defaults:missingDetails ? {name:"검증 회원"} : {name:"검증 회원",phone:"01011112222",birthYear:1970}, state: application?.status ?? (payment.confirmed_at ? (scheduleReady ? "confirmed" : "scheduling") : "waiting") } :
         invitationTerms() ? { ...invitationTerms(), signed_at:signup?.signed_at, phone:"01012345678", state:"open", name:"검증 회원" } : null);
       if (path === "report_reapply" || path === "report_guest_payment") {
         if(path==="report_reapply") assert.ok(signup);
@@ -297,7 +298,7 @@ const api = createServer(async (req, res) => {
             assert.equal(data.p_user,user.id);
             assert.equal(data.p_referral_sources,null);
             assert.equal(data.p_name,"검증 회원");
-            assert.equal(data.p_birth_year,1990);
+            assert.equal(data.p_birth_year,1970);
             assert.equal(data.p_phone,"01012345678");
           }
           application = { id:2, status:"pending", cohort:"2기", active_cohort:payment.source==="신규" ? null : "1기", returning_member:payment.source!=="신규",
@@ -318,7 +319,7 @@ try {
   api.listen(0, "127.0.0.1");
   await once(api, "listening");
   next = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-H", "127.0.0.1", "-p", "3000"], {
-    env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:" + api.address().port,
+    env: { ...process.env, NEXT_PUBLIC_SITE_URL: site, NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:" + api.address().port,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local-test", RESEND_API_KEY: "", INTERVIEW_ADMIN_EMAIL: "",
       SUPABASE_SECRET_KEY: "local-secret", VERCEL: "", INTERVIEW_CONFIRMATION_WEBHOOK_URL: "http://127.0.0.1:" + api.address().port + "/test-webhook", INTERVIEW_CONFIRMATION_WEBHOOK_TOKEN: "" },
     stdio: ["ignore", "pipe", "inherit"]
@@ -579,6 +580,7 @@ try {
         assert.doesNotMatch(await page.locator(".interview-apply-note").innerText(),/기존 회원|재참여/);
         await page.locator('[name="slotChoice"]').first().locator("..").click();
         await fill("name","신규 회원");
+        await fill("birthYear","1998");
         await fill("phone","01000000000");
         await page.locator("[name=privacyConsent]").check();
         const reserve = page.locator('main form button[type="submit"]');
@@ -635,6 +637,7 @@ try {
         assert.equal(page.url(),site+"/interview/apply");
         assert.doesNotMatch(await page.locator(".interview-apply-note").innerText(),/기존 회원|재참여/);
         await page.getByText(/기존 회원은 인터뷰 없이 참여할 수 있어/).waitFor();
+        assert.equal(await page.locator("[name=birthYear]").count(),0);
         assert.ok(await page.getByRole("button",{name:"이 일정으로 예약하기"}).isDisabled());
         await go("/membership");
         await page.getByRole("heading", {name:"함께 읽은 다음의 이야기"}).waitFor();
@@ -737,9 +740,9 @@ try {
         assert.equal(await field("email").isEditable(),false);
         assert.equal(await field("referralSources").count(),0);
         assert.equal(await field("phone").inputValue(),missingDetails ? "" : "01011112222");
-        assert.equal(await field("birthYear").inputValue(),missingDetails ? "" : "1990");
+        assert.equal(await field("birthYear").inputValue(),missingDetails ? "" : "1970");
         assert.equal(await field("birthYear").isEditable(),missingDetails);
-        if (missingDetails) await fill("birthYear","1990");
+        if (missingDetails) await fill("birthYear","1970");
         await fill("phone","01012345678");
         await page.locator("[name=privacyConsent]").check();
         await click("가입 신청서 보내기");
@@ -878,6 +881,7 @@ try {
       assert.equal(saved.length, 0);
     }
     for (const path of ["/membership/community/new?category=writing", "/membership/community/1/edit", "/membership/apply/1", "/membership/apply/2", "/interview/apply"]) {
+      if (interviewOnly && path !== "/interview/apply") continue;
       saved = [];
       failSave = true;
       if (path.endsWith("/2")) {
@@ -888,7 +892,11 @@ try {
           await page.goto("about:blank");
           await page.context().clearCookies();
         }
-        await page.goto(site + path);
+        if (path === "/interview/apply") {
+          await page.goto(site + "/interview");
+          await page.locator('main a[href="/interview/apply"]').first().click();
+          await page.waitForURL(site + path);
+        } else await page.goto(site + path);
       }
       console.log(width, path);
       await form.waitFor({ timeout: 10000 });
@@ -906,7 +914,21 @@ try {
         await field("title").fill("저장할 제목");
         await checkError(/글을 저장하지 못했습니다/);
       } else {
-        if (interview) await field("slotChoice").last().locator("..").click();
+        if (interview) {
+          const year = Number(new Intl.DateTimeFormat("en",{year:"numeric",timeZone:"Asia/Seoul"}).format(new Date()));
+          const birth = field("birthYear");
+          assert.ok(await submit.isDisabled());
+          for (const age of [40,19]) {
+            await birth.fill(String(year-age));
+            await birth.press("Tab");
+            await page.getByRole("dialog").getByRole("button",{name:"확인"}).click();
+            assert.ok(await submit.isDisabled());
+          }
+          await birth.fill(String(year-20));
+          assert.ok(await submit.isEnabled());
+          await birth.fill(String(year-39));
+          await field("slotChoice").last().locator("..").click();
+        }
         else {
           await field("groupId").last().check();
           if (path.endsWith("/2")) {
@@ -946,6 +968,12 @@ try {
         assert.ok(await notice.evaluate(el => el.scrollWidth <= el.clientWidth));
         await checkError(/전화번호를 확인/);
         await field("phone").fill("010-0000-0000");
+        if (interview) {
+          await form.evaluate(el => el.addEventListener("formdata", e => e.formData.set("birthYear","1970"), {once:true}));
+          await submit.click();
+          await form.locator('[role="alert"]').filter({hasText:"연 나이"}).waitFor();
+          assert.equal(saved.length,0);
+        }
         limited = interview ? "interview" : "membership";
         await checkError(interview ? /10분에 3회/ : /10분에 5회/);
         limited = null;
@@ -967,6 +995,7 @@ try {
       } else if (interview) {
         await page.getByText("인터뷰 예약을 받았습니다.").waitFor();
         assert.equal(saved[0].p_slot_id, 1);
+        assert.deepEqual(Object.keys(saved[0]).sort(), ["p_name","p_phone","p_slot_id"]);
         await page.getByRole("link", { name: "예약 변경·취소", exact: true }).click();
         for (let i=0; i<4; i++) {
           await page.locator('input[name="slotChoice"]:enabled').first().locator("..").click();
@@ -997,6 +1026,10 @@ try {
           name: saved[0].p_name, email: saved[0].p_email, group_id: saved[0].p_group_id, created_at: new Date().toISOString() };
       }
       assert.equal(saved.length, 1);
+    }
+    if (interviewOnly) {
+      await context.close();
+      continue;
     }
     await page.context().addCookies([cookie]);
     deleted = false;

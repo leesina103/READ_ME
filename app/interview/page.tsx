@@ -1,5 +1,6 @@
 import { BreadcrumbData } from "@/components/StructuredData";
 import { RecruitmentLink } from "@/components/RecruitmentLink";
+import { ageNotice } from "@/lib/interview/age";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -112,6 +113,7 @@ export default function InterviewPage() {
             <p className="eyebrow">READ ME · 2기 사전 인터뷰</p>
             <h1>서로를 고르는 대신,<br /><span>대화를 준비합니다.</span></h1>
             <p className="interview-hero__lead">READ ME 인터뷰는 잘 준비된 답을 확인하는 자리가 아닙니다.<br />함께 읽고 말하는 방식이 서로에게 편안할지 알아보는 짧은 사전 대화입니다.</p>
+            <p className="mt-4 text-sm font-semibold">{ageNotice}</p>
             <div className="button-row">
               <RecruitmentLink className="button button--primary" />
             </div>

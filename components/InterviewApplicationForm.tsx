@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { ageLimit, ageNotice, interviewAgeError } from "@/lib/interview/age";
 import { PrivacyNotice } from "@/components/PrivacyNotice";
 import { submitWithoutReset } from "@/lib/submitWithoutReset";
 import { CalendarCheck2, CheckCircle2, TriangleAlert } from "lucide-react";
@@ -24,6 +25,11 @@ type InterviewApplicationFormProps = {
 
 export function InterviewApplicationForm({ slots, loadFailed = false, preview = false, member = false }: InterviewApplicationFormProps) {
   const disabled = preview || member;
+  const [year, setYear] = useState("");
+  const [checked, setChecked] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const birthInput = useRef<HTMLInputElement>(null);
+  const error = interviewAgeError(year);
   const [state, formAction, pending] = useActionState(submitInterviewApplicationAction, initialState);
   useEffect(() => {
     if (!disabled && state.status === "success" && state.startsAt) window.dispatchEvent(new Event("readme:booked"));
@@ -74,6 +80,14 @@ export function InterviewApplicationForm({ slots, loadFailed = false, preview = 
 
   return (
     <form action={disabled ? undefined : formAction} onSubmit={disabled ? event => event.preventDefault() : submitWithoutReset(formAction)} className="interview-apply-form">
+      {!member && (
+        <dialog ref={dialog} className="interview-age-dialog" aria-labelledby="age-title" aria-describedby="age-body"
+          onClose={() => birthInput.current?.select()}>
+          <h2 id="age-title">READ ME에 관심 가져주셔서 감사합니다.</h2>
+          <p id="age-body">{ageNotice}<br />아쉽게도 이번에는 함께하기 어려운 점 너른 양해 부탁드립니다.</p>
+          <button type="button" className="button button--primary" onClick={() => dialog.current?.close()}>확인</button>
+        </dialog>
+      )}
       <InterviewSchedulePicker slots={slots} disabled={pending} />
 
       <fieldset className="interview-apply-fieldset interview-contact-fields">
@@ -90,6 +104,20 @@ export function InterviewApplicationForm({ slots, loadFailed = false, preview = 
             placeholder="이름을 입력해 주세요"
           />
         </label>
+        {!member && (
+          <label>출생연도
+            <input ref={birthInput} name="birthYear" required inputMode="numeric" autoComplete="bday-year"
+              pattern="[0-9]{4}" maxLength={4} placeholder="예) 1998" value={year}
+              aria-describedby="age-error" aria-invalid={checked && !!error}
+              onChange={event => { setYear(event.target.value); setChecked(false); }}
+              onBlur={() => {
+                if (!year || checked) return;
+                setChecked(true);
+                if (error === ageLimit) dialog.current?.showModal();
+              }} />
+            <span id="age-error" aria-live="polite">{checked && error}</span>
+          </label>
+        )}
         <label>
           전화번호
           <input
@@ -110,7 +138,7 @@ export function InterviewApplicationForm({ slots, loadFailed = false, preview = 
       )}
 
       {member && <p className="text-sm leading-6">기존 회원은 인터뷰 없이 참여할 수 있어 예약 버튼이 비활성화돼요.</p>}
-      <button type="submit" className="button button--primary interview-apply-submit" disabled={disabled || pending || !slots.some((slot) => slot.available)}>
+      <button type="submit" className="button button--primary interview-apply-submit" disabled={disabled || pending || !!error || !slots.some((slot) => slot.available)}>
         {pending ? "예약 중..." : "이 일정으로 예약하기"}
       </button>
     </form>
