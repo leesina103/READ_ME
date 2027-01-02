@@ -64,13 +64,16 @@ await check('/interview/apply 예약 시간 선택 가능', async () => {
   ensure(selectedId && availableSlotIds.has(selectedId), '예약 가능한 일정이 있지만 /interview/apply에서 시간을 선택할 수 없음');
   ensure(!interviewHtml.includes('예약이 아직 열리지 않았어요'), '/interview/apply에서 열린 일정이 예약 준비 중으로 표시됨');
   const submit = interviewHtml.match(/<button\b[^>]*class="[^"]*interview-apply-submit[^"]*"[^>]*>/)?.[0];
-  ensure(submit && !/\bdisabled(?:[\s=>])/.test(submit), '/interview/apply의 예약 제출 버튼이 비활성화됨');
+  // 첫 화면에서는 출생연도가 비어 있어 버튼이 잠깁니다. 입력 후 활성화는 브라우저에서 확인합니다.
+  const birth = interviewHtml.match(/<input\b[^>]*name="birthYear"[^>]*>/)?.[0];
+  ensure(birth && !/\s(?:disabled|readonly)(?:[\s=>])/i.test(birth), '/interview/apply에서 출생연도를 입력할 수 없음');
+  ensure(submit, '/interview/apply의 예약 제출 버튼이 없음');
 });
 return {
   checkedAt: new Date().toISOString(), site: base.origin,
   slots: availableSlotIds?.size ?? null,
   status: checks.every(item => item.status === 'passed') ? 'passed' : 'failed', checks,
-  scope: '공개 화면·실제 DB 조회·예약 시간 선택 및 제출 버튼. 실제 예약 저장·로그인·가입·메일 수신은 별도 점검 필요.'
+  scope: '공개 화면·실제 DB 조회·예약 시간·출생연도 입력란·제출 버튼 표시. 버튼 활성화는 브라우저 점검에서 확인하며 실제 예약은 제출하지 않습니다.'
 };
 
 }

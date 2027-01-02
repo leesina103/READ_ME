@@ -63,6 +63,13 @@ export async function checkBrowser(page, env, checks, failures = {}) {
     await time.locator('..').click();
     assert.ok(await time.isChecked());
     assert.equal(await page.locator('input[name=slotId]').inputValue(), await time.inputValue());
+    step = 'birthYear';
+    const submit = page.locator('.interview-apply-submit');
+    assert.ok(await submit.isDisabled());
+    const year = Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Seoul', year: 'numeric' }).format(new Date()));
+    await page.locator('input[name=birthYear]').fill(String(year - 30));
+    // 클릭 가능 여부만 확인하고 실제 예약은 제출하지 않습니다.
+    await submit.click({ trial: true });
   });
 
   await check('로그인', async () => {

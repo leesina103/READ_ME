@@ -6,6 +6,7 @@ const steps = {
   open: '화면 열기', pushGuide: '푸시 알림 안내 닫기',
   confirm: '이메일 인증 버튼 확인', expired: '만료된 링크 안내 확인', continueLogin: '로그인 화면으로 이동',
   date: '예약 날짜 선택', time: '예약 시간 선택', credentials: '계정 입력 및 로그인 버튼 클릭',
+  birthYear: '출생연도 입력 전후 예약 버튼 확인',
   library: '로그인 후 내 서재 확인', schedule: '기수와 주차별 일정 확인', intro: '첫 만남에서 동료 소개 확인',
   week: '공개된 주차 선택', question: '첫 질문 선택', room: '질문 대화방에서 질문 내용 확인',
   logout: '내 서재에서 로그아웃', restricted: '로그아웃 후 내 서재 접근 차단 확인'
